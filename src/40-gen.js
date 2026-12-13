@@ -1,0 +1,1007 @@
+/* ---------- the planet generator: one seed makes one planet, its land, its road and its AI drivers ----------
+   The road is a loop bent by waves. The waves and the land come in four overlapping quarters, so that during
+   a race the AI can remake the quarter on the far side of the planet while nobody is looking at it. */
+function genPlanet(seed) {
+  const rnd = mulberry32(seed);
+  const rint = (a, b, r = rnd) => a + Math.floor(r() * (b - a + 1));
+  const pick = (arr, r = rnd) => arr[Math.floor(r() * arr.length)];
+  const shuffle = (arr) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+  const unit = (r) => {
+    const y = r() * 2 - 1, phi = r() * TAU, c = Math.sqrt(1 - y * y);
+    return [c * Math.cos(phi), y, c * Math.sin(phi)];
+  };
+  const mixSeed = (a, b) => (Math.imul(seed + a * 7919, 0x9E3779B1) ^ Math.imul(b + 1, 0x85EBCA6B)) | 0;
+  const wrap = (i) => ((i % M) + M) % M;
+
+  const SYL = ['ve', 'lo', 'ra', 'ki', 'no', 'ta', 'mi', 'su', 'el', 'or', 'an', 'zu', 'pa', 'il', 'en', 'dra', 'tha', 'io', 'ka', 'ri', 'mo', 'sa', 'ne', 'ul', 'vi', 'to', 'ya', 'xe', 'bo', 'li'];
+  let name = '';
+  do {
+    name = '';
+    const n = rnd() < 0.4 ? 3 : 2;
+    for (let i = 0; i < n; i++) name += pick(SYL);
+  } while (name.length < 4 || name.length > 7 || /(..)\1/.test(name));
+  name = name[0].toUpperCase() + name.slice(1);
+  const biome = pick(BIOMES);
+
+  const tilt = { a: 0.1 + rnd() * 0.22, p: rnd() * TAU };
+  const freq = 1.5 + rnd() * 0.9, sea = -0.2 + rnd() * 0.18, peak = 0.1 + rnd() * 0.07, vmax = 0.46 + rnd() * 0.06;
+  const treeStyle = pick(['pine', 'round', 'mixed']);
+  const detail = makeNoise((seed * 7919 + 13) | 0), polar = makeNoise(mixSeed(40, 0)), woodsN = makeNoise(mixSeed(41, 0)), farmN = makeNoise(mixSeed(42, 0));
+  const span = TAU / SECTORS, EIGHTH = M / 8;
+  const centres = Array.from({ length: SECTORS }, (_, s) => [Math.cos(s * span), 0, Math.sin(s * span)]);
+
+  /* the road */
+  // Where one quarter meets the next: a straight along the loop at a level of its own, fixed for the planet, so a
+  // quarter remade still meets its neighbours. A draw of its own, so the land and the rest are as they were.
+  const levelRnd = mulberry32(mixSeed(30, 0));
+  const levels = Array.from({ length: SECTORS }, (_, b) => {
+    const base = tilt.a * Math.sin(b * span - span / 2 + tilt.p), room = ROAD_SHAPE.reach * 0.6;
+    return clamp((levelRnd() * 2 - 1) * ROAD_SHAPE.level, -room - base, room - base);
+  });
+  const DEG = Math.PI / 180;
+  // A quarter's corners: straights at set headings, joined by arcs. Laid flat, along the loop (x, distance along the
+  // loop at the quarter's own latitude) and across it (y, latitude); its ends are straights at the levels it meets.
+  // Null when the draw does not fit; then the caller draws again.
+  const drawCorners = (C, r, ya, yb, X) => {
+    const within = ([lo, hi]) => lo + r() * (hi - lo), c = rint(C.n[0], C.n[1], r), segs = c - 1, head = (C.head || ROAD_SHAPE.head) * DEG;
+    // how far along the loop each straight between corners runs, and the lead in and out
+    const lead = [ROAD_SHAPE.lead + r() * 0.2, ROAD_SHAPE.lead + r() * 0.2], wt = Array.from({ length: segs }, () => 0.6 + r());
+    const room = X - lead[0] - lead[1], sum = wt.reduce((x, y) => x + y, 0);
+    if (room < 0.3 * segs) return null;
+    const dx = wt.map((w) => room * w / sum);
+    // the straights' headings: each turns the other way from the last as often as not; the last makes the quarter end at its level
+    const psi = [];
+    let rise = 0, sign = r() < 0.5 ? -1 : 1;
+    for (let j = 0; j < segs - 1; j++) { const h = sign * (0.35 + r() * 0.65) * head; psi.push(h); rise += Math.tan(h) * dx[j]; if (r() < 0.8) sign = -sign; }
+    const last = Math.atan((yb - ya - rise) / dx[segs - 1]);
+    if (Math.abs(last) > head) return null;
+    psi.push(last);
+    const turns = [psi[0], ...psi.slice(1).map((h, j) => h - psi[j]), -psi[segs - 1]];
+    if (turns.some((t) => Math.abs(t) < ROAD_SHAPE.least * DEG)) return null;
+    const big = Math.max(...turns.map(Math.abs)) / DEG;
+    if (big < C.turn[0] || big > C.turn[1]) return null;
+    // the corners: where they are, how tight; drawn wider than wanted when the straights cannot hold them
+    const k = turns.map(() => within(C.k)), tan = (j) => Math.tan(Math.abs(turns[j]) / 2) / k[j];
+    const fits = () => {
+      if (tan(0) > lead[0] - ROAD_SHAPE.lead * 0.5 || tan(c - 1) > lead[1] - ROAD_SHAPE.lead * 0.5) return false;
+      for (let j = 0; j < segs; j++) if (tan(j) + tan(j + 1) + C.gap > dx[j] / Math.cos(psi[j])) return false;
+      return true;
+    };
+    for (let it = 0; it < 12 && !fits(); it++) for (let j = 0; j < c; j++) k[j] = Math.min(ROAD_SHAPE.tightest, k[j] * 1.12);
+    if (!fits()) return null;
+    // walk it: straight, arc, straight, ... sampled finely along the way
+    const xs = [], ys = [], step = 0.004;
+    let px = -X / 2, py = ya, dir = 0;
+    const go = (len) => { const n = Math.max(1, Math.ceil(len / step)); for (let i = 1; i <= n; i++) { xs.push(px + Math.cos(dir) * len * i / n); ys.push(py + Math.sin(dir) * len * i / n); } px += Math.cos(dir) * len; py += Math.sin(dir) * len; };
+    const bend = (t, kk) => {
+      const n = Math.max(2, Math.ceil(Math.abs(t) / kk / step)), rr = 1 / kk, sg = Math.sign(t);
+      const cxp = px - Math.sin(dir) * rr * sg, cyp = py + Math.cos(dir) * rr * sg;
+      for (let i = 1; i <= n; i++) { const a = dir + t * i / n; xs.push(cxp + Math.sin(a) * rr * sg); ys.push(cyp - Math.cos(a) * rr * sg); }
+      dir += t; px = xs[xs.length - 1]; py = ys[ys.length - 1];
+    };
+    xs.push(px); ys.push(py);
+    for (let j = 0; j < c; j++) {
+      const along = j === 0 ? lead[0] - tan(0) : dx[j - 1] / Math.cos(psi[j - 1]) - tan(j - 1) - tan(j);
+      go(along);
+      bend(turns[j], k[j]);
+    }
+    go(X / 2 - px);
+    if (Math.abs(py - yb) > 0.01) return null;
+    return { xs, ys, top: Math.max(...ys), low: Math.min(...ys), corners: c, k };
+  };
+  // One quarter's own corners and its own land, in a character of its own (ROADS, or TOUGE in Japan). `gen` counts how
+  // often the AI has remade it; `area` is the kind of country it is.
+  const makeSector = (s, gen, draw = 0, area = 'forest') => {
+    const r = mulberry32(mixSeed(s + 1 + draw * 101, gen)), table = COUNTRY[area];
+    let roll = r(), kind = Object.keys(table)[0];
+    for (const key in table) { if (roll < table[key].odds) { kind = key; break; } roll -= table[key].odds; }
+    const ya = levels[s], yb = levels[(s + 1) % SECTORS], base = tilt.a * Math.sin(s * span + tilt.p);
+    const cx = Math.cos(base + (ya + yb) / 2), X = span * cx;          // east-west distances shrink away from the equator
+    let shape = null;
+    for (let t = 0; t < 120 && !shape; t++) {
+      shape = drawCorners(table[kind], r, ya, yb, X);
+      if (shape && Math.max(Math.abs(base + shape.top), Math.abs(base + shape.low)) > ROAD_SHAPE.reach) shape = null;
+    }
+    return { gen, area, kind, amp: shape ? 1 : 0, ya, yb, cx, shape, noise: makeNoise(mixSeed(s + 11, gen)) };
+  };
+  // The quarter that owns an angle round the loop, and how far from its middle the angle is.
+  const ownerOf = (th) => { const s = wrapTo(Math.round(th / span), SECTORS); let d = th - s * span; d -= TAU * Math.round(d / TAU); return [s, d]; };
+  const share = (d) => { d -= TAU * Math.round(d / TAU); return [d >= -span / 2 && d < span / 2 ? 1 : 0, d]; };
+  // A quarter's latitude, off the loop's lean, this far from its middle: an easy S from level to level, and its corners
+  // over that as far as `amp` lets them.
+  const easeAt = (x) => x * x * x * (x * (x * 6 - 15) + 10);
+  const offsetOf = (sec, d) => {
+    const plain = sec.ya + (sec.yb - sec.ya) * easeAt(clamp(d / span + 0.5, 0, 1));
+    if (!sec.shape || !sec.amp) return plain;
+    const { xs, ys } = sec.shape, x = d * sec.cx;
+    let lo = 0, hi = xs.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }
+    const y = ys[lo] + (ys[hi] - ys[lo]) * clamp((x - xs[lo]) / ((xs[hi] - xs[lo]) || 1), 0, 1);
+    return plain + sec.amp * (y - plain);
+  };
+  const layTrack = (sectors, i0) => {
+    const P = new Array(M), T = new Array(M), B = new Array(M), ds = new Array(M), cum = new Array(M + 1);
+    for (let i = 0; i < M; i++) {
+      const th = TAU * (i + i0) / M, [s, d] = ownerOf(th), lon = th;
+      const lat = clamp(tilt.a * Math.sin(th + tilt.p) + offsetOf(sectors[s], d), -1.1, 1.1);
+      const c = Math.cos(lat);
+      P[i] = [c * Math.cos(lon), Math.sin(lat), c * Math.sin(lon)];
+    }
+    cum[0] = 0;
+    for (let i = 0; i < M; i++) {
+      const a = P[i], b = P[(i + 1) % M];
+      ds[i] = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      cum[i + 1] = cum[i] + ds[i];
+    }
+    for (let i = 0; i < M; i++) {
+      const n = P[i];
+      let t = sub(P[(i + 1) % M], P[(i - 1 + M) % M]);
+      t = norm(sub(t, scale(n, dot(t, n))));
+      T[i] = t; B[i] = cross(n, t);            // B points to the driver's left
+    }
+    let K = new Array(M);
+    for (let i = 0; i < M; i++) K[i] = dot(sub(T[(i + 1) % M], T[(i - 1 + M) % M]), B[i]) / (ds[(i - 1 + M) % M] + ds[i]);
+    K = blur(K, 3, 2);                         // signed curvature, positive turns left
+    return { P, T, B, K, ds, cum, L: cum[M] };
+  };
+  // Too tight for the road width: soften the waves of the quarter that bends there, and lay it again.
+  const soften = (sectors, i0, only, limit = KMAX) => {
+    let tr = null;
+    for (let it = 0; it < 24; it++) {
+      tr = layTrack(sectors, i0);
+      const hit = new Array(SECTORS).fill(false);
+      let any = false;
+      for (let i = 0; i < M; i++) {
+        if (Math.abs(tr.K[i]) <= limit) continue;
+        const s = ownerOf(TAU * (i + i0) / M)[0];
+        if (only != null && s !== only) continue;
+        hit[s] = any = true;
+      }
+      if (!any) break;
+      for (let s = 0; s < SECTORS; s++) if (hit[s]) sectors[s].amp *= 0.88;
+    }
+    return tr;
+  };
+  const wrapTo = (i, n) => ((i % n) + n) % n;
+  // A quarter must be drivable with plain neighbours too (only their easy S from level to level).
+  const alone = (sectors, q) => sectors.map((sec, s) => (s === q ? sec : Object.assign({}, sec, { amp: 0 })));
+  const SOLO = KMAX * 0.9;                       // a quarter on its own keeps a little in hand for its neighbours
+  const tight = (tr, i0, q, limit) => tr.K.some((k, i) => Math.abs(k) > limit && share(TAU * (i + i0) / M - q * span)[0] > 0);
+  const findCorners = (K) => {
+    const at = [];
+    for (let i = 0; i < M; i++) {
+      const a = Math.abs(K[i]);
+      if (a < 1.2) continue;
+      let top = Math.abs(K[(i - 1 + M) % M]) < a;
+      for (let d = -8; d <= 8 && top; d++) if (d && Math.abs(K[(i + d + M) % M]) > a) top = false;
+      if (top) at.push(i);
+    }
+    return at;
+  };
+  // How the fastest AI drives it: as fast as its tyres allow in each bend, braking before it and
+  // accelerating out of it as hard as its car can.
+  const profile = (st) => {
+    const v = st.K.map((k) => Math.min(vmax, Math.sqrt(DRIVE.aiGrip / Math.max(Math.abs(k), 0.05))));
+    for (let j = 2 * M - 1; j >= 0; j--) { const i = j % M, nx = v[(i + 1) % M]; v[i] = Math.min(v[i], Math.sqrt(nx * nx + 2 * DRIVE.aiBrake * st.ds[i])); }
+    for (let j = 0; j < 2 * M; j++) { const i = j % M, pv = (i + M - 1) % M; v[i] = Math.min(v[i], Math.sqrt(v[pv] * v[pv] + 2 * DRIVE.aiPower * st.ds[pv])); }
+    st.v = blur(v, 2, 1);
+    st.calm = blur(st.K.map(Math.abs), 8, 1);
+    st.cornerAt = findCorners(st.K);
+  };
+  const lapOf = (st) => { let t = 0; for (let i = 0; i < M; i++) t += st.ds[i] / st.v[i]; return t; };
+  // The endless run's checkpoints: one at the middle of each quarter, where passing it sets the AI to work on the far side.
+  const gatesOf = (st) => Array.from({ length: SECTORS }, (_, s) => wrap(s * M / SECTORS - st.i0));
+  const timeBetween = (st, a, b) => { let t = 0; for (let i = a; i !== b; i = (i + 1) % M) t += st.ds[i] / st.v[i]; return t; };
+  const lengthBetween = (st, a, b) => { let s = 0; for (let i = a; i !== b; i = (i + 1) % M) s += st.ds[i]; return s; };
+  const bonusShare = (n) => Math.max(RUN.least, RUN.bonus - RUN.fade * n);
+  const arcLen = (st, a, n) => { let s = 0; for (let j = 0; j < n; j++) s += st.ds[wrap(a + j)]; return s; };
+
+  /* the land: sea, beaches, rolling plains and mountains. The road runs on flat land, on a bridge or in a tunnel. */
+  const levelOf = (sectors, p) => {              // above 0 is land
+    let sum = 0, sq = 0, rest = 1;
+    for (let s = 0; s < SECTORS; s++) {
+      const c = centres[s], d = p[0] * c[0] + p[2] * c[2];
+      if (d <= 0) continue;
+      const w = d * d;
+      rest -= w; sum += w * sectors[s].noise(p, freq); sq += w * w;
+    }
+    if (rest > 0.001) { sum += rest * polar(p, freq); sq += rest * rest; }
+    return sum / Math.sqrt(sq) - sea;
+  };
+  // How Japanese the land is here, 0 to 1: the quarters' kinds, each weighed by how near its middle the place is.
+  const areaOf = (sectors, p) => {
+    let sum = 0, all = 0;
+    for (let s = 0; s < SECTORS; s++) {
+      const c = centres[s], d = p[0] * c[0] + p[2] * c[2];
+      if (d <= 0) continue;
+      const w = Math.pow(d, AREA.sharp);
+      all += w; if (sectors[s].area === 'japan') sum += w;
+    }
+    if (all > 1e-6) return sum / all;
+    return sectors.filter((sec) => sec.area === 'japan').length / SECTORS;     // at the poles, a share of all four
+  };
+  // The nearest point of the road: how far it is, and which sample. Only samples at about the same longitude can be near.
+  const nearest = (st, p) => {
+    const P = st.P, flat = Math.sqrt(p[0] * p[0] + p[2] * p[2]);
+    let w = M >> 1;
+    if (flat > 0.36) w = Math.min(w, Math.ceil((0.17 + Math.asin(0.36 / flat)) * M / TAU));
+    const ic = Math.round(Math.atan2(p[2], p[0]) * M / TAU) - st.i0;
+    let best = -2, bi = 0;
+    for (let j = -w; j <= w; j += 2) {
+      const i = wrap(ic + j), q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+      if (d > best) { best = d; bi = i; }
+    }
+    for (const j of [bi + M - 1, bi + 1]) {
+      const i = j % M, q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+      if (d > best) { best = d; bi = i; }
+    }
+    const q = P[bi], t = st.T[bi], far = Math.acos(Math.min(1, best));
+    const along = (p[0] - q[0]) * t[0] + (p[1] - q[1]) * t[1] + (p[2] - q[2]) * t[2];
+    return { d: far < 0.3 ? Math.sqrt(Math.max(0, far * far - along * along)) : far, i: bi };
+  };
+  const terrainOf = (st, p) => {
+    const near = nearest(st, p), d = near.d, i = near.i;
+    let bank = 0.12 - 2.5 * Math.max(0, d - (HW + 0.04));                 // the road's own strip of land, falling away gently on both sides
+    if (d < 0.2) bank -= (1 - st.bank[i]) * 0.7;                          // no strip of land under a bridge
+    const lv = Math.max(levelOf(st.sectors, p), bank), jp = areaOf(st.sectors, p);
+    if (lv < 0) return { water: true, h: -0.05 * Math.sqrt(Math.min(1, -lv / 0.4)), v: lv, d, i, jp };   // a short beach, then the seabed falls away
+    const open = smooth(HW + 0.05, HW + 0.26, d);                         // 0 beside the road, 1 in open country
+    const hills = 0.012 * smooth(0.05, 0.3, lv) * (0.6 + 0.4 * detail(p, 6.1));
+    const ridge = 1 - Math.abs(detail(p, 7.5));                           // sharp crests, soft valleys
+    const peaks = Math.pow(smooth(0.2, 0.7, lv), 1.5) * peak * (0.4 + 0.6 * ridge * ridge) * (1 + (AREA.peaks - 1) * jp);
+    let h = (hills + peaks) * open, top = h;
+    const over = d < 0.4 ? st.hill[i] : 0;
+    if (over > 0) {                               // the hill a tunnel runs under, and the cutting down to its mouths
+      const mount = TUNNEL.hill * over * (1 - smooth(0.12, 0.34, d)) * (0.84 + 0.16 * detail(p, 9.3)) * smooth(0.02, 0.2, lv);
+      top = Math.max(h, mount);
+      const floor = Math.min(0, st.E[i]) - 0.003;
+      h = floor + (top - floor) * smooth(HW + 0.03, HW + 0.075, d);
+    }
+    return { water: false, h, top, v: lv, d, i, jp };
+  };
+
+  /* what stands on the road: bridges over water, a tunnel, a boost pad and corner signs, worked out eighth by eighth */
+  const deckTop = (len) => clamp(0.05 + 0.03 * len, 0.055, 0.07);     // how high a bridge's deck stands: longer bridges a little higher
+  const nearStart = (i, pad = 0) => i > M - 70 - pad || i < 24 + pad;     // the grid and the line stay plain
+  const cellOf = (st, i) => Math.floor(wrap(i + st.i0) / EIGHTH);
+  const masks = (st) => {
+    const E = new Float32Array(M), bank = new Float32Array(M).fill(1), tun = new Float32Array(M), hill = new Float32Array(M);
+    for (const cell of st.cells) {
+      if (!cell) continue;
+      for (const br of cell.bridges) {             // a ramp up from the land, a level deck over the water, a ramp down
+        const ramp = BRIDGE_RAMP, total = br.n + ramp * 2;
+        for (let j = 0; j <= total; j++) { const i = wrap(br.a - ramp + j); E[i] = Math.max(E[i], deckTop(br.len) * smooth(0, ramp, j) * smooth(0, ramp, total - j)); }
+        for (let j = -3; j < br.n + 3; j++) { const i = wrap(br.a + j); bank[i] = Math.min(bank[i], 1 - smooth(0, 3, Math.min(j + 3, br.n + 2 - j))); }
+      }
+      if (cell.tunnel) {                           // the road sinks into a cutting, runs under a hill, and climbs out again
+        const { a, n } = cell.tunnel, cut = TUNNEL.cut;
+        for (let j = -cut - 8; j <= n + cut + 8; j++) {
+          const i = wrap(a + j);
+          E[i] = Math.min(E[i], -TUNNEL.dip * smooth(-cut, -2, j) * smooth(-cut, -2, n - j));
+          hill[i] = Math.max(hill[i], smooth(-cut - 8, -2, j) * smooth(-cut - 8, -2, n - j));
+          if (j >= -4 && j <= n + 4) tun[i] = Math.max(tun[i], smooth(0, 4, Math.min(j + 4, n + 4 - j)));
+        }
+      }
+    }
+    st.E = E; st.bank = bank; st.tun = tun; st.hill = hill;
+  };
+  const features = (st, cells, r) => {
+    const { P, B, K } = st, doing = new Set(cells);
+    st.nat = P.map((p) => levelOf(st.sectors, p));
+    const wet = (i) => st.nat[i] < -0.04;
+    // every stretch of road that would lie in the sea
+    const runs = [];
+    let s0 = 0;
+    while (s0 < M && wet(s0)) s0++;
+    for (let j = 0; s0 < M && j < M;) {
+      const i = (s0 + j) % M;
+      if (!wet(i)) { j++; continue; }
+      let n = 0;
+      while (n < M && wet((i + n) % M)) n++;
+      runs.push({ a: i, n, len: arcLen(st, i, n) });
+      j += n;
+    }
+    // A tunnel never crosses from one block of two eighths into the next: a far-side rebuild remakes whole blocks,
+    // so the road under a kept tunnel never moves. A bridge may reach over: it is laid again with the new road.
+    const blockAt = (c) => wrap((c >> 1) * 2 * EIGHTH - st.i0), BLOCK = 2 * EIGHTH;
+    const reach = (x) => ({ a: wrap(x.a - BRIDGE_RAMP), n: x.n + BRIDGE_RAMP * 2 });       // a bridge with its ramps
+    const overlaps = (x, y) => wrap(y.a - x.a) <= x.n || wrap(x.a - y.a) <= y.n;
+    const kept = [];
+    st.cells.forEach((cell, c) => { if (cell && !doing.has(c)) kept.push(...cell.bridges.map(reach)); });
+    for (const c of cells) st.cells[c] = { bridges: [], tunnel: null, pad: -1, signs: [], o: r() };
+    // stretches of sea close together make one bridge, over the island between them
+    const joined = [];
+    for (const run of runs) {
+      const last = joined[joined.length - 1];
+      if (last && wrap(run.a - (last.a + last.n)) < BRIDGE_RAMP * 2 + 6) { last.n = wrap(run.a + run.n - last.a); last.len = arcLen(st, last.a, last.n); }
+      else joined.push(Object.assign({}, run));
+    }
+    for (const run of joined) {
+      const c = cellOf(st, run.a + (run.n >> 1)), all = reach(run);
+      if (!doing.has(c) || run.len < 0.1 || run.len > 1.2 || kept.some((k) => overlaps(k, all))) continue;   // a puddle needs no bridge; a sea gets a causeway
+      let plain = true;
+      for (let j = 0; j <= all.n && plain; j++) if (nearStart(wrap(all.a + j))) plain = false;
+      if (plain) { st.cells[c].bridges.push(run); kept.push(all); }
+    }
+    masks(st);
+    // At most one tunnel in each block, through the longest stretch of dry, inland road there.
+    const dry = (i) => st.nat[i] > 0.1 && st.bank[i] === 1 && st.E[i] === 0 && Math.abs(K[i]) < 6 && !nearStart(i, 6);
+    const foot = 8, room = TUNNEL.cut + 1;       // the hill's foot stays inside the block; the cuttings need dry land too
+    for (const c0 of cells) {
+      if (c0 % 2 || r() > 0.9) continue;
+      const a = blockAt(c0);
+      let best = null;
+      for (let j = foot; j < BLOCK - foot;) {
+        const i = wrap(a + j);
+        if (!dry(i)) { j++; continue; }
+        let n = 0;
+        while (j + n < BLOCK - foot && dry(wrap(a + j + n))) n++;
+        if (!best || n > best.n) best = { a: i, n };
+        j += n;
+      }
+      if (!best || best.n < room * 2 + 16) continue;
+      const most = best.n - room * 2, perUnit = best.n / arcLen(st, best.a, best.n);
+      const n = Math.max(16, Math.min(most, Math.round(perUnit * (0.18 + r() * 0.16))));
+      const at = wrap(best.a + room + Math.floor(r() * (most - n + 1)));
+      st.cells[cellOf(st, at + (n >> 1))].tunnel = { a: at, n };
+    }
+    masks(st);
+    for (const c of cells) {
+      const cell = st.cells[c], a = wrap(c * EIGHTH - st.i0);
+      if (r() < 0.5) {
+        let bi = -1;
+        for (let j = 4; j < EIGHTH - 4; j++) {
+          const i = wrap(a + j);
+          if (st.tun[i] > 0 || nearStart(i, 4) || st.calm[i] > 1) continue;
+          if (bi < 0 || st.calm[i] < st.calm[bi]) bi = i;
+        }
+        cell.pad = bi;
+      }
+      const sharp = st.cornerAt.filter((i) => cellOf(st, i) === c && Math.abs(K[i]) >= 3.2 && !st.hill[i] && Math.abs(st.E[i]) < 0.004 && !nearStart(i))
+        .sort((x, y) => Math.abs(K[y]) - Math.abs(K[x])).slice(0, 2);
+      for (const i of sharp) {
+        const p = norm(add(P[i], scale(B[i], (K[i] > 0 ? -1 : 1) * (HW + 0.06))));      // on the outside of the bend
+        if (!terrainOf(st, p).water) cell.signs.push({ i, p });
+      }
+    }
+  };
+
+  /* the living world: the land filled in. Villages with streets, pavements and lamps; farms with their fields; forests,
+     meadows with bushes, grass and flowers; rocks up high; landmarks; herds that roam; boats on their rounds. All kept
+     off the road and the beach and clear of each other. `inside` says which part of the planet to fill, `part` about
+     how much of the planet that is, `holes` which groups were taken away there (their room is filled in again). */
+  // Where forests and farms are: fixed for the planet, so the ground's colour can follow them too.
+  const zoneOf = (p) => ({ woods: woodsN(p, 2.3), farm: farmN(p, 1.8) });
+  const along = (c, f, s) => norm(add(scale(c, Math.cos(s)), scale(f, Math.sin(s))));   // s along the great circle from c heading f
+  const across = (p, f) => norm(cross(p, f));                                            // to the left of heading f
+  const offset = (p, f, x, y) => norm(add(p, add(scale(f, x), scale(across(p, f), y))));  // x ahead, y to the left
+  const turnTo = (p, f) => norm(sub(f, scale(p, dot(f, p))));                             // a heading made to lie along the ground at p
+  const grow = (st, inside, part, r, holes = new Set()) => {
+    const decor = st.decor, CELL = 0.08, SMALL = 0.04, small = new Map(), wide = [];
+    // What already stands where: small things in a hash of cells, big ones in a list.
+    const cellKey = (x, y, z) => (x + 20) * 1600 + (y + 20) * 40 + (z + 20);
+    const hold = (p, rad) => {
+      if (rad > SMALL) { wide.push({ p, c: rad }); return; }
+      const k = cellKey(Math.floor(p[0] / CELL), Math.floor(p[1] / CELL), Math.floor(p[2] / CELL)), list = small.get(k);
+      if (list) list.push({ p, c: rad }); else small.set(k, [{ p, c: rad }]);
+    };
+    const clear = (p, rad) => {
+      for (const o of wide) if (dot(p, o.p) > Math.cos(rad + o.c)) return false;
+      const reach = Math.ceil((rad + SMALL) / CELL), x = Math.floor(p[0] / CELL), y = Math.floor(p[1] / CELL), z = Math.floor(p[2] / CELL);
+      for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) for (let k = -reach; k <= reach; k++) {
+        const list = small.get(cellKey(x + i, y + j, z + k));
+        if (list) for (const o of list) if (dot(p, o.p) > Math.cos(rad + o.c)) return false;
+      }
+      return true;
+    };
+    for (const d of decor) hold(d.p, d.rad);
+    for (const cell of st.cells) for (const sg of cell.signs) hold(sg.p, 0.03);
+    for (const w of st.ways) { for (const p of w.pts) hold(p, w.w + w.walk); if (w.square) hold(w.square, LIFE.street.plaza); }
+    for (const f of st.fields) for (const p of f.cover) hold(p, f.cr);
+    for (const h of st.herds) for (const p of h.spots) hold(p, 0.012);
+    const holeList = [...holes];
+    const fillable = (p) => inside(p) || holeList.some((g) => dot(p, g.at) > Math.cos(g.ext));
+    const somewhere = () => { for (let t = 0; t < 30; t++) { const p = unit(r); if (inside(p)) return p; } return null; };
+    const ground = (p) => terrainOf(st, p);
+    const offRoad = (g, rad) => g.d >= HW + rad + 0.025 && !(g.d < HW + 0.14 && st.hill[g.i] > 0);
+    const plain = (g) => g.h < 0.02 && g.v > 0.09, flat = (g) => g.h < 0.03 && g.v > 0.07;
+    const rockLine = peak * 0.22;
+    const many = (a, b) => Math.max(1, Math.round(rint(a, b, r) * part));
+    const between = ([lo, hi]) => lo + r() * (hi - lo);           // somewhere in a [least, most] range from LIFE
+    // The height a building stands at: a little above the lowest ground under it, so it never floats. Null on water.
+    const baseOf = (p, rad) => {
+      const [t, s] = frameAt(p);
+      let lo = Infinity, hi = -Infinity;
+      for (const [x, y] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) {
+        const g = ground(norm(add(p, add(scale(t, x * rad), scale(s, y * rad)))));
+        if (g.water) return null;
+        lo = Math.min(lo, g.h); hi = Math.max(hi, g.h);
+      }
+      return { e: lo + (hi - lo) * 0.3, steep: hi - lo };
+    };
+    // A place for one thing: clear of the rest, on dry land off the road, and as `ok` wants it.
+    const site = (rad, ok, around, spread, keepOut = 0.025) => {
+      for (let t = 0; t < 30; t++) {
+        const p = around ? norm(add(around, scale(unit(r), spread * (0.25 + r())))) : somewhere();
+        if (!p || !inside(p) || !clear(p, rad)) continue;
+        const g = ground(p);
+        if (g.water || g.d < HW + rad + keepOut || (g.d < HW + 0.14 && st.hill[g.i] > 0) || !ok(g, p)) continue;
+        return { p, g };
+      }
+      return null;
+    };
+    // Something that stands on its own footing: a building or a landmark.
+    const raise = (type, rad, ok, extra, around, spread, keepOut) => {
+      for (let t = 0; t < 4; t++) {
+        const at = site(rad, ok, around, spread, keepOut);
+        if (!at) return null;
+        const b = baseOf(at.p, rad);
+        if (!b || b.steep > 0.018) continue;
+        const d = Object.assign({ type, p: at.p, e: b.e, rad, yaw: r() * TAU, o: r(), s: 1 }, typeof extra === 'function' ? extra(at.p, at.g) : extra);
+        decor.push(d); hold(at.p, rad);
+        return d;
+      }
+      return null;
+    };
+    const group = (at, ext, kind) => ({ at, ext, kind });
+
+    /* villages: a main street, sometimes cross streets that meet it at a paved square (a fountain in the first), houses
+       facing the streets, pavements and lamps. A street's pavements run on round its dead ends, so they never stop short;
+       one end of the main street runs on as a lane to the race road where it can, and a chapel closes the other.
+       People stroll along the pavements. */
+    const ST = LIFE.street;
+    const layStreet = (c, f, half) => {                      // the street's points, trimmed where the ground stops being good
+      const good = (s) => {
+        const p = along(c, f, s), g = ground(p);
+        return !g.water && g.v > 0.06 && g.h < 0.034 && g.d > HW + ST.w + ST.walk + 0.05 && !(st.hill[g.i] > 0 && g.d < HW + 0.22) && inside(p) && clear(p, ST.w + ST.walk) ? p : null;
+      };
+      const ahead = [], behind = [];
+      for (let s = 0; s <= half; s += ST.step) { const p = good(s); if (!p) break; ahead.push(p); }
+      for (let s = -ST.step; s >= -half; s -= ST.step) { const p = good(s); if (!p) break; behind.push(p); }
+      return behind.reverse().concat(ahead);
+    };
+    // Where the road runs on the ground, plain, away from the start: a lane may join it there.
+    const joinable = (i) => {
+      if (nearStart(i, ST.lane.calm)) return false;
+      for (let j = -ST.lane.calm; j <= ST.lane.calm; j++) { const k = wrap(i + j); if (st.E[k] !== 0 || st.tun[k] > 0 || st.hill[k] > 0 || st.bank[k] !== 1) return false; }
+      return true;
+    };
+    // A lane on from the last of `pts` to the race road: it turns toward the nearest stretch of road, never tighter than a
+    // street can, and stops just outside the kerb. `others` are the village's other points, which it keeps clear of. Null where it cannot.
+    const laneFrom = (pts, others) => {
+      const n = pts.length, out = [], room = 2 * (ST.w + ST.walk), edge = HW + ST.lane.join;
+      let p = pts[n - 1], h = turnTo(p, sub(p, pts[n - 2])), gp = ground(p);
+      for (let k = 0; k < ST.lane.most; k++) {
+        const aim = turnTo(p, sub(st.P[gp.i], p));
+        const a = Math.atan2(dot(cross(h, aim), p), dot(h, aim)), turn = clamp(a, -ST.lane.turn, ST.lane.turn);
+        h = norm(add(scale(h, Math.cos(turn)), scale(cross(p, h), Math.sin(turn))));
+        const q = along(p, h, ST.step), g = ground(q);
+        if (g.d <= edge) {                                   // at the kerb: the lane ends on it, meeting the road squarely enough
+          const end = norm(lerp(p, q, clamp((gp.d - edge) / Math.max(1e-6, gp.d - g.d), 0, 1)));
+          if (!joinable(g.i) || Math.abs(dot(h, st.T[g.i])) > ST.lane.slant || !inside(end)) return null;
+          out.push(end);
+          return out;
+        }
+        if (g.water || g.h > ST.lane.high || (st.hill[g.i] > 0 && g.d < HW + 0.22) || !inside(q)) return null;
+        if (!clear(q, ST.w + ST.walk) || others.some((o) => dot(q, o) > Math.cos(room))) return null;
+        out.push(q); p = q; gp = g; h = turnTo(q, h);
+      }
+      return null;
+    };
+    const villages = [], stages = [];
+    /* Japan's own landmarks, first while there is room: a snow-capped volcano standing alone, five-storey pagodas, koi
+       ponds, and shrine gates over the race road on its straighter stretches */
+    const jpAt = (p) => areaOf(st.sectors, p) > AREA.japan, JP = LIFE.japan;
+    stages.push(() => {
+      for (let n = many(...JP.volcano.n); n > 0; n--) raise('volcano', JP.volcano.rad, (g, p) => jpAt(p) && g.v > 0.1 && g.h < 0.03, () => ({ s: between(JP.volcano.s) }), null, 0, JP.volcano.out);
+      for (let n = many(...JP.pagoda.n); n > 0; n--) raise('pagoda', JP.pagoda.rad, (g, p) => jpAt(p) && flat(g), () => ({ s: between(JP.pagoda.s) }), null, 0, JP.pagoda.out);
+      for (let n = many(...JP.koi.n); n > 0; n--) raise('koi', JP.koi.rad, (g, p) => jpAt(p) && plain(g), {}, null, 0, JP.koi.out);
+      const gates = gatesOf(st);
+      for (let n = many(...JP.gate.n), tries = 0; n > 0 && tries < 80; tries++) {
+        const i = Math.floor(r() * M), p = st.P[i];
+        if (nearStart(i, 20) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || st.bank[i] !== 1 || Math.abs(st.K[i]) > JP.gate.bend) continue;
+        if (!inside(p) || !jpAt(p) || !clear(p, JP.gate.room) || gates.some((gi) => Math.abs(wrap(i - gi + M / 2) - M / 2) < JP.gate.clear)) continue;
+        decor.push({ type: 'roadTorii', p, e: 0, rad: JP.gate.rad, yaw: yawOf(p, st.T[i]), o: r(), s: 1 });
+        hold(p, JP.gate.room);
+        n--;
+      }
+    });
+    stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0; t > 0 && tries < 40; tries++) {
+      const c = site(0.06, plain, null, 0, 0.16);
+      if (!c) continue;
+      const f0 = turnTo(c.p, unit(r)), J = jpAt(c.p);           // a Japanese village: machiya, stone lanterns, a shrine
+      let main = layStreet(c.p, f0, between(LIFE.village.main));
+      if (main.length * ST.step < LIFE.village.least) continue;
+      const mid = main[Math.floor(main.length / 2)], g = group(mid, main.length * ST.step * 0.5 + 0.08, 'village');
+      const sides = [], squares = [];
+      const crossAt = main.length > 22 ? [0.3, 0.72] : main.length > 10 ? [0.4 + r() * 0.2] : [];
+      for (const f of crossAt) {                             // cross streets, each meeting the main street at a square
+        if (r() < LIFE.village.skip) continue;
+        const k = Math.floor(main.length * f), q = main[k], fm = norm(sub(main[k + 1], main[k - 1]));
+        const side = layStreet(q, across(q, fm), between(LIFE.village.side));
+        if (side.length * ST.step >= LIFE.village.sideLeast) { sides.push({ pts: side, at: q }); squares.push(q); }
+      }
+      // the lane: from the end of a street that reaches the road soonest; that end becomes the street's last point
+      const lines = [main, ...sides.map((sd) => sd.pts)];
+      let lane = null, from = -1;
+      lines.forEach((pts, j) => {
+        for (const back of [false, true]) {
+          const own = back ? pts.slice().reverse() : pts, others = lines.flatMap((o, k) => (k === j ? own.slice(0, own.length - 3) : o));
+          const got = laneFrom(own, others);
+          if (got && (!lane || got.length < lane.length)) { lane = got; from = j; if (back) lines[j] = own; }
+        }
+      });
+      if (lane) lines[from] = lines[from].concat(lane);
+      const ends = (pts, last) => [0, pts.length - 1].map((k) => (squares.some((q) => dot(pts[k], q) > Math.cos(ST.plaza)) ? 'square' : k && last ? last : 'cap'));
+      const street = (pts, at, last, square) => ({ pts, w: ST.w, walk: ST.walk, g, at, o: r(), people: [], ends: ends(pts, last), square });
+      const ways = lines.map((pts, j) => street(pts, j ? sides[j - 1].at : mid, j === from ? 'road' : null, j ? sides[j - 1].at : null));
+      for (const w of ways) { for (const p of w.pts) hold(p, ST.w + ST.walk); st.ways.push(w); }
+      squares.forEach((q, k) => {                           // the first square has a fountain, the next a shade tree, standing on its paving
+        const e = ground(q).h + ST.lift + ST.curb + ST.plazaLift;
+        if (k === 0) decor.push(J ? { type: 'pagoda', p: q, e, rad: 0.016, yaw: r() * TAU, o: r(), s: JP.pagoda.square, g } : { type: 'fountain', p: q, e, rad: 0.016, yaw: r() * TAU, o: r(), s: 1, g });
+        else decor.push({ type: J ? 'sakura' : 'round', p: q, e, rad: 0.012, yaw: r() * TAU, o: r(), s: ST.shade, c: rint(0, 2, r), g });
+        hold(q, ST.plaza);
+      });
+      // houses in a row on both sides, facing the street, now and then a garden between; lamps on the pavements
+      for (const w of ways) {
+        const n = w.pts.length, len = (n - 1) * ST.step;
+        const frame = (sArc) => {                            // the street's point and heading this far along it
+          const x = clamp(sArc / ST.step, 0, n - 1.001), k = Math.floor(x), q = norm(lerp(w.pts[k], w.pts[k + 1], x - k));
+          return { q, fw: turnTo(q, norm(sub(w.pts[k + 1], w.pts[k]))) };
+        };
+        const onSquare = (q) => squares.some((sq) => dot(q, sq) > Math.cos(ST.plaza + 0.004));
+        for (let sArc = ST.step, side = 1; sArc < len - ST.step; sArc += LIFE.lampGap, side = -side) {
+          const { q, fw } = frame(sArc), left = across(q, fw), p = norm(add(q, scale(left, side * (w.w + w.walk * 0.62)))), lg = ground(p);
+          if (!lg.water && inside(p) && !onSquare(p) && lg.d > HW + ST.lane.join + 0.01) decor.push({ type: J ? 'lantern' : 'lamp', p, e: lg.h, rad: 0.004, yaw: yawOf(p, scale(left, -side)), o: r(), s: 1, g });
+        }
+        for (const side of [1, -1]) {
+          for (let sArc = between(LIFE.house.first); sArc < len - LIFE.house.first[0];) {
+            const hw = between(LIFE.house.w), hd = between(LIFE.house.d), hh = between(LIFE.house.h);
+            const at = frame(sArc + hw / 2), left = across(at.q, at.fw), off = w.w + w.walk + 0.005 + hd / 2 + r() * 0.004;
+            const p = norm(add(at.q, scale(left, side * off))), rad = Math.min(hw, hd) * 0.5;
+            sArc += hw + between(LIFE.house.gap) + (r() < LIFE.house.gardens ? LIFE.house.garden : 0);   // the next house, or a garden first
+            if (sArc > len + 0.01 || !inside(p) || !clear(p, rad)) continue;
+            const hg = ground(p);
+            if (hg.water || !offRoad(hg, rad) || hg.v < 0.05) continue;
+            const b = baseOf(p, rad * 1.3);
+            if (!b || b.steep > 0.016) continue;
+            decor.push({ type: J ? 'jhouse' : 'house', p, e: b.e, rad, yaw: yawOf(p, scale(left, -side)), o: r(), w: hw, hh, d: hd, c: rint(0, 2, r), wc: rint(0, 2, r), lit: r() < 0.8, g });
+            hold(p, rad);
+          }
+        }
+        // a few people out for a walk
+        for (let n2 = rint(1, 4, r); n2 > 0; n2--) w.people.push({ side: r() < 0.5 ? 1 : -1, speed: LIFE.walker.speed * (0.7 + r() * 0.6), phase: r() * 100, c: rint(0, SCENE.cloth.length - 1, r), k: rint(0, SCENE.skin.length - 1, r) });
+      }
+      // a chapel closing the main street's capped end, beyond its pavement, facing down it
+      const mw = ways[0], mp = mw.pts, end = mw.ends[0] === 'cap' ? 0 : mw.ends[1] === 'cap' ? mp.length - 1 : -1;
+      if (end >= 0 && mp.length > 2) {
+        const inward = norm(sub(mp[end === 0 ? 2 : end - 2], mp[end])), cp = norm(add(mp[end], scale(inward, -(ST.w + ST.walk + ST.chapel))));
+        if (inside(cp) && clear(cp, 0.03)) {
+          const cg = ground(cp), b = baseOf(cp, 0.03);
+          if (!cg.water && offRoad(cg, 0.03) && b && b.steep < 0.016) {
+            decor.push({ type: J ? 'shrine' : 'chapel', p: cp, e: b.e, rad: 0.03, yaw: yawOf(cp, inward), o: r(), s: 1, g }); hold(cp, 0.03);
+            if (J) {                                         // and a gate over the street's end, before the shrine
+              const tp = mp[end === 0 ? 1 : end - 1];
+              decor.push({ type: 'streetTorii', p: tp, e: ground(tp).h + ST.lift, rad: 0.004, yaw: yawOf(tp, inward), o: r(), s: 1, g });
+            }
+          }
+        }
+      }
+      if (r() < 0.6 && !J) { const wt = raise('waterTower', 0.018, flat, { g }, mid, 0.14); if (wt) wt.s = 0.9 + r() * 0.2; }
+      villages.push({ at: mid, size: main.length, g, J });
+      t--;
+    }
+    if (villages.length && r() < 0.85 * Math.min(1, part * 1.6)) {   // a fair by the biggest village: the Ferris wheel
+      const big = villages.reduce((a, b) => (b.size > a.size ? b : a));
+      if (!big.J) raise('ferris', 0.038, plain, { g: big.g }, big.at, 0.17);
+    }
+    });
+
+    /* farms: a patchwork of fields with crops in rows, a barn and a silo, hay bales on the wheat, sometimes a tractor */
+    const crops = biome.crops.length;
+    stages.push(() => { for (let t = many(4, 7), tries = 0; t > 0 && tries < 60; tries++) {
+      const c = site(0.05, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 25), null, 0, 0.1);
+      if (!c) continue;
+      const J = jpAt(c.p);                                     // in Japan: rice paddies and a farmhouse
+      const f0 = turnTo(c.p, unit(r)), ni = rint(2, 4, r), nj = rint(2, 3, r), a = 0.04 + r() * 0.025, b = 0.028 + r() * 0.016, gap = 0.01;
+      const g = group(c.p, Math.hypot(ni * (a + gap), nj * (b + gap)) + 0.05, 'farm'), made = [];
+      for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) {
+        const x = (i - (ni - 1) / 2) * (2 * a + gap), y = (j - (nj - 1) / 2) * (2 * b + gap), p = offset(c.p, f0, x, y);
+        const fa = a * (0.85 + r() * 0.15), fb = b * (0.85 + r() * 0.15), fwd = turnTo(p, f0);
+        // the field's corners and edges: dry, fairly flat, off the road, clear of everything
+        const cover = [], cr = Math.hypot(fa, fb) / 2;
+        for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) cover.push(offset(p, fwd, u * fa, v * fb));
+        let ok = inside(p);
+        for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]]) {
+          if (!ok) break;
+          const q = offset(p, fwd, u * fa, v * fb), qg = ground(q);
+          if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.012)) ok = false;
+        }
+        if (ok) for (const q of cover) if (!clear(q, cr * 0.85)) { ok = false; break; }
+        if (!ok) continue;
+        const field = { p, f: fwd, a: fa, b: fb, crop: rint(0, (J ? biome.japan.paddy.length : crops) - 1, r), paddy: J, cover, cr, g, o: r(), tractor: null };
+        st.fields.push(field); made.push(field);
+        for (const q of cover) hold(q, cr);
+      }
+      if (!made.length) continue;
+      t--;
+      // hay bales on a field of wheat, a tractor working another
+      for (const fl of made) {
+        if (fl.crop === 0 && !fl.paddy && r() < 0.7) for (let n = rint(2, 5, r); n > 0; n--) {
+          const p = offset(fl.p, fl.f, (r() - 0.5) * fl.a * 1.6, (r() - 0.5) * fl.b * 1.6), hg = ground(p);
+          decor.push({ type: 'hay', p, e: hg.h, rad: 0.006, yaw: r() * TAU, o: r(), s: 0.85 + r() * 0.3, g });
+        }
+      }
+      const worked = made.filter((fl) => fl.crop !== 0 && !fl.paddy);
+      if (worked.length && r() < 0.75) worked[0].tractor = { speed: 0.012 + r() * 0.006, phase: r() * 100 };
+      if (J) { raise('jhouse', 0.016, flat, () => ({ g, w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true }), c.p, 0.15); continue; }
+      raise('barn', 0.03, flat, { g }, c.p, 0.16);
+      raise('silo', 0.012, flat, (p) => ({ g, s: 0.9 + r() * 0.25 }), c.p, 0.16);
+      if (r() < 0.5) raise('greenhouse', 0.022, flat, { g }, c.p, 0.17);
+    } });
+
+    /* landmarks, each where it belongs */
+    const nearSea = (p, reach) => {                          // the way to the sea from here, if the sea is that close
+      const [t, s] = frameAt(p);
+      let dir = [0, 0, 0], wet = 0;
+      for (let k = 0; k < 8; k++) {
+        const a = k * TAU / 8, v = add(scale(t, Math.cos(a)), scale(s, Math.sin(a)));
+        if (ground(norm(add(p, scale(v, reach)))).water) { dir = add(dir, v); wet++; }
+      }
+      return wet >= 2 && wet <= 5 ? turnTo(p, norm(dir)) : null;
+    };
+    const coast = (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && nearSea(p, 0.07);
+    stages.push(() => {
+    for (let n = many(1, 2); n > 0; n--) raise('lighthouse', 0.016, coast, (p) => ({ yaw: yawOf(p, nearSea(p, 0.07)), s: 0.95 + r() * 0.2 }), null, 0, 0.12);
+    for (let n = many(1, 2); n > 0; n--) {                   // a jetty out over the water, with a crane at its end
+      raise('dock', 0.02, (g, p) => {
+        const sea = coast(g, p);
+        if (!sea) return false;
+        for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.022 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.08) return false; }
+        return true;
+      }, (p) => ({ yaw: yawOf(p, nearSea(p, 0.07)) }), null, 0, 0.12);
+    }
+    {                                                         // the highest ground: a radio mast, an observatory, a castle
+      let best = [];
+      for (let k = 0; k < 160; k++) {
+        const p = somewhere();
+        if (!p) continue;
+        const g = ground(p);
+        if (!g.water && offRoad(g, 0.05) && g.d > HW + 0.12) best.push({ p, h: g.h });
+      }
+      best.sort((x, y) => y.h - x.h);
+      const top = (type, rad, extra, here = (p) => !jpAt(p)) => {
+        for (const c of best) {
+          if (!here(c.p) || !clear(c.p, rad + 0.05)) continue;
+          const b = baseOf(c.p, rad);
+          if (!b || b.steep > (type === 'castle' || type === 'jcastle' ? 0.03 : 0.02)) continue;
+          const d = Object.assign({ type, p: c.p, e: b.e, rad, yaw: r() * TAU, o: r(), s: 1 }, extra);
+          decor.push(d); hold(c.p, rad);
+          return d;
+        }
+        return null;
+      };
+      if (r() < 0.9) top('radioMast', 0.014, {});
+      if (r() < 0.7 * part + 0.3) top('observatory', 0.026, {});
+      if (r() < 0.8) top('castle', 0.05, {});
+      if (r() < 0.8) top('jcastle', 0.05, {}, jpAt);
+    }
+    for (let n = many(1, 2); n > 0; n--) {                   // wind turbines along a ridge
+      const c = site(0.016, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p), null, 0, 0.1);
+      if (!c) continue;
+      const g = group(c.p, 0.16, 'turbines'), f0 = turnTo(c.p, unit(r));
+      for (let k = 0, made = 0; k < 5 && made < 4; k++) {
+        const p = offset(c.p, f0, (k - 2) * 0.05, (r() - 0.5) * 0.02);
+        if (!inside(p) || !clear(p, 0.016)) continue;
+        const tg = ground(p), b = baseOf(p, 0.012);
+        if (tg.water || !offRoad(tg, 0.03) || !b) continue;
+        decor.push({ type: 'turbine', p, e: b.e, rad: 0.016, yaw: yawOf(p, f0) + Math.PI / 2, o: r(), s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5, g });
+        hold(p, 0.016); made++;
+      }
+    }
+    for (let n = many(1, 2); n > 0; n--) {                   // a filling station by the road, facing it
+      for (let t = 0; t < 40; t++) {
+        const i = Math.floor(r() * M);
+        if (nearStart(i, 10) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || Math.abs(st.K[i]) > 3) continue;
+        const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.062)))), g = ground(p);
+        if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.05 || !clear(p, 0.034)) continue;
+        const b = baseOf(p, 0.03);
+        if (!b || b.steep > 0.014) continue;
+        decor.push({ type: 'station', p, e: b.e, rad: 0.034, yaw: yawOf(p, scale(st.B[i], -side)), o: r(), s: 1 });
+        hold(p, 0.034);
+        break;
+      }
+    }
+    if (r() < 0.8) raise('factory', 0.04, (g, p) => plain(g) && !jpAt(p), {}, null, 0, 0.08);
+    for (let n = many(1, 2); n > 0; n--) {                   // a campsite: tents round a fire, at the edge of a wood
+      const c = site(0.03, (g, p) => plain(g) && zoneOf(p).woods > LIFE.woods - 0.12 && zoneOf(p).woods < LIFE.woods, null, 0, 0.08) || site(0.03, plain, null, 0, 0.08);
+      if (!c) continue;
+      const g = group(c.p, 0.06, 'camp');
+      decor.push({ type: 'campfire', p: c.p, e: c.g.h, rad: 0.008, yaw: r() * TAU, o: r(), s: 1, g });
+      hold(c.p, 0.012);
+      const tents = rint(2, 3, r), a0 = r() * TAU;
+      for (let k = 0; k < tents; k++) {
+        const a = a0 + k * TAU / tents + (r() - 0.5) * 0.6, [t1, s1] = frameAt(c.p), dir = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
+        const p = norm(add(c.p, scale(dir, 0.03 + r() * 0.008))), tg = ground(p);
+        if (!inside(p) || tg.water || !offRoad(tg, 0.012) || !clear(p, 0.011)) continue;
+        decor.push({ type: 'tent', p, e: tg.h, rad: 0.011, yaw: yawOf(p, scale(dir, -1)), o: r(), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r), g });
+        hold(p, 0.011);
+      }
+    }
+    if (r() < 0.75) raise('stones', 0.03, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p), {}, null, 0, 0.1);
+    for (let n = many(2, 4); n > 0; n--) {                   // sunshades on a beach
+      const c = site(0.008, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004, null, 0, 0.05);
+      if (!c) continue;
+      for (let k = rint(2, 4, r); k > 0; k--) {
+        const p = norm(add(c.p, scale(unit(r), 0.025))), tg = ground(p);
+        if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.01) || !clear(p, 0.008)) continue;
+        decor.push({ type: 'parasol', p, e: tg.h, rad: 0.008, yaw: r() * TAU, o: r(), s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
+        hold(p, 0.008);
+      }
+    }
+    });
+
+    /* herds: a few places each herd likes to stand, out in the open; the animals walk between them, and run from cars */
+    const herds = st.herds;
+    const herdAt = (kind, where) => {
+      const H = LIFE.herd[kind], c = site(0.02, where, null, 0, 0.06);
+      if (!c) return;
+      const spots = [c.p];
+      for (let k = 0; k < 40 && spots.length < 10; k++) {
+        const p = norm(add(c.p, scale(unit(r), H.roam))), g = ground(p);
+        if (inside(p) && !g.water && g.v > 0.04 && offRoad(g, 0.02) && clear(p, 0.01)) spots.push(p);
+      }
+      if (spots.length < 4) return;
+      const h = { kind, home: c.p, spots, n: rint(H.n[0], H.n[1], r), o: r(), g: null, seed: Math.floor(r() * 1e9) };
+      h.g = group(c.p, H.roam + 0.03, 'herd');
+      herds.push(h);
+      for (const p of spots) hold(p, 0.012);
+    };
+    const open = (g, p) => g.v > 0.08 && g.h < 0.03 && zoneOf(p).woods < LIFE.woods;
+    stages.push(() => {
+    const west = (g, p) => open(g, p) && !jpAt(p);              // sheep, cows and rabbits are the forest's; Japan has its tame deer
+    for (let n = many(2, 4); n > 0; n--) herdAt('sheep', west);
+    for (let n = many(2, 3); n > 0; n--) herdAt('cow', (g, p) => plain(g) && zoneOf(p).woods < LIFE.woods && !jpAt(p));
+    for (let n = many(1, 3); n > 0; n--) herdAt('deer', (g, p) => g.v > 0.08 && g.h < 0.05 && Math.abs(zoneOf(p).woods - LIFE.woods) < 0.1);
+    for (let n = many(...JP.deer); n > 0; n--) herdAt('deer', (g, p) => open(g, p) && jpAt(p));
+    for (let n = many(2, 4); n > 0; n--) herdAt('rabbit', west);
+    });
+
+    /* the rest of the land, place by place: forest where the woods are, a patchwork of bushes, flowers and grass on the
+       meadows, rocks and pines up high */
+    const N = LIFE.lattice, GOLD = Math.PI * (3 - Math.sqrt(5));
+    const plant = (type, p, g, rad, s, extra) => { decor.push(Object.assign({ type, p, e: g.h, rad, yaw: r() * TAU, o: r(), s, c: rint(0, 2, r) }, extra)); hold(p, rad); };
+    const tryAt = (p0, jit, rad) => {
+      const p = jit ? norm(add(p0, scale(unit(r), jit))) : p0;
+      if (!fillable(p) || !clear(p, rad)) return null;
+      const g = ground(p);
+      if (g.water || g.v < 0.055 || !offRoad(g, rad)) return null;
+      return { p, g };
+    };
+    const style = () => (treeStyle === 'mixed' ? (r() < 0.5 ? 'pine' : 'round') : treeStyle);
+    const fill = (from, to) => { for (let i = from; i < to; i++) {
+      const y = 1 - 2 * (i + 0.5) / N, rr = Math.sqrt(1 - y * y), ph = i * GOLD;
+      const p0 = norm(add([rr * Math.cos(ph), y, rr * Math.sin(ph)], scale(unit(r), 0.018)));
+      if (!fillable(p0)) continue;
+      const g0 = ground(p0);
+      if (g0.water || g0.v < 0.055 || g0.d < HW + 0.035) continue;
+      const z = zoneOf(p0), high = g0.h > rockLine, J = jpAt(p0);
+      if (high) {                                            // up high: rocks and a few pines
+        const roll = r();
+        if (roll < 0.45) { const s = 0.5 + r() * 0.8, at = tryAt(p0, 0.01, 0.03 * s); if (at) plant('rock', at.p, at.g, 0.03 * s, s); }
+        else if (roll < 0.75) { const s = 0.4 + r() * 0.25, at = tryAt(p0, 0.012, 0.016); if (at) plant('pine', at.p, at.g, 0.016, s); }
+      } else if (z.woods > LIFE.woods && J) {                // Japan's woods: cherry groves, bamboo where they are thickest
+        const deep = z.woods > LIFE.woods + JP.bamboo.deep;
+        for (let k = 0, n = deep ? 2 : 2 + Math.round(smooth(LIFE.woods, LIFE.woods + 0.2, z.woods)); k < n; k++) {
+          const s = deep ? between(JP.bamboo.s) : between(JP.sakura.s), rad = deep ? JP.bamboo.rad : JP.sakura.rad, at = tryAt(p0, 0.03, rad);
+          if (at) plant(deep ? 'bamboo' : 'sakura', at.p, at.g, rad, s);
+        }
+      } else if (z.woods > LIFE.woods) {                     // forest: trees close together, a darker floor between them
+        const thick = smooth(LIFE.woods, LIFE.woods + 0.2, z.woods);
+        for (let k = 0, n = 2 + Math.round(thick * 2); k < n; k++) {
+          const s = 0.48 + r() * 0.3, rad = 0.0165 + 0.004 * r(), at = tryAt(p0, 0.03, rad);
+          if (at) plant(z.woods > LIFE.woods + 0.15 && treeStyle === 'mixed' ? 'pine' : style(), at.p, at.g, rad, s);
+        }
+        if (r() < 0.35) { const at = tryAt(p0, 0.03, 0.008); if (at) plant('bush', at.p, at.g, 0.008, 0.7 + r() * 0.4); }
+      } else {                                               // open country: a patchwork
+        const roll = r(), farmland = z.farm > LIFE.farms;
+        if (roll < (farmland ? 0.06 : 0.16)) { const s = 0.55 + r() * 0.3, at = tryAt(p0, 0.015, 0.02); if (at) plant(J ? 'sakura' : style(), at.p, at.g, 0.02, s); }
+        else if (roll < (farmland ? 0.3 : 0.42)) {
+          for (let k = rint(1, 3, r); k > 0; k--) { const at = tryAt(p0, 0.022, 0.008); if (at) plant('bush', at.p, at.g, 0.008, 0.6 + r() * 0.6); }
+        } else if (roll < (farmland ? 0.4 : 0.62)) { const at = tryAt(p0, 0.02, 0.008); if (at) plant('flowers', at.p, at.g, 0.008, 0.8 + r() * 0.5, { c: rint(0, biome.flowers.length - 1, r) }); }
+        else if (roll < 0.66 && !farmland) { const s = 0.35 + r() * 0.4, at = tryAt(p0, 0.02, 0.025 * s); if (at) plant('rock', at.p, at.g, 0.025 * s, s); }
+      }
+      // grass everywhere it is green
+      if (!high) for (let k = z.woods > LIFE.woods ? 1 : 2; k > 0; k--) { const at = tryAt(p0, 0.03, 0.004); if (at) plant('tuft', at.p, at.g, 0.004, 0.8 + r() * 0.6); }
+    } };
+    for (let k = 0; k < 6; k++) stages.push(() => fill(Math.floor(N * k / 6), Math.floor(N * (k + 1) / 6)));
+
+    /* boats: each sails or motors round a course of its own, in open water, clear of the road and of the other courses */
+    const boats = st.boats, roundAt = (b, a) => {
+      const [e1, e2] = frameAt(b.p), c = Math.cos(b.rho), s = Math.sin(b.rho);
+      return norm(add(scale(b.p, c), scale(add(scale(e1, Math.cos(a)), scale(e2, Math.sin(a))), s)));
+    };
+    stages.push(() => { for (let want = many(3, 6), tries = 0; want > 0 && tries < 220; tries++) {
+      const p = somewhere();
+      if (!p) continue;
+      const g = ground(p);
+      if (!g.water || g.v > -0.18) continue;
+      const b = { p, rho: 0.045 + r() * 0.08, kind: r() < 0.55 ? 'sail' : 'motor', dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
+      if (boats.some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < b.rho + o.rho + 0.04)) continue;
+      let ok = true;
+      for (let k = 0; k < 28 && ok; k++) {
+        const q = roundAt(b, k * TAU / 28), qg = ground(q);
+        if (!inside(q) || !qg.water || qg.v > -0.07 || qg.d < HW + 0.11) ok = false;
+      }
+      if (!ok) continue;
+      b.s = b.kind === 'sail' ? 1.3 + r() * 0.5 : 1.1 + r() * 0.35;
+      b.w = LIFE.boat[b.kind] * (0.8 + r() * 0.4) / Math.sin(b.rho);   // turns a second round the course
+      b.edge = Array.from({ length: 8 }, (_, k) => roundAt(b, k * TAU / 8));
+      boats.push(b);
+      want--;
+    } });
+    return stages;
+  };
+  const growAll = (...args) => grow(...args).forEach((stage) => stage());
+
+  /* the planet as first made */
+  const sectors = Array.from({ length: SECTORS }, (_, s) => makeSector(s, 0));
+  for (let s = 0; s < SECTORS; s++) soften(alone(sectors, s), 0, s, SOLO);
+  const first = soften(sectors, 0);
+  const still = blur(first.K.map(Math.abs), 16, 1);
+  let i0 = 0;                                    // the start line goes on the straightest stretch
+  for (let i = 1; i < M; i++) if (still[i] < still[i0]) i0 = i;
+  const st = Object.assign({ i0, sectors, cells: new Array(8).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [] }, layTrack(sectors, i0));
+  profile(st);
+  features(st, [0, 1, 2, 3, 4, 5, 6, 7], mulberry32(mixSeed(60, 0)));
+  growAll(st, () => true, 1, mulberry32(mixSeed(80, 0)));
+
+  const lapTime = lapOf(st);
+  let pole = [0, 0, 0];                          // the loop's own pole, used to spin the planet like a globe
+  for (let i = 0; i < M; i += 4) pole = add(pole, cross(st.P[i], st.P[(i + 4) % M]));
+  pole = norm(pole);
+
+  const clouds = [];
+  for (let c = rint(2, 5); c > 0; c--) {
+    let at = unit(rnd);
+    for (let t = 0; t < 12 && dot(at, st.P[0]) > 0.35; t++) at = unit(rnd);   // not parked over the start line
+    clouds.push({ at, axis: unit(rnd), speed: (0.03 + rnd() * 0.05) * (rnd() < 0.5 ? -1 : 1), alt: 1.21 + rnd() * 0.07, s: 0.7 + rnd() * 0.5 });
+  }
+  const moon = rnd() < 0.55 ? { axis: norm([rnd() - 0.5, 1.4, rnd() - 0.5]), speed: 0.16 + rnd() * 0.12, r: 0.04 + rnd() * 0.025, phase: rnd() * TAU } : null;
+  // Hot-air balloons fly rounds that never cross high ground; one that finds none stays home.
+  const balloons = [], sky = mulberry32(mixSeed(90, 0));
+  const clearRound = (bl) => {
+    const k = bl.axis, v = bl.at, c = cross(k, v), kv = dot(k, v);
+    for (let s = 0; s < 90; s++) {
+      const ph = TAU * s / 90, co = Math.cos(ph), si = Math.sin(ph), f = kv * (1 - co);
+      const p = norm([v[0] * co + c[0] * si + k[0] * f, v[1] * co + c[1] * si + k[1] * f, v[2] * co + c[2] * si + k[2] * f]);
+      if (terrainOf(st, p).h > bl.alt - R - 0.035) return false;
+    }
+    return true;
+  };
+  for (let n = rint(1, 2); n > 0; n--) {
+    const bl = { at: unit(rnd), axis: unit(rnd), speed: (0.02 + rnd() * 0.03) * (rnd() < 0.5 ? -1 : 1), alt: 1.06 + rnd() * 0.026, s: 0.8 + rnd() * 0.3, c: rint(0, 1), phase: rnd() * TAU };
+    let ok = clearRound(bl);
+    for (let t = 0; t < 24 && !ok; t++) { bl.at = unit(sky); bl.axis = unit(sky); ok = clearRound(bl); }
+    if (ok) balloons.push(bl);
+  }
+  const birds = { at: unit(rnd), axis: unit(rnd), speed: 0.2 + rnd() * 0.12, alt: 1.1 + rnd() * 0.04, n: rint(3, 5) };
+  // More birds, and a little plane that flies a round of its own above them: a draw of their own, so the rest is as it was.
+  const airRnd = mulberry32(mixSeed(95, 0));
+  const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.16 + airRnd() * 0.14) * (airRnd() < 0.5 ? -1 : 1), alt: 1.08 + airRnd() * 0.05, n: rint(3, 6, airRnd) })));
+  const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.11 + airRnd() * 0.04, alt: 1.2 + airRnd() * 0.03 };
+
+  // The AI drivers of this planet.
+  const names = shuffle(['KIRO', 'NOVA', 'ZETA', 'ORBI', 'LUMA', 'VEGA', 'TACT', 'ECHO', 'MIRA', 'ONYX', 'PIXL', 'RUNE', 'AXIS', 'HALO']);
+  const styles = shuffle(['Late braker', 'Smooth lines', 'Risk taker', 'Drift artist', 'Steady pace', 'Corner cutter']);
+  const gaps = [1, 1.025 + rnd() * 0.03, 1.07 + rnd() * 0.05];
+  const rivals = gaps.map((g, i) => ({ name: names[i] + '-' + rint(2, 99), style: styles[i], lap: lapTime * g }));
+
+  const radiusM = rint(150, 260);
+  // The AI's par for the endless run: how far the fastest AI driver gets before its clock runs out, on this road.
+  const par = (() => {
+    const g = gatesOf(st).sort((a, b) => a - b), first = g.find((i) => i > 0) ?? g[0];
+    let at = g.indexOf(first), left = RUN.start, dist = lengthBetween(st, 0, first);
+    for (let n = 0; n < 400; n++) {
+      const a = g[at], b = g[(at + 1) % g.length], t = timeBetween(st, a, b), len = lengthBetween(st, a, b);
+      left += bonusShare(n) * t;
+      if (left < t) return dist + len * left / t;
+      left -= t; dist += len; at = (at + 1) % g.length;
+    }
+    return dist;
+  })();
+  // The sky: how far the sun's path leans off the road's pole, and which way; the hour on the grid when the planet is
+  // first seen; the moon's path. A draw of its own, so the land and the road are what they were.
+  const skyRnd = mulberry32(seed * 7919 + 17);
+  const heavens = { tilt: 0.3 + skyRnd() * 0.3, toward: skyRnd() * TAU, hour: 8.5 + skyRnd() * 4, moonTilt: 0.35 + skyRnd() * 0.5, moonToward: skyRnd() * TAU, moonPhase: skyRnd() * TAU };
+  const data = {
+    seed, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, rivals,
+    lapTime, corners: st.cornerAt.length, cornerAt: st.cornerAt, lengthKm: st.L * radiusM / 1000, topKmh: vmax * radiusM * 3.6,
+    kmPerUnit: radiusM / 1000, parKm: par * radiusM / 1000, vmax,
+    terrainOf, lapOf, gatesOf, timeBetween, bonusShare,
+    terrain: (p) => terrainOf(data.st, p), zoneOf, areaOf: (st, p) => areaOf(st.sectors, p),
+    // A new far side: quarter q gets new waves and new land. Nothing changes until the result is adopted;
+    // the steps are for the view to run one per frame.
+    plan(q, area = 'forest') {
+      const cur = data.st, next = cur.sectors.slice(), cq = centres[q], gen = cur.sectors[q].gen + 1;
+      let growing = null;
+      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null };
+      const inside = (p) => p[0] * cq[0] + p[2] * cq[2] > -0.1;
+      const eighths = [-2, -1, 0, 1].map((k) => wrapTo(q * 2 + k, 8));
+      // A draw of the new quarter: softened on its own, then beside its neighbours. One that had to be
+      // flattened to fit is drawn again, and the liveliest of the draws is kept.
+      let best = null;
+      const draw = (n) => () => {
+        if (best && best.amp >= 0.6) return;
+        const sec = makeSector(q, gen, n, area);
+        next[q] = sec;
+        soften(alone(next, q), cur.i0, q, SOLO);
+        soften(next, cur.i0, q);
+        if (!best || sec.amp > best.amp) best = sec;
+      };
+      return {
+        st: made, centre: cq,
+        steps: [
+          draw(0), draw(1), draw(2), draw(3),
+          () => {
+            const lay = () => { Object.assign(made, layTrack(next, cur.i0)); profile(made); return lapOf(made); };
+            next[q] = best;
+            // the lap stays about as long as the planet's first one, so lap times can be compared
+            // (a quarter that swings toward a pole is shorter as it bends more, so a change is kept only if it helps)
+            let t = lay();
+            for (let it = 0; it < 10 && t > lapTime * 1.07; it++) {
+              const was = best.amp;
+              best.amp = was * 0.93;
+              const t2 = lay();
+              if (t2 >= t) { best.amp = was; t = lay(); break; }
+              t = t2;
+            }
+            for (let it = 0; it < 8 && t < lapTime * 0.93 && best.amp * 1.08 <= ROAD_SHAPE.stretch; it++) {
+              const was = best.amp;
+              best.amp = was * 1.08;
+              if (tight(layTrack(alone(next, q), cur.i0), cur.i0, q, SOLO) || tight(layTrack(next, cur.i0), cur.i0, q, KMAX)) { best.amp = was; break; }
+              const t2 = lay();
+              if (t2 <= t) { best.amp = was; t = lay(); break; }
+              t = t2;
+            }
+          },
+          () => {
+            features(made, eighths, mulberry32(mixSeed(60 + q, gen)));
+            // a kept bridge that reaches onto the new road is laid again, on the road as it is now
+            const doing = new Set(eighths), reaches = (br) => {
+              for (let j = -BRIDGE_RAMP; j <= br.n + BRIDGE_RAMP; j++) if (doing.has(cellOf(made, br.a + j))) return true;
+              return false;
+            };
+            made.cells.forEach((cell, c) => { if (!doing.has(c) && cell.bridges.some(reaches)) made.cells[c] = Object.assign({}, cell); });
+          },
+          () => {
+            // A village, a farm or a herd goes as a whole if any of it stands in the part remade; its room is filled again.
+            const gone = new Set();
+            for (const d of cur.decor) if (d.g && inside(d.p)) gone.add(d.g);
+            // and a village whose lane no longer meets the road where it ran
+            const met = (w) => { const g = terrainOf(made, w.pts[w.pts.length - 1]); return Math.abs(g.d - HW - LIFE.street.lane.join) < LIFE.street.lane.miss && made.E[g.i] === 0 && !(made.hill[g.i] > 0); };
+            for (const w of cur.ways) if (w.pts.some(inside) || (w.ends && w.ends[1] === 'road' && !met(w))) gone.add(w.g);
+            for (const f of cur.fields) if (f.cover.some(inside) || inside(f.p)) gone.add(f.g);
+            for (const h of cur.herds) if (h.spots.some(inside)) gone.add(h.g);
+            const keep = (x) => (x.g ? !gone.has(x.g) : !inside(x.p));
+            made.decor = cur.decor.filter(keep); made.ways = cur.ways.filter(keep); made.fields = cur.fields.filter(keep); made.herds = cur.herds.filter(keep);
+            made.boats = cur.boats.filter((b) => !b.edge.some(inside) && !inside(b.p));
+            growing = grow(made, inside, 0.55, mulberry32(mixSeed(80 + q, gen)), gone);
+          },
+          ...Array.from({ length: 12 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
+        ]
+      };
+    },
+    adopt(next) {
+      data.st = next;
+      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'E', 'tun', 'bank', 'hill']) data[key] = next[key];
+    }
+  };
+  data.adopt(st);
+  return data;
+}
+

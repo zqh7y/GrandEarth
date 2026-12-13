@@ -1,0 +1,2456 @@
+  const globe = new T3.Group();       // everything the player spins
+  scene.add(globe);
+  scene.add(sun.target);
+  const playerCar = makeCar(mat.player), aiCar = makeCar(mat.rival);
+  const rivalCars = [aiCar, makeCar(mat.rival), makeCar(mat.rival)];
+  const head = new T3.Mesh(geo.head, new T3.MeshBasicMaterial({ color: col(SCENE.builder) }));
+  head.visible = rivalCars[1].visible = rivalCars[2].visible = false;
+  globe.add(playerCar, rivalCars[0], rivalCars[1], rivalCars[2], head, fx.pts);
+
+  let world = null, movers = [], floaters = [], flock = [], veils = [], cur = null, road = null, gate = null, sets = [], cells = [], ground = null;
+  let scenery = null, prop = null;             // the plants, remade along with the far side; the plane's propeller
+  const worldGeos = new Set();
+  const mine = (g) => { worldGeos.add(g); return g; };
+  const drop = (g) => { g.dispose(); worldGeos.delete(g); };
+  const qStart = new T3.Quaternion(), poleLocal = new T3.Vector3(0, 1, 0);
+  const wrap = (i) => ((i % M) + M) % M;
+  const ONE = new T3.Vector3(1, 1, 1), tm = new T3.Matrix4(), ts = new T3.Vector3(), tq = new T3.Quaternion();
+
+  // A strip of road surface between sample indices, hugging the sphere and climbing over the bridges.
+  function strips(data, hw, lift, ranges) {
+    const pos = [], nor = [], idx = [];
+    for (const [from, to] of ranges) {
+      const base = pos.length / 3;
+      for (let j = 0; j <= to - from; j++) {
+        const i = wrap(from + j), p = data.P[i], b = data.B[i];
+        const l = norm(add(p, scale(b, hw))), r = norm(sub(p, scale(b, hw))), rr = R + lift + data.E[i];
+        pos.push(l[0] * rr, l[1] * rr, l[2] * rr, r[0] * rr, r[1] * rr, r[2] * rr);
+        nor.push(l[0], l[1], l[2], r[0], r[1], r[2]);
+        if (j < to - from) { const a = base + j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      }
+    }
+    return finish(pos, nor, idx);
+  }
+  function finish(pos, nor, idx) {
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new T3.Float32BufferAttribute(nor, 3));
+    g.setIndex(idx);
+    return mine(g);
+  }
+  function checker(data) {
+    const pos = [], nor = [], idx = [], p0 = data.P[0], b0 = data.B[0], t0 = data.T[0];
+    const cols = 6, rows = 2, cell = HW * 2 / cols, rr = R + 0.0075;
+    const at = (lat, along) => norm(add(add(p0, scale(b0, lat)), scale(t0, along)));
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      if ((r + c) % 2) continue;
+      const lat0 = -HW + c * cell, lat1 = lat0 + cell, s0 = (r - 1) * cell, s1 = s0 + cell, base = pos.length / 3;
+      [at(lat1, s0), at(lat0, s0), at(lat1, s1), at(lat0, s1)].forEach((q) => { pos.push(q[0] * rr, q[1] * rr, q[2] * rr); nor.push(q[0], q[1], q[2]); });
+      idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+    return finish(pos, nor, idx);
+  }
+  // A ribbon swept along the road: at each sample from a, for n steps, the points of `shape`, each [sideways, height].
+  // Points listed from the driver's right to the left face up and out; listed the other way they face in.
+  function sweep(st, a, n, shape, hard) {
+    const pos = [], idx = [];
+    for (let j = 0; j <= n; j++) {
+      const i = wrap(a + j), p = st.P[i], b = st.B[i], pts = shape(j, i), k = pts.length;
+      for (const [x, y] of pts) { const q = norm(add(p, scale(b, x))), rr = R + y; pos.push(q[0] * rr, q[1] * rr, q[2] * rr); }
+      if (j < n) for (let s = 0; s < k - 1; s++) { const v0 = j * k + s; idx.push(v0, v0 + k, v0 + 1, v0 + 1, v0 + k, v0 + k + 1); }
+    }
+    let g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    if (hard) g = g.toNonIndexed();
+    g.computeVertexNormals();
+    return mine(g);
+  }
+
+  // A ball of triangles that share their corners, so the land shades smoothly: 10,242 corners, 20,480 triangles.
+  const BALL = (() => {
+    const t = (1 + Math.sqrt(5)) / 2;
+    const verts = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm);
+    let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+      [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+    for (let level = 0; level < 5; level++) {
+      const mid = new Map(), next = [];
+      const half = (a, b) => {
+        const key = a < b ? a * 65536 + b : b * 65536 + a;
+        let i = mid.get(key);
+        if (i === undefined) { i = verts.length; verts.push(norm(add(verts[a], verts[b]))); mid.set(key, i); }
+        return i;
+      };
+      for (const [a, b, c] of faces) {
+        const ab = half(a, b), bc = half(b, c), ca = half(c, a);
+        next.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+      }
+      faces = next;
+    }
+    return { verts, index: new Uint16Array(faces.flat()) };
+  })();
+  function ballNormals(pos, out) {             // smooth shading for the ball, worked out from its corners
+    out.fill(0);
+    const ix = BALL.index;
+    for (let f = 0; f < ix.length; f += 3) {
+      const a = ix[f] * 3, b = ix[f + 1] * 3, c = ix[f + 2] * 3;
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+      const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      out[a] += nx; out[a + 1] += ny; out[a + 2] += nz;
+      out[b] += nx; out[b + 1] += ny; out[b + 2] += nz;
+      out[c] += nx; out[c + 1] += ny; out[c + 2] += nz;
+    }
+    for (let i = 0; i < out.length; i += 3) {
+      const l = Math.hypot(out[i], out[i + 1], out[i + 2]) || 1;
+      out[i] /= l; out[i + 1] /= l; out[i + 2] /= l;
+    }
+  }
+
+  // The ground and the sea over it, from the same corners, so the shoreline and its foam agree.
+  // Colours are worked out per pixel from the fields stored at each corner.
+  function shapeGround(st, from, to, only) {    // heights and fields for some of the corners, from a state of the planet
+    const { land, field, depth, sea, area } = ground;
+    for (let i = from; i < to; i++) {
+      if (only && !only[i]) continue;
+      const p = BALL.verts[i], t = cur.terrainOf(st, p), j = i * 3, rr = R + t.h;
+      land[j] = p[0] * rr; land[j + 1] = p[1] * rr; land[j + 2] = p[2] * rr;
+      field[i * 4] = clamp(t.v, -0.5, 0.5); field[i * 4 + 1] = t.h; area[i] = t.jp;
+      // where a tunnel's cutting takes the road below the sea's level, the sea drops away under the land
+      const low = !t.water && t.h < SEA + 0.006, sr = low ? R + t.h - 0.012 : R + SEA;
+      sea[j] = p[0] * sr; sea[j + 1] = p[1] * sr; sea[j + 2] = p[2] * sr;
+      depth[i] = low ? Math.min(SEA - t.h, -0.02) : SEA - t.h;        // how far the seabed is under the surface
+    }
+  }
+  function makeGround(data) {
+    const n = BALL.verts.length, b = data.biome;
+    ground = { land: new Float32Array(n * 3), normal: new Float32Array(n * 3), field: new Float32Array(n * 4), depth: new Float32Array(n), sea: new Float32Array(n * 3), area: new Float32Array(n) };
+    const sea = ground.sea, up = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const p = BALL.verts[i], j = i * 3;
+      up[j] = p[0]; up[j + 1] = p[1]; up[j + 2] = p[2];
+      // the patches of the two greens: the darker one under the woods, the lighter over the open meadows, with some of each in both
+      ground.field[i * 4 + 2] = data.noise(p, 5.3) * 0.5 + smooth(LIFE.woods - 0.08, LIFE.woods + 0.04, data.zoneOf(p).woods) * 0.6 - 0.15;
+      ground.field[i * 4 + 3] = 0.96 + 0.08 * data.noise(p, 11.7);
+    }
+    shapeGround(data.st, 0, n);
+    ballNormals(ground.land, ground.normal);
+    const shape = (pos, nor) => {
+      const g = new T3.BufferGeometry();
+      g.setAttribute('position', new T3.BufferAttribute(pos, 3));
+      g.setAttribute('normal', new T3.BufferAttribute(nor, 3));
+      g.setIndex(new T3.BufferAttribute(BALL.index, 1));
+      return mine(g);
+    };
+    ground.landG = shape(ground.land, ground.normal);
+    ground.seaG = shape(sea, up);
+    ground.landG.setAttribute('aField', new T3.BufferAttribute(ground.field, 4));
+    ground.landG.setAttribute('aArea', new T3.BufferAttribute(ground.area, 1));
+    ground.seaG.setAttribute('aDepth', new T3.BufferAttribute(ground.depth, 1));
+    tones.uSand.value.copy(col(b.sand)); tones.uLandA.value.copy(col(b.land[0])); tones.uLandB.value.copy(col(b.land[1]));
+    tones.uJLandA.value.copy(col(b.japan.land[0])); tones.uJLandB.value.copy(col(b.japan.land[1]));
+    tones.uRock.value.copy(col(b.rock)); tones.uSnow.value.copy(col(b.snow)).multiplyScalar(0.9);      // a touch under white, so snow keeps its shading in the sun
+    tones.uShallow.value.copy(col(b.water).lerp(col(b.sand), 0.25)); tones.uDeep.value.copy(col(b.deep));
+    tones.uRockAt.value = data.peak * 0.22; tones.uSnowAt.value = data.peak * 0.5;
+  }
+  function sendGround() {
+    for (const key of ['position', 'normal', 'aField', 'aArea']) ground.landG.attributes[key].needsUpdate = true;
+    ground.seaG.attributes.aDepth.needsUpdate = ground.seaG.attributes.position.needsUpdate = true;
+  }
+
+  // Pale kerbs along the road, striped in the corners like a race track. One block of four corners per step of road.
+  function kerbs(data) {
+    const pos = [], nor = [], colours = [], idx = [], hw = HW + 0.016;
+    const plain = col(SCENE.kerb), stripe = col(SCENE.kerbStripe), bend = blur(data.K.map(Math.abs), 6, 1);
+    const edges = (i) => {
+      const p = data.P[i % M], side = data.B[i % M], rr = R + 0.003 + data.E[i % M];
+      return [norm(add(p, scale(side, hw))), norm(sub(p, scale(side, hw)))].map((q) => [q, rr]);
+    };
+    for (let i = 0; i < M; i++) {
+      const [l0, r0] = edges(i), [l1, r1] = edges(i + 1), base = pos.length / 3;
+      const c = bend[i] > 1.1 && Math.floor(i / 4) % 2 === 0 ? stripe : plain;
+      for (const [q, rr] of [l0, r0, l1, r1]) { pos.push(q[0] * rr, q[1] * rr, q[2] * rr); nor.push(q[0], q[1], q[2]); colours.push(c.r, c.g, c.b); }
+      idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+    const g = finish(pos, nor, idx);
+    g.setAttribute('color', new T3.Float32BufferAttribute(colours, 3));
+    return g;
+  }
+
+  const bx3 = new T3.Vector3(), by3 = new T3.Vector3(), bz3 = new T3.Vector3(), bm = new T3.Matrix4();
+  function basisQuat(up, fwd, out) {           // local Y to `up`, local Z to `fwd`
+    by3.set(up[0], up[1], up[2]); bz3.set(fwd[0], fwd[1], fwd[2]);
+    bx3.crossVectors(by3, bz3).normalize(); bz3.crossVectors(bx3, by3);
+    return out.setFromRotationMatrix(bm.makeBasis(bx3, by3, bz3));
+  }
+  function surfaceQuat(p, yaw, out) {
+    const ref = Math.abs(p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    const t = norm(cross(ref, p)), s = cross(p, t);
+    return basisQuat(p, add(scale(t, Math.cos(yaw)), scale(s, Math.sin(yaw))), out);
+  }
+
+  /* what stands on one eighth of the road: bridges, a tunnel, a boost pad, corner signs */
+  const TUBE = { wi: HW + 0.014, hi: 0.05, seg: 10 };            // the inside of a tunnel: half its width, its height, its steps round
+  const CUTTING = { wi: HW + 0.02, wo: HW + 0.075, roof: HW + 0.085 };   // a cutting's walls, inner and outer face; how wide the roof over a tunnel is
+  const PIER_GAP = 7;                                               // samples between a bridge's piers
+  const arch = (w, h, dir) => () => Array.from({ length: TUBE.seg + 1 }, (_, s) => {
+    const ang = Math.PI * s / TUBE.seg;
+    return [dir * w * Math.cos(ang), h * Math.sin(ang)];
+  });
+  function makeCell(st, c) {
+    const cell = st.cells[c], g = new T3.Group(), out = { group: g, bridges: [], late: [], tunnel: null, geos: [] };
+    const own = (shape) => { out.geos.push(shape); return shape; };
+    for (const br of cell.bridges) {
+      const a = br.a - BRIDGE_RAMP, n = br.n + BRIDGE_RAMP * 2, w = HW + 0.024;
+      // where the deck stands high, its underside springs in arches from one pier to the next
+      const spring = (j, e) => 0.026 * smooth(0.032, 0.05, e) * (1 - Math.sin(Math.PI * (j % PIER_GAP) / PIER_GAP));
+      // the deck as one closed outline: right wall, right parapet, the floor under the road, left parapet, left wall, underside
+      const deck = own(sweep(st, a, n, (j, i) => {
+        const e = st.E[i], wall = e + 0.001 + 0.011 * smooth(0, 0.008, e), under = e - (0.013 + spring(j, e)) * smooth(0, 0.01, e);
+        return [[-w, under], [-w, wall], [-w + 0.007, wall], [-w + 0.007, e + 0.001], [w - 0.007, e + 0.001], [w - 0.007, wall], [w, wall], [w, under], [-w, under]];
+      }, true));
+      const red = cur.areaOf(st, st.P[wrap(br.a + (br.n >> 1))]) > AREA.japan;        // in Japan, painted vermilion
+      const objs = [shadowed(new T3.Mesh(deck, red ? mat.bridgeRed : mat.bridge))], legs = [];
+      for (let j = PIER_GAP; j < n - 2; j += PIER_GAP) {     // a pier under each arch's foot, from the ground or the seabed
+        const i = wrap(a + j), e = st.E[i];
+        if (e < 0.016) continue;
+        const tall = e - 0.013 - spring(j, e) + 0.06, q = st.P[i];
+        legs.push(new T3.BoxGeometry(HW * 1.5, tall, 0.016).translate(0, tall / 2, 0).toNonIndexed()
+          .applyMatrix4(tm.compose(v3(q).multiplyScalar(R - 0.06), basisQuat(q, st.T[i], tq), ONE)));
+      }
+      if (legs.length) objs.push(shadowed(new T3.Mesh(own(mine(join(legs, ['position', 'normal']))), mat.pier)));
+      objs.forEach((o) => g.add(o));
+      out.bridges.push({ at: wrap(a), objs });
+    }
+    if (cell.tunnel) {
+      // The road sinks between stone walls into a cutting, goes in at a stone mouth under the hill, and comes out the same way.
+      const { a, n } = cell.tunnel, cut = TUNNEL.cut, K = TUBE.seg, { wi: xi, wo: xo, roof: wc } = CUTTING;
+      const landAt = (i, x) => cur.terrainOf(st, norm(add(st.P[i], scale(st.B[i], x))));
+      const roofY = (i, x) => Math.max(landAt(i, x).top, st.E[i] + TUBE.hi + 0.014) + 0.002;
+      // the hill over the road: the land's own surface carried across, its edges tucked into the ground
+      const roofG = own(sweep(st, a, n, (j, i) => Array.from({ length: K + 1 }, (_, k) => {
+        const x = -wc + 2 * wc * k / K;
+        return [x, roofY(i, x) - (k === 0 || k === K ? 0.022 : 0)];
+      })));
+      const pos = roofG.attributes.position, field = new Float32Array(pos.count * 4), area = new Float32Array(pos.count);
+      for (let v = 0; v < pos.count; v++) {                                      // coloured as the land it continues
+        const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v), l = Math.hypot(x, y, z), p = [x / l, y / l, z / l], t = cur.terrainOf(st, p);
+        field.set([clamp(t.v, -0.5, 0.5), l - R, cur.noise(p, 5.3), 0.96 + 0.08 * cur.noise(p, 11.7)], v * 4);
+        area[v] = t.jp;
+      }
+      roofG.setAttribute('aField', new T3.BufferAttribute(field, 4));
+      roofG.setAttribute('aArea', new T3.BufferAttribute(area, 1));
+      const roofMat = lit(std(SCENE.base, { roughness: 0.9, transparent: true }), false), faceMat = mat.portal.clone();
+      faceMat.transparent = true;
+      const roof = shadowed(new T3.Mesh(roofG, roofMat));
+      const tube = shadowed(new T3.Mesh(own(sweep(st, a, n, (j, i) => arch(TUBE.wi, TUBE.hi, 1)().map(([x, y]) => [x, y + st.E[i]]))), mat.tunnel), false, true);   // left to right: the walls face in
+      // the stone faces round the two mouths, from the arch out to the hill's outline
+      const face = [];
+      for (const j of [0, n]) {
+        const i = wrap(a + j), p = st.P[i], b = st.B[i], e = st.E[i];
+        const at = ([x, y]) => { const q = norm(add(p, scale(b, x))), rr = R + y; return [q[0] * rr, q[1] * rr, q[2] * rr]; };
+        const outer = [[-wc, e - 0.012], ...Array.from({ length: K + 1 }, (_, k) => { const x = -wc + 2 * wc * k / K; return [x, roofY(i, x)]; }), [wc, e - 0.012]];
+        const inner = [[-TUBE.wi, e - 0.012], ...arch(TUBE.wi, TUBE.hi, -1)().map(([x, y]) => [x, y + e]), [TUBE.wi, e - 0.012]];
+        for (let k = 0; k < outer.length - 1; k++) {
+          const o0 = at(outer[k]), o1 = at(outer[k + 1]), i0 = at(inner[k]), i1 = at(inner[k + 1]);
+          face.push(...o0, ...i0, ...o1, ...o1, ...i0, ...i1);
+        }
+      }
+      const faceG = new T3.BufferGeometry();
+      faceG.setAttribute('position', new T3.Float32BufferAttribute(face, 3));
+      faceG.computeVertexNormals();
+      const faces = shadowed(new T3.Mesh(own(mine(faceG)), faceMat));
+      // the cuttings' walls: a stone face beside the road, a ledge on top that meets the hill
+      const walls = [];
+      for (const from of [a - cut, a + n]) for (const side of [-1, 1]) walls.push(sweep(st, from, cut, (j, i) => {
+        const e = st.E[i], top = Math.max(e + 0.004, landAt(i, side * xo).top);
+        return side < 0 ? [[-xo, top - 0.012], [-xo, top], [-xi, top], [-xi, e - 0.012]] : [[xi, e - 0.012], [xi, top], [xo, top], [xo, top - 0.012]];
+      }, true));
+      const wallG = own(mine(join(walls, ['position', 'normal'])));
+      walls.forEach(drop);
+      const sides = shadowed(new T3.Mesh(wallG, mat.portal));
+      g.add(roof, tube, faces, sides);
+      out.tunnel = { a, n, mats: [roofMat, faceMat] };
+      out.late.push(roof, tube, faces, sides);
+    }
+    if (cell.pad >= 0) {
+      const i = cell.pad, p = st.P[i], b = st.B[i], t = st.T[i], rr = R + 0.0082 + st.E[i], pos = [];
+      const at = (x, s) => { const q = norm(add(add(p, scale(b, x)), scale(t, s))); return [q[0] * rr, q[1] * rr, q[2] * rr]; };
+      for (let k = -1; k <= 1; k++) for (const side of [1, -1]) {                // three arrowheads pointing down the road
+        const s0 = k * 0.026, a = at(side * 0.044, s0 - 0.012), tip = at(0, s0 + 0.008), top = at(0, s0 + 0.02), d = at(side * 0.044, s0);
+        pos.push(...a, ...d, ...tip, ...tip, ...d, ...top);
+      }
+      const padG = new T3.BufferGeometry();
+      padG.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+      const pad = new T3.Mesh(own(mine(padG)), mat.pad);
+      g.add(pad);
+      out.late.push(pad);
+    }
+    if (cell.signs.length) {
+      const parts = [], red = lin(SCENE.kerbStripe), white = lin(SCENE.kerb);
+      for (const sg of cell.signs) {                                             // a striped board facing the cars that come round the bend
+        tm.compose(v3(sg.p).multiplyScalar(R - 0.002), basisQuat(sg.p, scale(st.T[sg.i], -1), tq), ONE);
+        for (let k = 0; k < 4; k++) parts.push(shade(box(0.0125, 0.024, 0.004, (k - 1.5) * 0.0125, 0.046, 0), 1, 1, k % 2 ? white : red).applyMatrix4(tm));
+        for (const x of [-0.018, 0.018]) parts.push(shade(box(0.004, 0.036, 0.004, x, 0.018, -0.003), 0.8, 1, white).applyMatrix4(tm));
+      }
+      const signs = shadowed(new T3.Mesh(own(mine(join(parts))), mat.kerb));
+      g.add(signs);
+      out.late.push(signs);
+    }
+    out.o = cell.o;
+    return out;
+  }
+  function dropCell(cl) {
+    world.remove(cl.group);
+    cl.geos.forEach(drop);
+    if (cl.tunnel) cl.tunnel.mats.forEach((m) => m.dispose());
+  }
+
+  /* ---------- the living world: what stands on the land, what moves on it, on the sea and in the air ---------- */
+  // Where the land's surface is drawn: the ball's triangles, filed by place, to find the one over a point.
+  const FACE_CELL = 0.06, faceKey = (x, y, z) => ((x + 20) * 48 + (y + 20)) * 48 + (z + 20);
+  const FACES = (() => {
+    const ix = BALL.index, V = BALL.verts, map = new Map();
+    for (let f = 0; f < ix.length; f += 3) {
+      const a = V[ix[f]], b = V[ix[f + 1]], c = V[ix[f + 2]];
+      const k = faceKey(Math.floor((a[0] + b[0] + c[0]) / 3 / FACE_CELL), Math.floor((a[1] + b[1] + c[1]) / 3 / FACE_CELL), Math.floor((a[2] + b[2] + c[2]) / 3 / FACE_CELL));
+      const list = map.get(k);
+      if (list) list.push(f); else map.set(k, [f]);
+    }
+    return map;
+  })();
+  const det3 = (a, b, p) => (a[1] * b[2] - a[2] * b[1]) * p[0] + (a[2] * b[0] - a[0] * b[2]) * p[1] + (a[0] * b[1] - a[1] * b[0]) * p[2];
+  function groundAt(p) {                       // how high the land is drawn over the ball at p, between its corners
+    const L = ground.land, ix = BALL.index, V = BALL.verts;
+    const x = Math.floor(p[0] / FACE_CELL), y = Math.floor(p[1] / FACE_CELL), z = Math.floor(p[2] / FACE_CELL);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+      const list = FACES.get(faceKey(x + i, y + j, z + k));
+      if (!list) continue;
+      for (const f of list) {
+        const ia = ix[f], ib = ix[f + 1], ic = ix[f + 2], d1 = det3(V[ia], V[ib], p), d2 = det3(V[ib], V[ic], p), d3 = det3(V[ic], V[ia], p);
+        if (!((d1 >= -1e-9 && d2 >= -1e-9 && d3 >= -1e-9) || (d1 <= 1e-9 && d2 <= 1e-9 && d3 <= 1e-9))) continue;
+        const a = ia * 3, b = ib * 3, c = ic * 3;
+        const ux = L[b] - L[a], uy = L[b + 1] - L[a + 1], uz = L[b + 2] - L[a + 2], vx = L[c] - L[a], vy = L[c + 1] - L[a + 1], vz = L[c + 2] - L[a + 2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        return (nx * L[a] + ny * L[a + 1] + nz * L[a + 2]) / (nx * p[0] + ny * p[1] + nz * p[2]) - R;
+      }
+    }
+    return cur.terrainOf(cur.st, p).h;
+  }
+
+  // Colours of the planet's things, in the graphics card's terms.
+  let tone = null;
+  function tonesOf(b) {
+    const L = (hex) => lin(hex), Cc = (hex) => col(hex);
+    tone = {
+      wall: b.wall.map(L), roof: b.roof.map(L), canvas: SCENE.canvas.map(L), white: L(SCENE.base),
+      tree: b.tree.map(Cc), bush: b.bush.map(Cc), grass: b.grass.map(Cc), flowers: b.flowers.map(Cc), rock: Cc(b.rock),
+      crops: b.crops.map(L), cloth: SCENE.cloth.map(Cc), skin: SCENE.skin.map(L), hull: b.roof.map(Cc).concat([Cc(SCENE.motorBoat)]),
+      street: L(SCENE.street), walk: L(SCENE.walk), curb: L(SCENE.curb),
+      blossom: b.japan.blossom.map(Cc), bamboo: b.japan.bamboo.map(Cc), jwall: b.japan.wall.map(L), jroof: b.japan.roof.map(L), paddy: b.japan.paddy.map(L)
+    };
+  }
+  // Where a thing stands: its foot on the ground, turned to its yaw, at its size; and a point of it in the planet's frame.
+  const foot3 = new T3.Vector3(), q3 = new T3.Quaternion(), s3 = new T3.Vector3(), m4 = new T3.Matrix4();
+  function frameOf(d, up = 0, out = new T3.Matrix4(), sx = d.s || 1, sy = sx, sz = sx) {
+    return out.compose(foot3.set(d.p[0], d.p[1], d.p[2]).multiplyScalar(R + d.e - 0.002 + up), surfaceQuat(d.p, d.yaw, q3), s3.set(sx, sy, sz));
+  }
+  const spotOf = (d, x, y, z) => new T3.Vector3(x, y, z).applyMatrix4(frameOf(d, 0, m4));
+
+  /* buildings and landmarks: baked into one model, so they draw at once; each grows in from its foot when the AI builds */
+  const BUILT = {
+    house: (d) => [[geo.house, d.w, d.hh, d.d, tone.wall[d.wc || 0], 0], [geo.roof, d.w, d.w * 0.7, d.d, tone.roof[d.c], d.hh]],
+    mill: (d) => [[geo.mill, d.s, d.s, d.s, tone.wall[0], 0]],
+    tent: (d) => [[geo.tent, d.s, d.s, d.s, tone.canvas[d.c], 0]],
+    parasol: (d) => [[geo.parasol, d.s, d.s, d.s, tone.canvas[d.c], 0]],
+    ferris: (d) => [[geo.ferrisBase, d.s, d.s, d.s, tone.white, 0]],
+    jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]]
+  };
+  for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'campfire', 'stones', 'hay',
+    'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano']) {
+    BUILT[kind] = (d) => [[geo[kind], d.s, d.s, d.s, tone.white, 0]];
+  }
+  let built = null;
+  function bakeBuilt(data) {
+    if (built) { world.remove(built); drop(built.geometry); }
+    const pieces = [];
+    let n = 0;
+    for (const d of data.decor) {
+      const make = BUILT[d.type];
+      if (!make) continue;
+      for (const [g, sx, sy, sz, tint, up] of make(d)) { pieces.push({ d, g, sx, sy, sz, tint, up }); n += g.attributes.position.count; }
+    }
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), colr = new Float32Array(n * 3), glow = new Float32Array(n), foot = new Float32Array(n * 3), born = new Float32Array(n);
+    const m = new T3.Matrix4(), rot = new T3.Matrix4();
+    let at = 0;
+    for (const pc of pieces) {
+      const { d, g } = pc, base = R + d.e - 0.002;
+      frameOf(d, pc.up, m, pc.sx, pc.sy, pc.sz);
+      rot.makeRotationFromQuaternion(q3);
+      const e = m.elements, r = rot.elements, A = g.attributes, P = A.position.array, N = A.normal.array, Cl = A.color.array;
+      const G = A.aGlow ? A.aGlow.array : null, K = A.aKeep ? A.aKeep.array : null, lit = (d.type !== 'house' && d.type !== 'jhouse') || d.lit;
+      const fx = d.p[0] * base, fy = d.p[1] * base, fz = d.p[2] * base, t = pc.tint;
+      for (let i = 0, cnt = A.position.count; i < cnt; i++, at++) {
+        const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2], j = at * 3;
+        pos[j] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[j + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[j + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        nor[j] = r[0] * nx + r[4] * ny + r[8] * nz; nor[j + 1] = r[1] * nx + r[5] * ny + r[9] * nz; nor[j + 2] = r[2] * nx + r[6] * ny + r[10] * nz;
+        const own = K && K[i] > 0.5;
+        colr[j] = Cl[i * 3] * (own ? 1 : t[0]); colr[j + 1] = Cl[i * 3 + 1] * (own ? 1 : t[1]); colr[j + 2] = Cl[i * 3 + 2] * (own ? 1 : t[2]);
+        glow[at] = G && lit ? G[i] : 0;
+        foot[j] = fx; foot[j + 1] = fy; foot[j + 2] = fz;
+        born[at] = d.o;
+      }
+    }
+    const g = mine(new T3.BufferGeometry());
+    g.setAttribute('position', new T3.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new T3.BufferAttribute(nor, 3));
+    g.setAttribute('color', new T3.BufferAttribute(colr, 3));
+    g.setAttribute('aGlow', new T3.BufferAttribute(glow, 1));
+    g.setAttribute('aFoot', new T3.BufferAttribute(foot, 3));
+    g.setAttribute('aBorn', new T3.BufferAttribute(born, 1));
+    built = shadowed(new T3.Mesh(g, mat.built));
+    built.frustumCulled = false;
+    world.add(built);
+  }
+
+  /* trees, bushes, grass, flowers and rocks: many copies of a few models */
+  const PLANTS = { pine: 'tree', round: 'tree', bush: 'bush', tuft: 'grass', flowers: 'flowers', rock: 'rock', sakura: 'blossom', bamboo: 'bamboo' };
+  const SHADE = { pine: true, round: true, rock: true, sakura: true, bamboo: true };
+  const placed = new WeakMap();                // each piece's place, worked out once
+  function makePlants(data) {
+    if (scenery) { world.remove(scenery); sets.forEach((s) => s.mesh.dispose()); }
+    scenery = new T3.Group();
+    sets = [];
+    const lists = {};
+    for (const key in PLANTS) lists[key] = [];
+    for (const d of data.decor) {
+      const list = lists[d.type];
+      if (!list) continue;
+      let m = placed.get(d);
+      if (!m) { m = frameOf(d, -0.002, new T3.Matrix4()); placed.set(d, m); }
+      const pal = tone[PLANTS[d.type]];
+      list.push({ m, c: Array.isArray(pal) ? pal[d.c % pal.length] : pal, o: d.o });
+    }
+    for (const key in lists) {
+      const items = lists[key];
+      if (!items.length) continue;
+      const mesh = shadowed(new T3.InstancedMesh(geo[key], key === 'rock' ? mat.scenery : mat.sway, items.length), !!SHADE[key], true);
+      mesh.frustumCulled = false;
+      items.forEach((it, i) => mesh.setColorAt(i, it.c));
+      mesh.instanceColor.needsUpdate = true;
+      sets.push({ mesh, items });
+      scenery.add(mesh);
+    }
+    world.add(scenery);
+  }
+
+  /* what turns, glows, flickers and smokes on the buildings */
+  let works = null;                            // the group of it all, remade with the buildings
+  const turning = [], beacons = [], fires = [], sprays = [], smokers = [], beams = [];
+  let poolMesh = null, beaconMesh = null, fireMesh = null, sprayMesh = null, gondolas = null;
+  const poolMat = new T3.ShaderMaterial({
+    uniforms: { uSunDir: sunDir, uPool: { value: col(SCENE.lampLight) } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vNightAt; void main(){ vUv = uv; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vNightAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'uniform vec3 uSunDir; uniform vec3 uPool; varying vec2 vUv; varying vec3 vNightAt; void main(){ ' + NIGHT_HERE +
+      ' float d = length(vUv - 0.5) * 2.0; float a = 1.0 - smoothstep(0.0, 1.0, d); a = a * a * nightHere * 0.6; if (a < 0.004) discard; gl_FragColor = vec4(uPool * a, 1.0); }',
+    ...GLOW
+  });
+  const beamMatL = new T3.ShaderMaterial({
+    uniforms: { uSunDir: sunDir, uBeam: { value: col(SCENE.lampLight) } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vNightAt; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vNightAt = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'uniform vec3 uSunDir; uniform vec3 uBeam; varying vec2 vUv; varying vec3 vNightAt; void main(){ ' + NIGHT_HERE +
+      ' float across = 1.0 - abs(vUv.x * 2.0 - 1.0); float a = across * across * pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.04, vUv.y) * nightHere * 0.55; if (a < 0.003) discard; gl_FragColor = vec4(uBeam * a, 1.0); }',
+    ...GLOW, side: T3.DoubleSide
+  });
+  const lightBeam = (() => {                   // two crossed fans, sweeping out on both sides of the lamp
+    const pos = [], uv = [], idx = [], L = 0.34, w0 = 0.003, w1 = 0.045;
+    let n = 0;
+    for (const dir of [1, -1]) for (const flat of [true, false]) {
+      const a = (x, y, z, u, v) => { pos.push(x, y, z); uv.push(u, v); };
+      if (flat) { a(-w0, 0, 0, 0, 0); a(w0, 0, 0, 1, 0); a(-w1, 0, dir * L, 0, 1); a(w1, 0, dir * L, 1, 1); }
+      else { a(0, -w0, 0, 0, 0); a(0, w0, 0, 1, 0); a(0, -w1 * 0.6, dir * L, 0, 1); a(0, w1 * 0.6, dir * L, 1, 1); }
+      idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
+      n += 4;
+    }
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new T3.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  })();
+  function makeWorks(data) {
+    if (works) { world.remove(works); [poolMesh, beaconMesh, fireMesh, sprayMesh, gondolas].concat(turning.map((t) => t.mesh)).forEach((m) => m && m.dispose()); }
+    works = new T3.Group();
+    turning.length = beacons.length = fires.length = sprays.length = smokers.length = beams.length = 0;
+    const rotors = { millRotor: [], turbineRotor: [], ferrisWheel: [] }, pools = [], hangs = [];
+    const hub = (d, x, y, z, speed) => ({ base: frameOf(d, 0, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, y, z)), speed, a0: d.o * TAU, o: d.o });
+    const pool = (d, x, z, size) => pools.push({ m: frameOf(d, 0.0016, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, 0, z)).multiply(new T3.Matrix4().makeScale(size, 1, size)), o: d.o });
+    for (const d of data.decor) {
+      switch (d.type) {
+        case 'house': smokers.push({ at: v3(d.p).multiplyScalar(R + d.e + d.hh + d.w * 0.5), p: d.p, every: LIFE.smoke.house.every, size: LIFE.smoke.house.size, last: -Math.random() * LIFE.smoke.house.every }); break;
+        case 'mill': rotors.millRotor.push(hub(d, 0, 0.078, 0.014, 1.4 + d.o * 1.2)); break;
+        case 'turbine': rotors.turbineRotor.push(hub(d, 0, 0.0795, 0.0046, (d.spin || 1) * 2.2)); beacons.push(spotOf(d, 0, 0.0828, -0.002)); break;
+        case 'ferris': { const h = hub(d, 0, 0.051, 0, 0.18); rotors.ferrisWheel.push(h); hangs.push(h); break; }
+        case 'radioMast': beacons.push(spotOf(d, 0, 0.1055, 0)); break;
+        case 'lamp': pool(d, 0, 0.0062, 0.045); break;
+        case 'lantern': pool(d, 0, 0, 0.03); break;
+        case 'volcano': smokers.push({ at: spotOf(d, 0, 0.072, 0), p: d.p, every: LIFE.smoke.volcano.every, size: LIFE.smoke.volcano.size, last: 0, heavy: true }); break;
+        case 'station': pool(d, 0, 0.006, 0.075); break;
+        case 'factory': smokers.push({ at: spotOf(d, 0.022, 0.074, -0.012), p: d.p, every: LIFE.smoke.factory.every, size: LIFE.smoke.factory.size, last: 0, heavy: true }); break;
+        case 'campfire': fires.push({ m: frameOf(d, 0.001, new T3.Matrix4()), o: d.o }); smokers.push({ at: spotOf(d, 0, 0.012, 0), p: d.p, every: LIFE.smoke.camp.every, size: LIFE.smoke.camp.size, last: 0 }); pool(d, 0, 0, 0.05); break;
+        case 'fountain': sprays.push({ m: frameOf(d, 0, new T3.Matrix4()), o: d.o }); break;
+        case 'lighthouse': {
+          const b = new T3.Mesh(lightBeam, beamMatL), holder = new T3.Group();
+          holder.applyMatrix4(frameOf(d, 0, new T3.Matrix4()));
+          b.position.y = 0.068; b.renderOrder = 3; b.frustumCulled = false;
+          holder.add(b); works.add(holder);
+          beams.push({ obj: b, speed: 0.9 + d.o * 0.3 });
+          break;
+        }
+        case 'castle': {
+          const holder = new T3.Group(), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
+          holder.applyMatrix4(frameOf(d, 0, new T3.Matrix4()));
+          pole.position.set(0, 0.06, -0.004); flag.position.set(0, 0.096, -0.004); flag.scale.setScalar(0.6);
+          holder.add(pole, flag); works.add(holder);
+          break;
+        }
+      }
+    }
+    for (const key in rotors) {
+      const items = rotors[key];
+      if (!items.length) continue;
+      const mesh = shadowed(new T3.InstancedMesh(geo[key], mat.scenery, items.length), true, false);
+      mesh.frustumCulled = false;
+      turning.push({ mesh, items });
+      works.add(mesh);
+    }
+    gondolas = null;
+    if (hangs.length) {
+      gondolas = new T3.InstancedMesh(geo.gondola, mat.scenery, hangs.length * 8);
+      gondolas.frustumCulled = false;
+      for (let i = 0; i < hangs.length * 8; i++) gondolas.setColorAt(i, col(SCENE.canvas[i % SCENE.canvas.length]));
+      gondolas.userData.hubs = hangs;
+      works.add(gondolas);
+    }
+    const many = (g, m, list, set) => {
+      if (!list.length) return null;
+      const mesh = new T3.InstancedMesh(g, m, list.length);
+      mesh.frustumCulled = false;
+      list.forEach((it, i) => mesh.setMatrixAt(i, set(it)));
+      works.add(mesh);
+      return mesh;
+    };
+    poolMesh = many(geo.pool, poolMat, pools, (it) => it.m);
+    if (poolMesh) poolMesh.renderOrder = 2;
+    beaconMesh = many(geo.beacon, mat.beacon, beacons, (p) => m4.makeTranslation(p.x, p.y, p.z));
+    fireMesh = many(geo.fire, mat.fire, fires, (it) => it.m);
+    sprayMesh = many(geo.spray, mat.spray, sprays, (it) => it.m);
+    world.add(works);
+  }
+
+  /* streets and their pavements, and the fields: laid on the land as drawn */
+  let paving = null, farmland = null;
+  const pavingMat = std(SCENE.base, { vertexColors: true, roughness: 0.92, side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const fieldMat = chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRow;\nvarying vec2 vRow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRow = aRow;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRow;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.8 + 0.2 * smoothstep(-0.35, 0.35, sin(vRow.x * 6.2832))) * mix(0.78, 1.0, smoothstep(0.0, 0.07, vRow.y));');
+  });
+  // A street's way through the village, sampled: each point's place along it, and its heading.
+  const wayFrames = (w) => {
+    const n = w.pts.length, arc = [0], fw = [];
+    for (let k = 1; k < n; k++) arc.push(arc[k - 1] + Math.acos(Math.min(1, dot(w.pts[k - 1], w.pts[k]))));
+    for (let k = 0; k < n; k++) fw.push(norm(sub(w.pts[Math.min(n - 1, k + 1)], w.pts[Math.max(0, k - 1)])));
+    const at = (s) => {                          // the point and heading this far along
+      let k = 0;
+      while (k < n - 2 && arc[k + 1] < s) k++;
+      const x = clamp((s - arc[k]) / (arc[k + 1] - arc[k] || 1), 0, 1), q = norm(lerp(w.pts[k], w.pts[k + 1], x));
+      const f = norm(lerp(fw[k], fw[k + 1], x)), t = norm(sub(f, scale(q, dot(f, q))));
+      return { q, t, left: norm(cross(q, t)) };
+    };
+    return { arc, len: arc[n - 1], at };
+  };
+  function layPaving(data) {
+    if (paving) { world.remove(paving); drop(paving.geometry); }
+    if (farmland) { world.remove(farmland); drop(farmland.geometry); }
+    paving = farmland = null;
+    const pos = [], colr = [], idx = [], ST = LIFE.street;
+    const vert = (p, h, c) => { const r = R + h; pos.push(p[0] * r, p[1] * r, p[2] * r); colr.push(c[0], c[1], c[2]); return pos.length / 3 - 1; };
+    const quad = (a, b, c, d) => idx.push(a, b, c, b, d, c);
+    const strip = (a, b) => { for (let k = 1; k < a.length; k++) quad(a[k - 1], b[k - 1], a[k], b[k]); };
+    const squares = data.ways.filter((w) => w.square).map((w) => w.square);
+    const ARC = 10;                              // steps round a street's end
+    for (const w of data.ways) {
+      const fr = wayFrames(w), side = w.w + w.walk;
+      // where squares take over: along the street, from where its pavement's outer edge meets a square's rim
+      const meet = Math.sqrt(Math.max(0, ST.plaza * ST.plaza - side * side)), cuts = [];
+      for (const sq of squares) {
+        let best = -2, bk = 0;
+        w.pts.forEach((q, k) => { const c = dot(q, sq); if (c > best) { best = c; bk = k; } });
+        if (best > Math.cos(ST.step)) cuts.push([fr.arc[bk] - meet, fr.arc[bk] + meet]);
+      }
+      const cut = (s) => cuts.some(([a, b]) => s > a && s < b);
+      const marks = fr.arc.slice();
+      for (const [a, b] of cuts) for (const m of [a, b]) if (m > 0 && m < fr.len) marks.push(m);
+      marks.sort((x, y) => x - y);
+      // one cross-section of the street at each mark: the street between its kerbs, each pavement, the kerb's face
+      // toward the street and the pavement's edge down to the grass
+      const rows = marks.map((s) => {
+        const { q, t, left } = fr.at(s), at = (x) => norm(add(q, scale(left, x)));
+        const outL = at(side), inL = at(w.w), inR = at(-w.w), outR = at(-side);
+        const g = [outL, inL, inR, outR].map((p) => groundAt(p)), h = g.map((x) => x + ST.lift), top = h.map((x) => x + ST.curb);
+        return {
+          s, q, t, left, h: groundAt(q) + ST.lift,
+          road: [vert(inL, h[1], tone.street), vert(inR, h[2], tone.street)],
+          walkL: [vert(outL, top[0], tone.walk), vert(inL, top[1], tone.walk)], walkR: [vert(inR, top[2], tone.walk), vert(outR, top[3], tone.walk)],
+          faceL: [vert(inL, h[1], tone.curb), vert(inL, top[1], tone.curb)], faceR: [vert(inR, top[2], tone.curb), vert(inR, h[2], tone.curb)],
+          edgeL: [vert(outL, top[0], tone.curb), vert(outL, g[0], tone.curb)], edgeR: [vert(outR, g[3], tone.curb), vert(outR, top[3], tone.curb)]
+        };
+      });
+      for (let k = 1; k < rows.length; k++) {
+        const a = rows[k - 1], b = rows[k];
+        if (cut((a.s + b.s) / 2)) continue;
+        for (const key of ['road', 'walkL', 'walkR', 'faceL', 'faceR', 'edgeL', 'edgeR']) quad(a[key][0], a[key][1], b[key][0], b[key][1]);
+      }
+      // the ends: a dead end has its pavement carried round it; where the lane meets the race road the pavements are closed off
+      [0, rows.length - 1].forEach((k, e) => {
+        const row = rows[k], kind = w.ends ? w.ends[e] : 'cap';
+        if (kind === 'square' || cut(row.s + (e ? -1e-4 : 1e-4))) return;
+        if (kind === 'road') {
+          for (const sgn of [1, -1]) {
+            const o = norm(add(row.q, scale(row.left, sgn * side))), i = norm(add(row.q, scale(row.left, sgn * w.w))), go = groundAt(o), gi = groundAt(i);
+            quad(vert(o, go + ST.lift + ST.curb, tone.curb), vert(i, gi + ST.lift + ST.curb, tone.curb), vert(o, go, tone.curb), vert(i, gi + ST.lift, tone.curb));
+          }
+          return;
+        }
+        const ahead = e ? row.t : scale(row.t, -1), left = e ? row.left : scale(row.left, -1);
+        const ring = (x) => Array.from({ length: ARC + 1 }, (_, j) => {
+          const a = Math.PI / 2 - j * Math.PI / ARC, p = norm(add(row.q, scale(add(scale(ahead, Math.cos(a)), scale(left, Math.sin(a))), x)));
+          return { p, g: groundAt(p) };
+        });
+        const inner = ring(w.w), outer = ring(side), tone2 = (list, up, c) => list.map((o) => vert(o.p, o.g + ST.lift + up, c));
+        const mid = vert(row.q, row.h, tone.street), rim = tone2(inner, 0, tone.street);
+        for (let j = 0; j < ARC; j++) idx.push(mid, rim[j], rim[j + 1]);
+        strip(tone2(outer, ST.curb, tone.walk), tone2(inner, ST.curb, tone.walk));
+        strip(tone2(inner, 0, tone.curb), tone2(inner, ST.curb, tone.curb));
+        strip(tone2(outer, ST.curb, tone.curb), outer.map((o) => vert(o.p, o.g, tone.curb)));
+      });
+    }
+    // the squares: paved a little above the pavements so these run onto them, with a border of kerbstones and an edge
+    // down to the street and the grass all round
+    const RIM = 28;
+    for (const sq of squares) {
+      const [t, s] = frameAt(sq), top = ST.lift + ST.curb + ST.plazaLift;
+      const ring = (x) => Array.from({ length: RIM + 1 }, (_, k) => { const a = k * TAU / RIM, p = norm(add(sq, add(scale(t, Math.cos(a) * x), scale(s, Math.sin(a) * x)))); return { p, g: groundAt(p) }; });
+      const inner = ring(ST.plaza * ST.border), outer = ring(ST.plaza), mid = vert(sq, groundAt(sq) + top, tone.walk);
+      const inTop = inner.map((o) => vert(o.p, o.g + top, tone.walk));
+      for (let k = 0; k < RIM; k++) idx.push(mid, inTop[k], inTop[k + 1]);
+      strip(inner.map((o) => vert(o.p, o.g + top, tone.curb)), outer.map((o) => vert(o.p, o.g + top, tone.curb)));
+      strip(outer.map((o) => vert(o.p, o.g + top, tone.curb)), outer.map((o) => vert(o.p, o.g, tone.curb)));
+    }
+    if (idx.length) {
+      const g = mine(new T3.BufferGeometry());
+      g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new T3.Float32BufferAttribute(colr, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      paving = shadowed(new T3.Mesh(g, pavingMat), false, true);
+      paving.frustumCulled = false;
+      world.add(paving);
+    }
+    // the fields: a grid over each, its crop in rows along it, its edges a little darker
+    const fp = [], fc = [], fr = [], fi = [], NU = 7, NV = 5, rows = LIFE.field.rows;
+    for (const f of data.fields) {
+      const left = norm(cross(f.p, f.f)), base = fp.length / 3, tint = (f.paddy ? tone.paddy : tone.crops)[f.crop], vary = 0.94 + f.o * 0.1;
+      for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) {
+        const u = i / NU * 2 - 1, v = j / NV * 2 - 1, p = norm(add(f.p, add(scale(f.f, u * f.a), scale(left, v * f.b)))), r = R + groundAt(p) + LIFE.field.lift;
+        fp.push(p[0] * r, p[1] * r, p[2] * r);
+        fc.push(tint[0] * vary, tint[1] * vary, tint[2] * vary);
+        fr.push((v + 1) / 2 * rows, Math.min(1 - Math.abs(u), 1 - Math.abs(v)));
+      }
+      for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+        const a = base + i * (NV + 1) + j, b = a + NV + 1;
+        fi.push(a, b, a + 1, b, b + 1, a + 1);
+      }
+    }
+    if (fi.length) {
+      const g = mine(new T3.BufferGeometry());
+      g.setAttribute('position', new T3.Float32BufferAttribute(fp, 3));
+      g.setAttribute('color', new T3.Float32BufferAttribute(fc, 3));
+      g.setAttribute('aRow', new T3.Float32BufferAttribute(fr, 2));
+      g.setIndex(fi);
+      g.computeVertexNormals();
+      farmland = shadowed(new T3.Mesh(g, fieldMat), false, true);
+      farmland.frustumCulled = false;
+      world.add(farmland);
+    }
+  }
+
+  /* life: herds that graze and run from cars, people strolling, boats on their rounds, tractors in the fields */
+  let life = null;
+  const herdLife = new WeakMap();              // each herd's animals, as they are now, kept while the herd is kept
+  const crowd = { herds: [], walkers: [], boats: [], tractors: [], meshes: {} };
+  function walkerMesh(g, n) {
+    const geom = g.clone(), mesh = new T3.InstancedMesh(geom, mat.walker, n);
+    geom.setAttribute('aGait', new T3.InstancedBufferAttribute(new Float32Array(n), 1));
+    geom.setAttribute('aStep', new T3.InstancedBufferAttribute(new Float32Array(n), 1));
+    geom.setAttribute('aAlt', new T3.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    for (let i = 0; i < n; i++) mesh.setColorAt(i, col(SCENE.base));
+    mesh.frustumCulled = false;
+    return shadowed(mesh, false, true);
+  }
+  function makeLife(data) {
+    if (life) { world.remove(life); Object.values(crowd.meshes).forEach((m) => { m.geometry.dispose(); m.dispose(); }); }
+    life = new T3.Group();
+    crowd.meshes = {}; crowd.herds = []; crowd.walkers = []; crowd.boats = []; crowd.tractors = [];
+    const counts = {};
+    for (const h of data.herds) counts[h.kind] = (counts[h.kind] || 0) + h.n;
+    const slot = {};
+    for (const kind in counts) { crowd.meshes[kind] = walkerMesh(geo[kind], counts[kind]); slot[kind] = 0; life.add(crowd.meshes[kind]); }
+    for (const h of data.herds) {
+      let herd = herdLife.get(h);
+      if (!herd) {
+        const r = mulberry32(h.seed);
+        herd = Array.from({ length: h.n }, () => {
+          const p = norm(add(h.spots[Math.floor(r() * h.spots.length)], scale(unit3(r), LIFE.spread)));
+          return { p, f: turnTo3(p, unit3(r)), from: p, to: p, t: 0, dur: 1, hs: null, h: groundAt(p), wait: r() * 4, run: false, gait: 0, step: r() * 9, r };
+        });
+        herdLife.set(h, herd);
+      } else for (const a of herd) { a.h = groundAt(a.p); a.hs = null; a.to = a.from = a.p; a.wait = Math.max(a.wait, 0.2); }
+      crowd.herds.push({ h, animals: herd, at: slot[h.kind] });
+      slot[h.kind] += h.n;
+    }
+    // people: each street's walk worked out once, with its heights: up one pavement, round the far end, back down the
+    // other and round the near end (across the street where an end has no pavement round it)
+    let nPeople = 0;
+    for (const w of data.ways) {
+      if (!w.people.length) continue;
+      const fr = wayFrames(w), off = w.w + w.walk * 0.45, n = w.pts.length, pts = [];
+      const sideOf = (k, sgn) => { const { q, left } = fr.at(fr.arc[k]); return norm(add(q, scale(left, sgn * off))); };
+      const round = (k, e) => {
+        if (!w.ends || w.ends[e] !== 'cap') return;
+        const { q, t, left } = fr.at(fr.arc[k]), ahead = e ? t : scale(t, -1), lf = e ? left : scale(left, -1);
+        for (let j = 1; j < 6; j++) { const a = Math.PI / 2 - j * Math.PI / 6; pts.push(norm(add(q, scale(add(scale(ahead, Math.cos(a)), scale(lf, Math.sin(a))), off)))); }
+      };
+      for (let k = 0; k < n; k++) pts.push(sideOf(k, 1));
+      round(n - 1, 1);
+      for (let k = n - 1; k >= 0; k--) pts.push(sideOf(k, -1));
+      round(0, 0);
+      pts.push(pts[0]);
+      const hs = pts.map((p) => groundAt(p) + LIFE.street.lift + LIFE.street.curb), cum = [0];
+      for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.acos(Math.min(1, dot(pts[k - 1], pts[k]))));
+      const line = { pts, hs, cum, len: cum[cum.length - 1] };
+      for (const pr of w.people) crowd.walkers.push({ pr, line, i: nPeople++ });
+    }
+    if (nPeople) {
+      const mesh = walkerMesh(geo.person, nPeople), alt = mesh.geometry.attributes.aAlt;
+      for (const wk of crowd.walkers) { mesh.setColorAt(wk.i, tone.cloth[wk.pr.c]); alt.setXYZ(wk.i, ...tone.skin[wk.pr.k]); }
+      crowd.meshes.person = mesh; life.add(mesh);
+    }
+    // boats
+    const byKind = { sail: [], motor: [] };
+    for (const b of data.boats) byKind[b.kind].push(b);
+    for (const kind of ['sail', 'motor']) {
+      const list = byKind[kind];
+      if (!list.length) continue;
+      const mesh = shadowed(new T3.InstancedMesh(geo[kind + 'Boat'], mat.scenery, list.length), true, false);
+      mesh.frustumCulled = false;
+      list.forEach((b, i) => { mesh.setColorAt(i, tone.hull[Math.floor(b.o * tone.hull.length) % tone.hull.length]); crowd.boats.push({ b, mesh, i, frame: frameAt(b.p), wake: Math.random() }); });
+      crowd.meshes[kind + 'Boat'] = mesh; life.add(mesh);
+    }
+    // tractors
+    const fieldsWorked = data.fields.filter((f) => f.tractor);
+    if (fieldsWorked.length) {
+      const mesh = shadowed(new T3.InstancedMesh(geo.tractor, mat.scenery, fieldsWorked.length), true, false);
+      mesh.frustumCulled = false;
+      fieldsWorked.forEach((f, i) => { mesh.setColorAt(i, col(SCENE.base)); crowd.tractors.push({ f, i, left: norm(cross(f.p, f.f)), dust: 0 }); });
+      crowd.meshes.tractor = mesh; life.add(mesh);
+    }
+    world.add(life);
+    lifeFrame(0, true);
+  }
+  const unit3 = (r) => { const y = r() * 2 - 1, a = r() * TAU, c = Math.sqrt(1 - y * y); return [c * Math.cos(a), y, c * Math.sin(a)]; };
+  const turnTo3 = (p, f) => norm(sub(f, scale(p, dot(f, p))));
+
+  // One animal: rests, walks to another of its herd's places, or runs from a car.
+  function pickWay(a, h, to, run) {
+    const H = LIFE.herd[h.kind];
+    a.from = a.p; a.to = to; a.t = 0; a.run = run;
+    const ang = Math.acos(clamp(dot(a.from, to), -1, 1));
+    a.dur = Math.max(0.3, ang / (run ? H.run : H.walk));
+    a.hs = [0, 1, 2, 3, 4].map((k) => groundAt(norm(lerp(a.from, to, k / 4))));
+  }
+  const cosFlee = Math.cos(LIFE.flee);
+  const carsNow = [{ obj: playerCar, last: new T3.Vector3(), p: [0, 0, 0], moving: false }].concat(rivalCars.map((obj) => ({ obj, last: new T3.Vector3(), p: [0, 0, 0], moving: false })));
+  const camG = new T3.Vector3(), qG = new T3.Quaternion(), wk3 = new T3.Vector3(), up3 = new T3.Vector3(), fw3 = new T3.Vector3(), mq = new T3.Quaternion(), roll3 = new T3.Quaternion();
+  const AXZ = new T3.Vector3(0, 0, 1), AXX = new T3.Vector3(1, 0, 0);
+  function lifeFrame(dt, all) {
+    if (!life || !cur) return;
+    const t = seaTime.value;
+    camG.copy(camera.position).applyQuaternion(qG.copy(globe.quaternion).invert()).normalize();
+    const seen = (p, margin = -0.25) => all || p[0] * camG.x + p[1] * camG.y + p[2] * camG.z > margin;
+    for (const c of carsNow) {
+      const o = c.obj.position;
+      c.moving = c.obj.visible && dt > 0 && o.distanceTo(c.last) > dt * 0.02;
+      c.last.copy(o);
+      const l = o.length() || 1;
+      c.p[0] = o.x / l; c.p[1] = o.y / l; c.p[2] = o.z / l;
+    }
+    // animals
+    for (const hd of crowd.herds) {
+      const { h, animals } = hd, mesh = crowd.meshes[h.kind], H = LIFE.herd[h.kind], size = H.size;
+      if (!seen(h.home)) continue;
+      const gait = mesh.geometry.attributes.aGait, step = mesh.geometry.attributes.aStep;
+      animals.forEach((a, k) => {
+        if (dt > 0) {
+          if (!a.run) for (const c of carsNow) {
+            if (!c.moving || dot(a.p, c.p) < cosFlee) continue;
+            let best = null, far = 2;
+            for (const s of h.spots) { const d = dot(s, c.p); if (d < far) { far = d; best = s; } }
+            if (best) { pickWay(a, h, norm(add(best, scale(unit3(a.r), LIFE.spread))), true); a.wait = 0; }
+            break;
+          }
+          if (a.wait > 0) {
+            a.wait -= dt;
+            a.gait = Math.max(0, a.gait - dt * 5);
+            if (a.wait <= 0) pickWay(a, h, norm(add(h.spots[Math.floor(a.r() * h.spots.length)], scale(unit3(a.r), LIFE.spread))), false);
+          } else {
+            a.t += dt;
+            const k1 = Math.min(1, a.t / a.dur), x = k1 * 4, i = Math.min(3, Math.floor(x));
+            a.p = norm(lerp(a.from, a.to, k1));
+            a.h = a.hs ? a.hs[i] + (a.hs[i + 1] - a.hs[i]) * (x - i) : a.h;
+            a.gait = Math.min(1, a.gait + dt * 5);
+            a.step += dt * (a.run ? 24 : 11);
+            const want = sub(a.to, a.from);
+            if (want[0] * want[0] + want[1] * want[1] + want[2] * want[2] > 1e-10) a.f = turnTo3(a.p, norm(lerp(a.f, turnTo3(a.p, norm(want)), 1 - Math.exp(-dt * 9))));
+            if (k1 >= 1) { a.run = false; a.wait = H.rest[0] + a.r() * (H.rest[1] - H.rest[0]); }
+          }
+        }
+        a.f = turnTo3(a.p, a.f);
+        const hop = h.kind === 'rabbit' ? Math.abs(Math.sin(a.step * 0.5)) * 0.005 * a.gait : Math.abs(Math.cos(a.step)) * 0.0006 * a.gait;
+        basisQuat(a.p, a.f, mq);
+        mesh.setMatrixAt(hd.at + k, m4.compose(wk3.set(a.p[0], a.p[1], a.p[2]).multiplyScalar(R + a.h - 0.0006 + hop), mq, s3.setScalar(size * grownTo(h.o))));
+        gait.setX(hd.at + k, h.kind === 'rabbit' ? 0 : a.gait * (a.run ? 1 : 0.7));
+        step.setX(hd.at + k, a.step);
+      });
+      mesh.instanceMatrix.needsUpdate = gait.needsUpdate = step.needsUpdate = true;
+    }
+    // people
+    const folk = crowd.meshes.person;
+    if (folk) {
+      const gait = folk.geometry.attributes.aGait, step = folk.geometry.attributes.aStep;
+      for (const wk of crowd.walkers) {
+        const { pr, line } = wk;
+        if (!seen(line.pts[0])) continue;
+        const run = t * pr.speed + pr.phase, len = Math.max(0.01, line.len), back = pr.side < 0;
+        let s = run % len;
+        if (back) s = len - s;
+        let i = 0;
+        while (i < line.cum.length - 2 && line.cum[i + 1] < s) i++;
+        const span = line.cum[i + 1] - line.cum[i] || 1, x = clamp((s - line.cum[i]) / span, 0, 1);
+        const p = norm(lerp(line.pts[i], line.pts[i + 1], x)), hh = line.hs[i] + (line.hs[i + 1] - line.hs[i]) * x;
+        const f = turnTo3(p, scale(sub(line.pts[i + 1], line.pts[i]), back ? -1 : 1));
+        basisQuat(p, f, mq);
+        folk.setMatrixAt(wk.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(R + hh + Math.abs(Math.sin(run / LIFE.walker.stride)) * LIFE.walker.bob), mq, s3.setScalar(grownTo(pr.phase % 1))));
+        gait.setX(wk.i, 1); step.setX(wk.i, run / LIFE.walker.stride);
+      }
+      folk.instanceMatrix.needsUpdate = gait.needsUpdate = step.needsUpdate = true;
+    }
+    // boats: round their courses, riding the swell; a wake behind them
+    for (const bt of crowd.boats) {
+      const { b, mesh } = bt, [e1, e2] = bt.frame, a = b.phase + b.dir * b.w * t, c = Math.cos(b.rho), s = Math.sin(b.rho);
+      if (!seen(b.p)) continue;
+      const ring = add(scale(e1, Math.cos(a)), scale(e2, Math.sin(a))), p = norm(add(scale(b.p, c), scale(ring, s)));
+      const f = turnTo3(p, scale(add(scale(e1, -Math.sin(a)), scale(e2, Math.cos(a))), b.dir));
+      const lift = swellAt(p, t) * calmAt(0.05) + surgeHeight(p, t);
+      basisQuat(p, f, mq);
+      mq.multiply(roll3.setFromAxisAngle(AXZ, Math.sin(t * 1.6 + b.phase) * 0.07 + b.dir * 0.05)).multiply(q3.setFromAxisAngle(AXX, Math.sin(t * 1.1 + b.phase * 2) * 0.05 - surgeHeight(p, t) * 25));
+      mesh.setMatrixAt(bt.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(R + SEA - 0.002 + lift), mq, s3.setScalar(b.s * grownTo(b.o))));
+      mesh.instanceMatrix.needsUpdate = true;
+      bt.wake -= dt;
+      if (bt.wake < 0 && dt > 0 && seen(b.p, 0.1) && grown.value >= 1) {
+        bt.wake = LIFE.wake.every[b.kind];
+        const back = R + SEA + lift + 0.002, sx = p[0] - f[0] * LIFE.wake.stern * b.s, sy = p[1] - f[1] * LIFE.wake.stern * b.s, sz = p[2] - f[2] * LIFE.wake.stern * b.s, l = Math.hypot(sx, sy, sz);
+        emit([sx / l * back, sy / l * back, sz / l * back], [jitter(0.004), jitter(0.004), jitter(0.004)], SMOKE, LIFE.wake.size[b.kind] * b.s, 1.6, 1.4, 0, 0.6);
+      }
+    }
+    // tractors: up and down their field, row by row
+    const tr = crowd.meshes.tractor;
+    if (tr) {
+      for (const tk of crowd.tractors) {
+        const { f, left } = tk, rows = LIFE.field.rows, len = f.a * 1.7, all2 = rows * len;
+        if (!seen(f.p)) continue;
+        const run = (t * f.tractor.speed + f.tractor.phase) % (2 * all2), back = run > all2, s = back ? 2 * all2 - run : run;
+        const row = Math.min(rows - 1, Math.floor(s / len)), u = (s - row * len) / len, dirRow = row % 2 ? -1 : 1;
+        const x = (dirRow > 0 ? u : 1 - u) * 2 - 1, v = ((row + 0.5) / rows) * 2 - 1;
+        const p = norm(add(f.p, add(scale(f.f, x * f.a * 0.85), scale(left, v * f.b * 0.9))));
+        const head = turnTo3(p, scale(f.f, dirRow * (back ? -1 : 1)));
+        basisQuat(p, head, mq);
+        tr.setMatrixAt(tk.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(R + groundAt(p) + LIFE.field.lift), mq, s3.setScalar(LIFE.tractor.size * grownTo(f.o))));
+        tk.dust -= dt;
+        if (tk.dust < 0 && dt > 0 && seen(f.p, 0.1) && grown.value >= 1) {
+          tk.dust = LIFE.tractor.dust;
+          const r2 = R + groundAt(p) + LIFE.tractor.dustAt;
+          emit([p[0] * r2 - head[0] * 0.006, p[1] * r2 - head[1] * 0.006, p[2] * r2 - head[2] * 0.006], [p[0] * 0.02, p[1] * 0.02, p[2] * 0.02], SMOKE, 0.01, 1.2, 1.5, 0, 0.35);
+        }
+      }
+      tr.instanceMatrix.needsUpdate = true;
+    }
+  }
+  const grownTo = (o) => Math.max(0.0001, grown.value >= 1 ? 1 : easeOutBack(clamp((grown.value - o * 0.6) / 0.4, 0, 1)));
+
+  // The buildings' moving parts, lights and smoke, each frame.
+  let blink = 0;
+  const gq = new T3.Quaternion(), gp = new T3.Vector3(), gs = new T3.Vector3(), spin = new T3.Matrix4(), hang = new T3.Vector3();
+  function worksFrame(dt) {
+    if (!works) return;
+    const t = seaTime.value;
+    for (const tn of turning) {
+      tn.items.forEach((it, i) => {
+        const k = grownTo(it.o);
+        tn.mesh.setMatrixAt(i, m4.copy(it.base).multiply(spin.makeRotationZ(it.a0 + t * it.speed)).scale(gs.setScalar(k)));
+      });
+      tn.mesh.instanceMatrix.needsUpdate = true;
+    }
+    if (gondolas) {
+      gondolas.userData.hubs.forEach((h, w) => {
+        for (let k = 0; k < 8; k++) {
+          const a = h.a0 + t * h.speed + k * TAU / 8;
+          hang.set(Math.cos(a) * 0.042, Math.sin(a) * 0.042, 0).applyMatrix4(h.base);
+          h.base.decompose(gp, gq, gs);
+          gondolas.setMatrixAt(w * 8 + k, m4.compose(hang, gq, gs.multiplyScalar(grownTo(h.o))));
+        }
+      });
+      gondolas.instanceMatrix.needsUpdate = true;
+    }
+    blink += dt;
+    mat.beacon.color.copy(col(SCENE.beacon)).multiplyScalar(blink % 1.4 < 0.35 ? 1.4 : 0.18);
+    if (fireMesh) {
+      fires.forEach((f, i) => fireMesh.setMatrixAt(i, m4.copy(f.m).scale(gs.set(0.9 + Math.random() * 0.25, (0.75 + Math.random() * 0.5) * grownTo(f.o), 0.9 + Math.random() * 0.25))));
+      fireMesh.instanceMatrix.needsUpdate = true;
+      mat.fire.opacity = 0.75 + Math.random() * 0.25;
+    }
+    if (sprayMesh) {
+      sprays.forEach((s, i) => sprayMesh.setMatrixAt(i, m4.copy(s.m).scale(gs.set(1, (0.85 + 0.15 * Math.sin(t * 6 + i)) * grownTo(s.o), 1))));
+      sprayMesh.instanceMatrix.needsUpdate = true;
+    }
+    for (const bm of beams) bm.obj.rotation.y = t * bm.speed;
+    if (dt > 0 && !build) for (const sm of smokers) {
+      if (t - sm.last < sm.every || !(sm.p[0] * camG.x + sm.p[1] * camG.y + sm.p[2] * camG.z > 0)) continue;
+      sm.last = t + Math.random() * sm.every * 0.3;
+      const p = sm.p, w = cross(cur.pole, p);
+      emit([sm.at.x, sm.at.y, sm.at.z], [p[0] * 0.03 + w[0] * 0.035, p[1] * 0.03 + w[1] * 0.035, p[2] * 0.03 + w[2] * 0.035], SMOKE, sm.size, sm.heavy ? 2.4 : 1.7, sm.heavy ? 2 : 1.6, 0, sm.heavy ? 0.5 : 0.4);
+    }
+  }
+
+  // Now and then a surge rolls out over the sea from a point far out, on the side in view.
+  let surgeNext = LIFE.surge.first;
+  function surgeFrame() {
+    const t = seaTime.value;
+    if (t < surgeNext || !cur) return;
+    surgeNext = t + LIFE.surge.every * (1 - LIFE.surge.jitter + Math.random() * 2 * LIFE.surge.jitter);
+    for (let k = 0; k < 40; k++) {
+      const p = norm(add([camG.x, camG.y, camG.z], [jitter(0.9), jitter(0.9), jitter(0.9)]));
+      if (cur.terrainOf(cur.st, p).v < -0.25) { surgeFrom.value.set(p[0], p[1], p[2], t); return; }
+    }
+  }
+
+  // Everything the land holds, made again from a state of the planet: a step at a time while racing.
+  const stepCost = {};                         // for tests: what the last few rounds of each step of remaking the scenery took
+  function sceneryJob(data) {
+    const timed = (name, f) => () => { const t = performance.now(); f(); (stepCost[name] = stepCost[name] || []).push(+(performance.now() - t).toFixed(1)); if (stepCost[name].length > 6) stepCost[name].shift(); };
+    return [timed('tones', () => tonesOf(data.biome)), timed('built', () => bakeBuilt(data)), timed('plants', () => makePlants(data)), timed('works', () => makeWorks(data)),
+      timed('paving', () => layPaving(data)), timed('life', () => makeLife(data)), timed('show', () => setScenery(grown.value))];
+  }
+  function makeScenery(data) { sceneryJob(data).forEach((step) => step()); }
+
+  function layRoad(data) {                     // the road's own meshes, made again whenever the road changes
+    const dashes = [];
+    for (let i = 10; i < M - 12; i += 12) dashes.push([i, i + 5]);
+    const shapes = { kerb: kerbs(data), lane: strips(data, HW, 0.005, [[0, M]]), dash: strips(data, 0.004, 0.007, dashes), check: checker(data) };
+    if (!road) {
+      road = {
+        kerb: shadowed(new T3.Mesh(shapes.kerb, mat.kerb), false, true),
+        lane: shadowed(new T3.Mesh(shapes.lane, mat.road), false, true),
+        dash: shadowed(new T3.Mesh(shapes.dash, mat.line), false, true),
+        check: shadowed(new T3.Mesh(shapes.check, mat.line), false, true)
+      };
+      world.add(road.kerb, road.lane, road.dash, road.check);
+    } else for (const key in shapes) { drop(road[key].geometry); road[key].geometry = shapes[key]; }
+    road.dashes = dashes;
+    if (gate) { basisQuat(data.P[0], data.T[0], gate.quaternion); gate.position.copy(v3(data.P[0])); }
+  }
+
+  function buildWorld(data) {
+    const g = new T3.Group(), b = data.biome;
+    world = g;
+    makeGround(data);
+    const land = shadowed(new T3.Mesh(ground.landG, mat.land), true, true), sea = shadowed(new T3.Mesh(ground.seaG, mat.water), false, true);
+    land.frustumCulled = sea.frustumCulled = false;
+    g.add(land, sea);
+    halo.material.color.copy(col(b.sky));
+    rimColor.value.copy(col(b.sky)); rimBase.copy(rimColor.value);
+    mat.hull.color.copy(col(b.roof[0]));
+    mat.flag.color.copy(col(b.roof[1]));
+    SAND.c = rgb(b.sand);
+
+    gate = new T3.Group();
+    [1, -1].forEach((side) => {
+      const post = shadowed(new T3.Mesh(geo.post, mat.gate)), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
+      post.position.x = pole.position.x = flag.position.x = side * (HW + 0.02);
+      pole.position.y = 0.146; flag.position.y = 0.177;
+      flag.rotation.y = Math.PI / 2;           // streaming back down the road
+      gate.add(post, pole, flag);
+    });
+    gate.add(shadowed(new T3.Mesh(geo.beam, mat.gate)));
+    g.add(gate);
+    road = null;
+    layRoad(data);
+
+    cells = data.st.cells.map((_, c) => makeCell(data.st, c));
+    cells.forEach((cl) => g.add(cl.group));
+    scenery = built = works = paving = farmland = life = null; sets = [];
+    makeScenery(data);
+
+    movers = []; floaters = []; flock = []; veils = [];
+    for (const c of data.clouds) {
+      const pivot = new T3.Group(), cloud = new T3.Group(), own = mat.cloud.clone();
+      veils.push({ obj: cloud, mat: own });
+      [[0, 0, 0, 1.3, 0.75, 1.05], [-0.075, -0.01, 0.01, 0.95, 0.6, 0.85], [0.08, -0.012, 0.012, 1.05, 0.62, 0.9], [0.03, 0.012, -0.03, 0.9, 0.6, 0.8], [-0.03, 0.014, 0.03, 0.8, 0.55, 0.75]].forEach(([x, y, z, sx, sy, sz]) => {
+        const puff = shadowed(new T3.Mesh(geo.puff, own), true, false);
+        puff.position.set(x, y, z); puff.scale.set(sx, sy, sz); cloud.add(puff);
+      });
+      cloud.scale.setScalar(c.s);
+      surfaceQuat(c.at, 0, cloud.quaternion);
+      cloud.position.copy(v3(c.at)).multiplyScalar(c.alt);
+      pivot.add(cloud); g.add(pivot);
+      movers.push({ obj: pivot, axis: v3(c.axis), speed: c.speed });
+    }
+    for (const bl of data.balloons) {          // hot-air balloons that drift with the wind and bob
+      const pivot = new T3.Group(), tint = lin(b.roof[bl.c]);
+      const balloon = shadowed(new T3.Mesh(mine(join([
+        shade(new T3.SphereGeometry(0.03, 12, 9).scale(1, 1.14, 1).translate(0, 0.064, 0), 0.72, 1.08, tint),
+        shade(new T3.CylinderGeometry(0.012, 0.006, 0.014, 8).translate(0, 0.026, 0), 0.8, 0.9, tint),
+        shade(box(0.011, 0.009, 0.011, 0, 0.0045, 0), 0.8, 1, doorTint)
+      ])), mat.scenery), true, false);
+      balloon.scale.setScalar(bl.s);
+      surfaceQuat(bl.at, 0, balloon.quaternion);
+      pivot.add(balloon); g.add(pivot);
+      movers.push({ obj: pivot, axis: v3(bl.axis), speed: bl.speed });
+      floaters.push({ obj: balloon, pivot, at: v3(bl.at), alt: bl.alt, phase: bl.phase, lift: 0 });
+    }
+    for (const bd of data.flocks) {             // birds, circling in flocks
+      const pivot = new T3.Group(), axis = v3(bd.axis), go = norm(cross(bd.axis, bd.at)), side = cross(bd.at, go);
+      for (let k = 0; k < bd.n; k++) {
+        const bird = new T3.Group(), at = norm(add(add(bd.at, scale(go, -0.035 * k)), scale(side, 0.03 * ((k % 2) * 2 - 1) * Math.ceil(k / 2))));
+        const wings = [1, -1].map((s) => { const w = new T3.Mesh(geo.wing, mat.bird); w.scale.x = s; bird.add(w); return w; });
+        bird.position.copy(v3(at)).multiplyScalar(bd.alt);
+        basisQuat(at, norm(cross(bd.axis, at)), bird.quaternion);
+        pivot.add(bird);
+        flock.push({ wings, phase: k * 1.7 + bd.alt * 40 });
+      }
+      g.add(pivot);
+      movers.push({ obj: pivot, axis, speed: bd.speed });
+    }
+    {                                           // a little plane on a round of its own, its propeller turning, lights on its wings
+      const pl = data.plane, pivot = new T3.Group(), craft = new T3.Group(), axis = v3(pl.axis), body = shadowed(new T3.Mesh(geo.plane, mat.scenery), true, false);
+      prop = new T3.Mesh(geo.propeller, mat.scenery);
+      prop.position.z = 0.0255;
+      const tipR = new T3.Mesh(geo.beacon, mat.beacon), tipL = new T3.Mesh(geo.beacon, mat.lamp);
+      tipR.position.set(0.027, 0.0006, 0.004); tipL.position.set(-0.027, 0.0006, 0.004);
+      craft.add(body, prop, tipR, tipL);
+      craft.position.copy(v3(pl.at)).multiplyScalar(pl.alt);
+      basisQuat(pl.at, norm(cross(pl.axis, pl.at)), craft.quaternion);
+      craft.rotateZ(-0.28);                     // banking into its round
+      craft.scale.setScalar(1.3);
+      pivot.add(craft); g.add(pivot);
+      movers.push({ obj: pivot, axis, speed: pl.speed });
+    }
+    liftFloaters(0);                            // in place, as made: their rounds are clear of the land
+
+    const palette = b.dust.map(rgb);
+    for (const d of dust) {
+      for (let i = 0; i < d.n; i++) d.a.col.set(palette[i % palette.length], i * 3);
+      d.g.attributes.aColor.needsUpdate = true;
+    }
+    return g;
+  }
+
+  // Balloons bob; birds beat their wings; the rest of the living world moves in lifeFrame and worksFrame.
+  const fw = new T3.Vector3();
+  function liftFloaters(dt) {
+    for (const f of floaters) {                 // a balloon over land the AI has raised since climbs to clear it
+      fw.copy(f.at).applyQuaternion(f.pivot.quaternion);
+      const need = Math.max(0, R + cur.terrainOf(cur.st, [fw.x, fw.y, fw.z]).h + 0.03 - f.alt);
+      f.lift += (need - f.lift) * (1 - Math.exp(-dt * 1.5));
+      f.obj.position.copy(f.at).multiplyScalar(f.alt + f.lift + Math.sin(seaTime.value * 0.9 + f.phase) * 0.006);
+    }
+  }
+  const padGlow = col(SCENE.pad);
+  function blow(dt) {                          // everything the wind moves, and all that lives on the planet
+    for (const m of movers) m.obj.rotateOnAxis(m.axis, m.speed * dt);
+    seaTime.value += dt;
+    liftFloaters(dt);
+    for (const f of flock) { const a = 0.2 + 0.55 * Math.sin(seaTime.value * 9 + f.phase); f.wings[0].rotation.z = a; f.wings[1].rotation.z = -a; }
+    if (prop) prop.rotation.z += dt * 40;
+    mat.pad.color.copy(padGlow).multiplyScalar(0.78 + 0.22 * Math.sin(seaTime.value * 7));
+    lifeFrame(dt, false);
+    worksFrame(dt);
+    surgeFrame();
+  }
+
+  // How much of the road is laid (0..M samples), and how big each piece of scenery is.
+  function setRoad(u) {
+    const segs = Math.floor(clamp(u, 0, M));
+    road.kerb.geometry.setDrawRange(0, segs * 6);
+    road.lane.geometry.setDrawRange(0, segs * 6);
+    let n = 0;
+    for (const [from, to] of road.dashes) { if (from >= segs) break; n += Math.min(to - from, segs - from) * 6; }
+    road.dash.geometry.setDrawRange(0, n);
+    for (const cl of cells) for (const br of cl.bridges) br.objs.forEach((o) => { o.visible = segs >= M || segs > br.at + 4; });
+  }
+  function setScenery(k) {                     // k runs from 0 (nothing yet) to 1 (all grown); each piece grows in its turn
+    grown.value = k;
+    const sizeOf = (o) => (k >= 1 ? 1 : Math.max(0.0001, easeOutBack(clamp((k - o * 0.6) / 0.4, 0, 1))));
+    for (const set of sets) {
+      set.items.forEach((it, i) => {
+        tm.copy(it.m).scale(ts.setScalar(sizeOf(it.o)));
+        set.mesh.setMatrixAt(i, tm);
+      });
+      set.mesh.instanceMatrix.needsUpdate = true;
+    }
+    if (built) built.castShadow = k >= 1;                                       // the shadows come once all stands
+    for (const obj of [life, works, paving, farmland]) if (obj) obj.visible = k > 0.02;
+    for (const cl of cells) cl.late.forEach((o) => { o.visible = sizeOf(cl.o) > 0.5; });
+    lifeFrame(0, true);
+    worksFrame(0);
+  }
+
+  // A pose with the loop tilted toward the camera and the given point of the road at the front.
+  const aW = new T3.Vector3(0, Math.cos(TILT), Math.sin(TILT)), fW = new T3.Vector3(0, -Math.sin(TILT), Math.cos(TILT));
+  const qW = new T3.Quaternion().setFromRotationMatrix(new T3.Matrix4().makeBasis(aW, fW, new T3.Vector3().crossVectors(aW, fW)));
+  const sL = new T3.Vector3(), lL = new T3.Vector3(), qL = new T3.Quaternion(), pm = new T3.Matrix4();
+  function poseAt(p, out) {
+    sL.set(p[0], p[1], p[2]);
+    sL.addScaledVector(poleLocal, -sL.dot(poleLocal)).normalize();
+    lL.crossVectors(poleLocal, sL);
+    out.copy(qW).multiply(qL.setFromRotationMatrix(pm.makeBasis(poleLocal, sL, lL)).invert());
+    return out.premultiply(qL.setFromAxisAngle(XA, -tiltNow));     // rolled up as far as the zoom has rolled the planet
+  }
+
+  // The first screen's two cars: the AI's, and yours (`me`), which runs the road with it until a race starts. `parked`
+  // is where yours is, for the close look and the clock.
+  const car = { u: 0, lat: LANE, slip: 0, roll: 0, speed: 0, body: null, sliding: false, turn: 0, parked: 0, me: null, t: 0 };
+  function trackAt(u) {
+    const i0 = wrap(Math.floor(u)), i1 = (i0 + 1) % M, f = u - Math.floor(u);
+    return { p: norm(lerp(cur.P[i0], cur.P[i1], f)), t: norm(lerp(cur.T[i0], cur.T[i1], f)), e: cur.E[i0] + (cur.E[i1] - cur.E[i0]) * f };
+  }
+  const cumAt = (u) => { const i = wrap(Math.floor(u)); return cur.cum[i] + cur.ds[i] * (u - Math.floor(u)); };
+  function back(arc) {                         // the place on the road this far before the start line, in samples
+    let i = M, left = arc;
+    while (left > 0 && i > 0) { i--; left -= cur.ds[i]; }
+    return i - left / cur.ds[i];
+  }
+  function placeCar(obj, u, lat, slip) {
+    let { p, t, e } = trackAt(u), b = cross(p, t);
+    if (lat) { p = norm(add(p, scale(b, lat))); t = norm(sub(t, scale(p, dot(t, p)))); b = cross(p, t); }
+    basisQuat(p, add(scale(t, Math.cos(slip)), scale(b, Math.sin(slip))), obj.quaternion);
+    obj.position.set(p[0], p[1], p[2]).multiplyScalar(R + 0.006 + e);
+  }
+
+  const qPrev = new T3.Quaternion();
+  function showPlanet(data, bare) {            // bare: land only, ready for the AI to build on
+    if (world) {
+      globe.remove(world);
+      worldGeos.forEach((g) => g.dispose());
+      worldGeos.clear();
+      sets.forEach((s) => { if (s.mesh.dispose) s.mesh.dispose(); });
+      if (life) Object.values(crowd.meshes).forEach((m) => { m.geometry.dispose(); m.dispose(); });
+      if (works) [poolMesh, beaconMesh, fireMesh, sprayMesh, gondolas].concat(turning.map((t) => t.mesh)).forEach((m) => m && m.dispose());
+      life = works = null;
+      cells.forEach((cl) => { if (cl.tunnel) cl.tunnel.mats.forEach((m) => m.dispose()); });
+      veils.forEach((v) => v.mat.dispose());
+    }
+    if (data !== cur) areaT = 0;
+    cur = data;
+    job = null; queue.length = 0;
+    world = buildWorld(data);
+    globe.add(world);
+    poleLocal.set(data.pole[0], data.pole[1], data.pole[2]);
+    poseAt(data.P[0], qStart);
+    globe.quaternion.copy(qStart);
+    qPrev.copy(qStart); qUser.copy(qStart);
+    car.u = back(0.6); car.lat = LANE; car.slip = 0; car.roll = 0; car.speed = data.v[Math.floor(car.u)]; car.body = newBody(); car.turn = 0; car.t = 0;
+    car.me = { u: back(0.33), lat: -LANE, speed: data.v[Math.floor(back(0.33))], slip: 0, roll: 0, body: newBody(), sliding: false, turn: 0 };   // yours starts from its place on the grid
+    car.parked = car.me.u;
+    placeCar(playerCar, car.parked, -LANE, 0);
+    placeCar(aiCar, car.u, LANE, 0);
+    skyOf(data);
+    setRoad(bare ? 0 : M);
+    setScenery(bare ? 0 : 1);
+    gate.visible = road.check.visible = playerCar.visible = aiCar.visible = !bare;
+    playerCar.scale.setScalar(1); aiCar.scale.setScalar(1);
+  }
+
+  /* layout: the planet, its shadow and the status line sit as one block in the free space above the info */
+  let W = 1, H = 1, Rpx = 100, hudEnd = 0, slotTop = 0, winTop = 0, winBot = 1;
+  const fit = { r: 100, cx: 0, cy: 0, hint: 0 }, keep = [];   // the planet that just fits the free space, and what it keeps clear of
+  function layout() {
+    const sr = stage.getBoundingClientRect(), r = slot.getBoundingClientRect();
+    if (!sr.width || !sr.height) return;
+    W = sr.width; H = sr.height;
+    renderer.setSize(W, H, false);
+    slotTop = r.top - sr.top;
+    if (mode === 'race') {                     // the race fills the stage; the status line sits under the readout
+      hudEnd = slotTop;
+      hint.style.top = U * 3 + 'px';
+      raceCamera(1);
+      return;
+    }
+    // The planet's top tucks in between the wordmark and the sound button; the status line sits on the shadow's edge.
+    const above = 1, below = 1.3, top = slotTop - U * 4, room = U * 6;
+    const free = r.bottom - sr.top - top - room;
+    winTop = top; winBot = r.bottom - sr.top;
+    Rpx = Math.max(U * 10, Math.min(W * 0.41, free / (above + below)));
+    const cx = r.left - sr.left + r.width / 2;
+    // Keep the planet and its mountains clear of the wordmark and the sound button: move it down first, then shrink it.
+    const mk = markEl.getBoundingClientRect(), sb = soundEl.getBoundingClientRect(), reach = 1.2;
+    keep.length = 0;
+    keep.push([mk.right - sr.left, mk.bottom - sr.top, U], [sb.left - sr.left + sb.width / 2, sb.top - sr.top + sb.height / 2, sb.width / 2 + U]);
+    let cy = 0;
+    for (let i = 0; i < 120; i++) {
+      const extra = Math.max(0, free - (above + below) * Rpx);
+      cy = top + above * Rpx + extra / 2;
+      for (const [px, py, pr] of keep) {
+        const d = reach * Rpx + pr, dx = cx - px;
+        if (Math.abs(dx) < d) cy = Math.max(cy, py + Math.sqrt(d * d - dx * dx));
+      }
+      if (cy <= top + above * Rpx + extra + 0.5 || Rpx <= U * 10) break;
+      Rpx -= 1;
+    }
+    Object.assign(fit, { r: Rpx, cx, cy, hint: cy + below * Rpx + U });
+    menuCamera();
+  }
+
+  /* zoom: 0 shows the whole planet; the first screen rests closer, with the planet wider than the screen; up to
+     `orbit` the planet only grows, and past it the view comes down behind your parked car, there at 1 */
+  const ZOOM = { rest: 0.3, orbit: 0.62, most: 3.1, step: 0.14, wheel: 0.0011, pinch: 0.7 };
+  const RACE_ZOOM = { least: 0.6, most: 1.6, wheel: 0.0012, step: 0.15 };   // in the race: how near and far behind the car the camera may ride, and how fast the wheel and keys move it
+  const CLOSE = { alt: 0.14, back: 0.3, fov: 55, at: 0.6 };   // the look behind your car: its height and distance behind, the lens, and where the car sits down the free space
+  let zoom = ZOOM.rest, zoomGoal = ZOOM.rest, tiltNow = 0, yaw = 0, yawGoal = 0, near = 0, closeOn = false, offX = 0, offY = 0;
+  let raceZoom = 1, raceZoomGoal = 1;           // in the race: how far behind the car the camera rides, as a share of the usual
+  const qUser = new T3.Quaternion(), qHold = new T3.Quaternion(), XA = new T3.Vector3(1, 0, 0), lm = new T3.Matrix4();
+  const oPos = new T3.Vector3(), oQuat = new T3.Quaternion(), cPos = new T3.Vector3(), cQuat = new T3.Quaternion();
+  const cLeft = new T3.Vector3(), cFw = new T3.Vector3(), cAim = new T3.Vector3(), cUpS = new T3.Vector3(), ua = new T3.Vector3(), ub = new T3.Vector3();
+  const zoomCap = () => (build ? ZOOM.orbit - 0.02 : 1);   // no coming down to the car while the AI builds
+  function orbitAt(z) {                        // the planet's radius and centre on screen, at a zoom up to `orbit`
+    const rp = fit.r * Math.pow(ZOOM.most, clamp(z / ZOOM.orbit, 0, 1));
+    let cy = fit.cy + (rp - fit.r) * 1.1;      // the top stays put as it grows
+    for (const [px, py, pr] of keep) {
+      const d = 1.1 * rp + pr, dx = fit.cx - px;
+      if (Math.abs(dx) < d) cy = Math.max(cy, py + Math.sqrt(d * d - dx * dx));
+    }
+    return { rp, cy };
+  }
+  // As the planet grows past the screen, it rolls up toward the camera, so the front of the road stays in the free space.
+  function tiltAt(z, o) {
+    const yF = fit.cy + Math.sin(TILT + EL) * fit.r, goal = winTop + 0.62 * (winBot - winTop);
+    const y = yF + (goal - yF) * smooth(0, ZOOM.rest, z);
+    return Math.asin(clamp((o.cy - y) / o.rp, -0.95, 0.95)) + TILT + EL;
+  }
+  function holdAt(u, lat, out) {               // the planet turned so this place on the road is under the car's place in the scene, facing on
+    const at = trackAt(u);
+    let p = at.p, t = at.t;
+    if (lat) { p = norm(add(p, scale(cross(p, t), lat))); t = norm(sub(t, scale(p, dot(t, p)))); }
+    return out.copy(qRace).multiply(basisQuat(p, t, tq).invert());
+  }
+  function closeLook(pos, quat) {              // just behind and above your parked car, turned round it by `yaw`
+    const e = Math.max(0, trackAt(car.parked).e);
+    cLeft.crossVectors(nW, cW);
+    cFw.copy(cW).multiplyScalar(Math.cos(yaw)).addScaledVector(cLeft, Math.sin(yaw));
+    pos.copy(nW).multiplyScalar(Math.cos(CLOSE.back)).addScaledVector(cFw, -Math.sin(CLOSE.back)).multiplyScalar(R + e + CLOSE.alt);
+    cAim.copy(nW).multiplyScalar(R + e + 0.02).sub(pos).normalize();        // toward the car
+    // Then up a little, so the car sits CLOSE.at of the way down the free space and the horizon shows above it.
+    const yCar = winTop + CLOSE.at * (winBot - winTop);
+    const eps = Math.atan((yCar - H / 2) / (H / 2) * Math.tan(CLOSE.fov * Math.PI / 360));
+    cUpS.copy(nW).addScaledVector(cAim, -nW.dot(cAim)).normalize();
+    cAim.multiplyScalar(Math.cos(eps)).addScaledVector(cUpS, Math.sin(eps));
+    quat.setFromRotationMatrix(lm.lookAt(pos, wp.copy(pos).add(cAim), nW));
+  }
+  // The camera on its way from one look to another: round the planet and down, never through it.
+  function flyBetween(aPos, aQuat, bPos, bQuat, k) {
+    const ra = aPos.length(), rb = bPos.length();
+    ua.copy(aPos).normalize(); ub.copy(bPos).normalize();
+    const ang = Math.acos(clamp(ua.dot(ub), -1, 1));
+    if (ang > 1e-4) {
+      const s = Math.sin(ang);
+      camera.position.copy(ua).multiplyScalar(Math.sin((1 - k) * ang) / s).addScaledVector(ub, Math.sin(k * ang) / s);
+    } else camera.position.copy(ub);
+    camera.position.multiplyScalar(Math.exp(Math.log(ra) + (Math.log(rb) - Math.log(ra)) * k));
+    camera.quaternion.copy(aQuat).slerp(bQuat, k);
+  }
+  function lensDone() {                         // after the camera moved: the glow faces it, and the dots keep their size
+    camera.updateProjectionMatrix();
+    halo.quaternion.copy(camera.quaternion);
+    const pointScale = H * DPR / (2 * Math.tan(camera.fov * Math.PI / 360));
+    pointMats.forEach((m) => { m.uniforms.uScale.value = pointScale; });
+  }
+  let hintAt = '';
+  function menuCamera() {
+    const z = Math.min(zoom, ZOOM.orbit), o = orbitAt(z), a = tiltAt(z, o);
+    Rpx = o.rp;
+    if (Math.abs(a - tiltNow) > 1e-7) {        // roll the planet, and everything that remembers its turn, by the change
+      dq.setFromAxisAngle(XA, tiltNow - a);
+      globe.quaternion.premultiply(dq); qPrev.premultiply(dq);
+      if (focus) focus.from.premultiply(dq);
+      tiltNow = a;
+    }
+    const dist = H / (2 * Math.tan(FOV * Math.PI / 360) * o.rp);
+    camera.up.set(0, 1, 0);
+    camera.position.set(0, dist * Math.sin(EL), dist * Math.cos(EL));
+    camera.lookAt(0, 0, 0);
+    camera.fov = FOV;
+    camera.near = Math.max(0.5, dist - 3); camera.far = dist + 5;     // room behind the planet for the sun and the moon
+    offX = W / 2 - fit.cx; offY = H / 2 - o.cy;
+    near = clamp((zoom - ZOOM.orbit) / (1 - ZOOM.orbit), 0, 1);
+    if (near > 0.0005) {
+      if (!closeOn) { closeOn = true; qUser.copy(globe.quaternion); omega.set(0, 0, 0); focus = null; onClose(true); }
+      globe.quaternion.copy(qUser).slerp(holdAt(car.parked, car.me ? car.me.lat : -LANE, qHold), easeInOut(smooth(0, 0.55, near)));   // first the planet brings your car round
+      closeLook(cPos, cQuat);
+      const k = easeInOut(smooth(0.15, 1, near));                                                            // then the camera comes down behind it
+      oPos.copy(camera.position); oQuat.copy(camera.quaternion);
+      flyBetween(oPos, oQuat, cPos, cQuat, k);
+      camera.fov = FOV + (CLOSE.fov - FOV) * k;
+      camera.near = Math.exp(Math.log(camera.near) + (Math.log(0.01) - Math.log(camera.near)) * k);
+      camera.far = Math.max(camera.far, 12);
+      offX *= 1 - k; offY *= 1 - k;
+    } else if (closeOn) {
+      closeOn = false;
+      globe.quaternion.copy(qUser);
+      yaw = yawGoal = 0;
+      poseCar(playerCar, 0, 0, 0);
+      onClose(false);
+    }
+    camera.aspect = W / H;
+    camera.setViewOffset(W, H, offX, offY, W, H);
+    lensDone();
+    // The status line sits on the shadow's edge, or, with a bigger planet, just above the info.
+    const at = Math.round(Math.min(fit.hint + (o.cy - fit.cy) + (o.rp - fit.r) * 1.3, winBot - U * 5) - slotTop) + 'px';
+    if (at !== hintAt) { hintAt = at; hint.style.top = at; }
+  }
+
+  /* spinning the planet on the first screen; in the race the same finger is the drift */
+  const omega = new T3.Vector3(), target = new T3.Vector3(), dq = new T3.Quaternion(), axis = new T3.Vector3();
+  const AX = new T3.Vector3(1, 0, 0), AY = new T3.Vector3(0, 1, 0);
+  let mode = 'menu';
+  const holds = new Set(), pts = new Map();
+  let dragId = null, dragTurn = 0, dragT0 = 0, lastX = 0, lastY = 0, lastT = 0, quietUntil = 0, focus = null, build = null, size = 1, pinch = null;
+  const spinBy = (ax, ay) => {
+    globe.quaternion.premultiply(dq.setFromAxisAngle(AX, ax)).premultiply(dq.setFromAxisAngle(AY, ay)).normalize();
+  };
+  const apart = () => { const [a, b] = [...pts.values()]; return Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])); };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (mode === 'race') {                     // any finger, anywhere: hold to drift
+      holds.add(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      wakeAudio();
+      return;
+    }
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    if (pts.size === 2) {                      // a second finger: the two pinch to zoom, and the spin stops where it is
+      pinch = { d: apart(), z: zoomGoal };
+      dragId = null;
+      omega.set(0, 0, 0);
+      return;
+    }
+    if (dragId !== null || pinch) return;      // a third finger, or one left over from a pinch, does nothing
+    dragId = e.pointerId; dragTurn = 0; focus = null;
+    lastX = e.clientX; lastY = e.clientY; lastT = dragT0 = performance.now();
+    omega.set(0, 0, 0);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch) {
+      if (pts.size >= 2) zoomGoal = clamp(pinch.z + Math.log(apart() / pinch.d) * ZOOM.pinch, 0, zoomCap());
+      return;
+    }
+    if (e.pointerId !== dragId) return;
+    const now = performance.now(), dt = Math.max(0.008, (now - lastT) / 1000);
+    if (closeOn) {                             // down by the car, a sideways drag walks the camera round it
+      yawGoal += (e.clientX - lastX) / W * Math.PI * 1.2;
+      dragTurn += Math.abs(e.clientX - lastX) / W;
+      lastX = e.clientX; lastY = e.clientY; lastT = now;
+      return;
+    }
+    const ax = (e.clientY - lastY) / Rpx, ay = (e.clientX - lastX) / Rpx;
+    lastX = e.clientX; lastY = e.clientY; lastT = now;
+    spinBy(ax, ay);
+    dragTurn += Math.hypot(ax, ay);
+    omega.set(omega.x * 0.5 + ax / dt * 0.5, omega.y * 0.5 + ay / dt * 0.5, 0);
+  });
+  const release = (e) => {
+    if (holds.delete(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pinch) { if (!pts.size) pinch = null; return; }
+    if (e.pointerId !== dragId) return;
+    dragId = null;
+    if (dragTurn > 0.3) onTurned();
+    if (closeOn || performance.now() - lastT > 90) omega.set(0, 0, 0);
+    omega.clampLength(0, 12);
+    quietUntil = performance.now() + 4500;
+    wakeAudio();
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', (e) => {       // the browser took the gesture, to scroll the page
+    if (holds.delete(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pinch) { if (!pts.size) pinch = null; return; }
+    if (e.pointerId !== dragId) return;
+    dragId = null;
+    omega.set(0, 0, 0);
+  });
+  canvas.addEventListener('contextmenu', (e) => { if (mode === 'race') e.preventDefault(); });   // a long press is a long drift
+  // The wheel zooms, and so does a pinch on a trackpad; a page that scrolls keeps its plain wheel.
+  canvas.addEventListener('wheel', (e) => {
+    const page = document.scrollingElement || document.documentElement;
+    if (!e.ctrlKey && page.scrollHeight > page.clientHeight + 1) return;
+    e.preventDefault();
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? H : 1) * (e.ctrlKey ? 4 : 1);
+    if (mode === 'race') raceZoomGoal = clamp(raceZoomGoal * Math.exp(dy * RACE_ZOOM.wheel), RACE_ZOOM.least, RACE_ZOOM.most);
+    else zoomGoal = clamp(zoomGoal - dy * ZOOM.wheel, 0, zoomCap());
+  }, { passive: false });
+  const ZOOM_KEYS = { '+': 1, '=': 1, '-': -1, '_': -1 };
+  canvas.addEventListener('keydown', (e) => {
+    const zk = ZOOM_KEYS[e.key];
+    if (zk) {
+      e.preventDefault();
+      if (mode === 'race') raceZoomGoal = clamp(raceZoomGoal * Math.exp(-zk * RACE_ZOOM.step), RACE_ZOOM.least, RACE_ZOOM.most);
+      else zoomGoal = clamp(zoomGoal + zk * ZOOM.step, 0, zoomCap());
+      return;
+    }
+    if (mode === 'race') return;
+    if (closeOn) {                             // by the car, left and right walk round it
+      const turn = { ArrowLeft: -0.5, ArrowRight: 0.5 }[e.key];
+      if (turn) { e.preventDefault(); yawGoal += turn; }
+      return;
+    }
+    const push = { ArrowLeft: [0, -1.5], ArrowRight: [0, 1.5], ArrowUp: [-1.5, 0], ArrowDown: [1.5, 0] }[e.key];
+    if (!push) return;
+    e.preventDefault();
+    focus = null;
+    omega.x += push[0]; omega.y += push[1];
+    onTurned();
+    quietUntil = performance.now() + 4500;
+    wakeAudio();
+  });
+
+  /* car tags */
+  const tagYou = $('#tagYou'), tagAi = $('#tagAi'), markEl = $('.wordmark'), soundEl = $('#sound');
+  const wp = new T3.Vector3(), nrm = new T3.Vector3(), toCam = new T3.Vector3();
+  const fa = new T3.Vector3(), fb = new T3.Vector3(), fc = new T3.Vector3();
+  const youAt = { x: 0, y: 0, shown: 0, w: 0, h: 0 }, aiAt = { x: 0, y: 0, shown: 0, w: 0, h: 0 };
+  const raceTags = rivalCars.map(() => {         // one name tag for each AI car in the race
+    const el = make('div', 'tag'), text = make('span');
+    el.setAttribute('aria-hidden', 'true');
+    el.append(make('i'), text);
+    stage.append(el);
+    return { el, text, at: { x: 0, y: 0, shown: 0 } };
+  });
+  const TAG_GAP = U * 3;                         // the tags' distance from their car, as in the stylesheet
+  function measureTags() {
+    youAt.w = tagYou.offsetWidth; youAt.h = tagYou.offsetHeight;
+    aiAt.w = tagAi.offsetWidth; aiAt.h = tagAi.offsetHeight;
+  }
+  function tagPoint(obj, out) {                  // where a car is on screen, and how far round the front it is
+    obj.getWorldPosition(wp);
+    nrm.copy(wp).normalize();
+    toCam.copy(camera.position).sub(wp).normalize();
+    out.shown = build ? 0 : clamp((nrm.dot(toCam) - 0.1) / 0.2, 0, 1);
+    wp.addScaledVector(nrm, 0.02).project(camera);
+    if (wp.z > 1) out.shown = 0;                 // behind the camera
+    out.x = (wp.x * 0.5 + 0.5) * W; out.y = (-wp.y * 0.5 + 0.5) * H;
+  }
+  function drawTag(tag, at, shown) {
+    tag.style.opacity = shown.toFixed(2);
+    tag.style.transform = 'translate3d(' + at.x.toFixed(1) + 'px,' + at.y.toFixed(1) + 'px,0)';
+  }
+
+  const easeIn = (t) => t * t * t;
+  const easeOutBack = (t, c = 1.6) => 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
+  const easeInOut = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+  /* the AI build: land pops in, the road is laid once around, scenery grows, cars line up */
+  const qAim = new T3.Quaternion();
+  function stepBuild(dt, now) {
+    const b = build;
+    b.t += dt;
+    if (b.phase === 'out') {
+      size = 1 - easeIn(clamp(b.t / 0.22, 0, 1));
+      if (b.t >= 0.22) { showPlanet(b.next, true); b.phase = 'land'; b.t = 0; b.hooks.phase('land'); }
+    } else if (b.phase === 'land') {
+      size = easeOutBack(clamp(b.t / 0.7, 0, 1), 0.8);
+      if (b.t >= 0.7) { size = 1; b.phase = 'road'; b.t = 0; head.visible = true; b.hooks.phase('road'); }
+    } else if (b.phase === 'road') {
+      const p = easeInOut(clamp(b.t / 3, 0, 1)), u = Math.min(p * M, M - 0.001), at = trackAt(u);
+      setRoad(u);
+      head.position.set(at.p[0], at.p[1], at.p[2]).multiplyScalar(R + 0.04 + at.e);
+      if (dragId === null && now >= quietUntil && !closeOn) {
+        globe.quaternion.slerp(poseAt(at.p, qAim), 1 - Math.exp(-dt * 9));   // keep the builder at the front
+        omega.set(0, 0, 0);
+      }
+      for (let i = 0; i < 2; i++) {
+        emit([at.p[0] * (R + 0.03), at.p[1] * (R + 0.03), at.p[2] * (R + 0.03)],
+          [at.p[0] * 0.25 + jitter(0.22), at.p[1] * 0.25 + jitter(0.22), at.p[2] * 0.25 + jitter(0.22)],
+          SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.035, 0.5, -0.6, 0.7, 1);
+      }
+      const step = Math.floor(p * 14);
+      if (step !== b.step) { b.step = step; b.hooks.step(step); }
+      b.hooks.road(p, u);
+      if (b.t >= 3) {
+        setRoad(M); head.visible = false;
+        gate.visible = road.check.visible = true; gate.scale.setScalar(0.001);
+        focus = { from: globe.quaternion.clone(), t: 0, dur: 0.5 };
+        b.phase = 'decor'; b.t = 0; b.hooks.phase('decor');
+      }
+    } else if (b.phase === 'decor') {
+      const k = b.t / 1.1;
+      setScenery(Math.min(k, 0.999));
+      gate.scale.setScalar(Math.max(0.001, easeOutBack(clamp(b.t / 0.4, 0, 1))));
+      if (b.t >= 1.1) {
+        setScenery(1);
+        playerCar.visible = aiCar.visible = true;
+        const s = cur.P[0], palette = cur.biome.dust.map(rgb);
+        for (let i = 0; i < 54; i++) {
+          const up = 0.3 + Math.random() * 0.5;
+          emit([s[0] * (R + 0.05), s[1] * (R + 0.05), s[2] * (R + 0.05)],
+            [s[0] * up + jitter(0.3), s[1] * up + jitter(0.3), s[2] * up + jitter(0.3)],
+            palette[i % palette.length], 0.045, 1.1, -0.5, 1.3, 1);
+        }
+        b.phase = 'cars'; b.t = 0; b.hooks.phase('cars');
+      }
+    } else {
+      const s = Math.max(0.001, easeOutBack(clamp(b.t / 0.45, 0, 1)));
+      playerCar.scale.setScalar(s); aiCar.scale.setScalar(s);
+      if (b.t >= 0.45) { build = null; quietUntil = now + 900; b.hooks.done(); }
+    }
+    globe.scale.setScalar(Math.max(0.001, size));
+    blob.scale.setScalar(Math.max(0.001, size));
+    halo.scale.setScalar(Math.max(0.001, size));
+  }
+
+  /* ---------- the far side, remade by the AI while it is out of sight ---------- */
+  let job = null;
+  const queue = [];
+  // The kind of country the AI grows: forest, then Japan's cherry blossom after a minute's driving, then forest again.
+  let areaT = 0;
+  const areaEvery = +DEV.area || AREA.every;                 // for tests, #area=N turns it over every N seconds
+  const areaWanted = () => (Math.floor(areaT / areaEvery) % 2 ? 'japan' : 'forest');
+  function remake(dt) {                        // a little of the work each frame, so the race never stutters
+    if (!job) {
+      if (!queue.length) return;
+      job = { plan: cur.plan(queue.shift(), areaWanted()), step: 0, at: 0, only: null, part: 0 };
+      tell('making');
+      return;
+    }
+    const st = job.plan.st, n = BALL.verts.length;
+    if (job.step < job.plan.steps.length) { job.plan.steps[job.step++](); return; }
+    if (job.part === 0) {                      // the new land, corner by corner
+      if (!job.only) {
+        const c = job.plan.centre;
+        job.only = new Uint8Array(n);
+        for (let i = 0; i < n; i++) { const p = BALL.verts[i]; if (p[0] * c[0] + p[2] * c[2] > -0.25) job.only[i] = 1; }
+      }
+      const t0 = performance.now(), budget = clamp(dt * 250, 3, 9);
+      while (job.at < n && performance.now() - t0 < budget) { const to = Math.min(n, job.at + 128); shapeGround(st, job.at, to, job.only); job.at = to; }
+      if (job.at >= n) job.part = 1;
+    } else if (job.part === 1) {
+      ballNormals(ground.land, ground.normal);
+      sendGround();
+      job.part = 2;
+    } else if (job.part === 2) {               // the new road; its bridges and tunnels follow, one eighth a frame (all out of sight)
+      const before = cur.st.cells;
+      cur.adopt(st);
+      layRoad(cur);
+      job.redo = st.cells.map((cell, c) => (cell === before[c] ? -1 : c)).filter((c) => c >= 0);
+      job.part = 2.5;
+    } else if (job.part === 2.5) {
+      const c = job.redo.shift();
+      if (c != null) {
+        dropCell(cells[c]);
+        cells[c] = makeCell(cur.st, c);
+        world.add(cells[c].group);
+      }
+      if (!job.redo.length) job.part = 3;
+    } else {                                   // what stands on the land, a piece a frame
+      if (!job.scenery) job.scenery = sceneryJob(cur);
+      job.scenery.shift()();
+      if (!job.scenery.length) { job = null; tell('made'); }
+    }
+  }
+
+  /* ---------- the sky: the sun and the moon on their rounds, and the hour on the planet ---------- */
+  // The sun goes round an axis leaned off the road's pole, a little to one side of it (SKY.decl); everything is in the
+  // planet's own frame, so as the planet turns, or your car drives round it, the hour where you are changes.
+  const heav = { A: new T3.Vector3(), e1: new T3.Vector3(), e2: new T3.Vector3(), th: 0, mA: new T3.Vector3(), m1: new T3.Vector3(), m2: new T3.Vector3(), ps: 0 };
+  const sunL = new T3.Vector3(), sunW = new T3.Vector3(), moonL = new T3.Vector3(), moonW = new T3.Vector3(), skyP = new T3.Vector3();
+  const camR = new T3.Vector3(), camU = new T3.Vector3(), camD = new T3.Vector3(), focusW = new T3.Vector3();
+  const skyAt = new T3.Vector3(), skyE = new T3.Vector3(), skyK = new T3.Vector3(), skyF = new T3.Vector3(), skyQ = new T3.Quaternion();
+  const sunC = col(SCENE.sunLight), duskC = col(SCENE.dusk), rimBase = new T3.Color();
+  function pathAround(axis, tilt, toward, outA, out1, out2) {   // a circle round `axis` leaned by `tilt`, and two directions across it
+    const ref = Math.abs(axis.y) < 0.9 ? AY : AX;
+    out1.crossVectors(axis, ref).normalize(); out2.crossVectors(axis, out1);
+    skyP.copy(out1).multiplyScalar(Math.cos(toward)).addScaledVector(out2, Math.sin(toward));
+    outA.copy(axis).applyAxisAngle(skyP, tilt).normalize();
+    out1.crossVectors(outA, Math.abs(outA.y) < 0.9 ? AY : AX).normalize(); out2.crossVectors(outA, out1);
+  }
+  function skyOf(data) {
+    const s = data.sky;
+    pathAround(poleLocal, s.tilt, s.toward, heav.A, heav.e1, heav.e2);
+    pathAround(poleLocal, s.moonTilt, s.moonToward, heav.mA, heav.m1, heav.m2);
+    heav.ps = s.moonPhase;
+    // Start the sun where your grid place sees the planet's first hour.
+    const g = v3(trackAt(car.parked).p), along = g.dot(heav.A);
+    skyP.copy(g).addScaledVector(heav.A, -along);
+    heav.th = Math.atan2(skyP.dot(heav.e2), skyP.dot(heav.e1)) - (12 - s.hour) * Math.PI / 12;
+    sunAt(0);
+  }
+  function sunAt(dt) {
+    heav.th += dt * TAU / SKY.day; heav.ps += dt * TAU / SKY.month;
+    sunL.copy(heav.e1).multiplyScalar(Math.cos(heav.th)).addScaledVector(heav.e2, Math.sin(heav.th)).multiplyScalar(Math.cos(SKY.decl)).addScaledVector(heav.A, Math.sin(SKY.decl));
+    moonL.copy(heav.m1).multiplyScalar(Math.cos(heav.ps)).addScaledVector(heav.m2, Math.sin(heav.ps));
+  }
+  // The hour at a place on the planet (its own frame), and how high the sun stands there (-1 to 1).
+  // The hour a body (the sun, or the moon) in direction `d` makes at the place `p`, both in the planet's frame, and how
+  // high it stands there (above 0 is up in the sky).
+  const hp = new T3.Vector3(), hd = new T3.Vector3(), hx = new T3.Vector3();
+  function hourOf(p, d) {
+    hp.copy(p).normalize();
+    const up = hp.dot(d);
+    hp.addScaledVector(heav.A, -hp.dot(heav.A));
+    hd.copy(d).addScaledVector(heav.A, -d.dot(heav.A));
+    const phi = Math.atan2(heav.A.dot(hx.crossVectors(hd, hp)), hd.dot(hp));
+    return { hour: ((12 - phi * 12 / Math.PI) % 24 + 24) % 24, up };
+  }
+  const hourAt = (p) => hourOf(skyP.set(p[0], p[1], p[2]), sunL);
+  let clockAt = 0;
+  // Each frame: the light turns with the sun; the sky round the camera, the sun's disc and the moon are put in place.
+  // down: how far the view is down at the car (0 on the first screen, 1 in the race), as the camera moves between them.
+  function skyFrame(dt, down) {
+    sunAt(dt);
+    sunW.copy(sunL).applyQuaternion(globe.quaternion);
+    moonW.copy(moonL).applyQuaternion(globe.quaternion);
+    sunDir.value.copy(sunW);
+    hemi.position.copy(sunW);
+    sun.position.copy(sun.target.position).addScaledVector(sunW, 5);
+    // The light is warm when the sun is low where the view looks; the planet's edge glows less at night.
+    focusW.copy(camera.position).normalize().lerp(nW, down).normalize();
+    const high = focusW.dot(sunW);
+    sun.color.copy(duskC).lerp(sunC, smooth(-0.02, 0.35, high));
+    rimColor.value.copy(rimBase).multiplyScalar(0.3 + 0.7 * smooth(-0.2, 0.12, high));
+    dome.visible = down > 0.002;
+    skyU.uMix.value = down;
+    halo.material.opacity = 1 - down;            // the glow round the planet gives way to the sky
+    halo.visible = down < 0.998;
+    skyU.uCam.value.copy(camera.position);
+    skyU.uTurn.value.setFromMatrix4(globe.matrixWorld).transpose();
+    // The sun and the moon are the backdrop: a set size on the screen, on an arc across the top of the stage that each
+    // travels with its hour at the place in view, rising on that place's east side; drawn behind everything else, so
+    // zooming never moves them or makes them smaller. On the first screen the arc spans the stage from under the
+    // wordmark; down by the car it rises from the planet's edge.
+    camera.updateMatrixWorld();
+    skyAt.copy(focusW).applyQuaternion(skyQ.copy(globe.quaternion).invert());
+    skyE.crossVectors(focusW, skyK.copy(heav.A).applyQuaternion(globe.quaternion)).normalize();
+    camR.set(1, 0, 0).applyQuaternion(camera.quaternion); camD.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    const east = clamp(skyE.dot(camR) * 3, -1, 1), zenith = (mode === 'race' ? hudEnd : winTop) + U * SKY.top;
+    let horizon = winTop + SKY.band * (winBot - winTop);
+    if (down > 0) {                              // where the planet's edge straight ahead stands on the screen
+      const rc = camera.position.length(), a = Math.acos(clamp(R / rc, -1, 1));
+      skyP.copy(camera.position).normalize();
+      skyF.copy(camD).addScaledVector(skyP, -camD.dot(skyP)).normalize();
+      skyF.multiplyScalar(Math.sin(a) * R).addScaledVector(skyP, Math.cos(a) * R).project(camera);
+      horizon += ((1 - skyF.y) / 2 * H - horizon) * down;
+    }
+    const depth = camera.far * SKY.depth, lens = 2 * depth * Math.tan(camera.fov * Math.PI / 360) / H;
+    const place = (obj, d, px) => {
+      const at = hourOf(skyAt, d), th = Math.PI * (at.hour - 6) / 12;
+      const x = W / 2 + east * W * SKY.wide * Math.cos(th), y = horizon - Math.max(0, horizon - zenith) * Math.sin(th);
+      skyF.set(x / W * 2 - 1, 1 - y / H * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+      obj.position.copy(camera.position).addScaledVector(skyF, depth / Math.max(0.2, skyF.dot(camD)));
+      obj.scale.setScalar(px * lens);
+      return at.up;
+    };
+    sunDisc.material.opacity = smooth(-SKY.fade, SKY.fade, place(sunDisc, sunL, SKY.sun * W / SUN_DISC));
+    sunDisc.quaternion.copy(camera.quaternion);
+    const moonShown = smooth(-SKY.fade, SKY.fade, place(moonBall, moonL, SKY.moon * W / 2));
+    moonBall.material.opacity = moonShown;
+    moonBall.visible = moonShown > 0.002; sunDisc.visible = sunDisc.material.opacity > 0.002;
+    moonBall.material.transparent = moonShown < 0.999;
+    if ((clockAt -= dt) <= 0 && cur) {          // the hour at your car, for the page, a few times a second
+      clockAt = 0.25;
+      const at = hourAt(mode === 'race' ? pl.p : trackAt(car.parked).p);
+      onClock(at.hour, at.up);
+    }
+  }
+
+  /* ---------- the race: the planet rolls under a camera that rides behind your car ---------- */
+  const VIEW = { back: 0.2, alt: 0.75, fov: 50, horizon: 0.27, lowest: 0.45 };   // how far behind and above the car the camera rides, and how far down the stage the planet's edge sits
+  const INTRO = 0.9, FLY = 1.5, BEAT = 0.8;    // seconds: the view settling in, the flight down from the first screen, and each count of 3, 2, 1
+  let fly = null;                              // where the camera flies down from, when the race starts from the first screen
+  // Where your car is held in the scene: on the upper front of the planet, heading away over the top, so that
+  // zooming in from the first screen comes straight down behind it.
+  const HOLD = 34 * Math.PI / 180;
+  const nW = new T3.Vector3(0, Math.sin(HOLD), Math.cos(HOLD)), cW = new T3.Vector3(0, Math.cos(HOLD), -Math.sin(HOLD)), qRace = new T3.Quaternion();
+  basisQuat([nW.x, nW.y, nW.z], [cW.x, cW.y, cW.z], qRace);
+  let kick = 0, shake = 0;
+  function raceCamera(k) {                     // k runs 0 to 1 as the view settles in from higher up
+    const alt = VIEW.alt * raceZoom * (1 + (1 - k) * 1.1), behind = VIEW.back * Math.sqrt(raceZoom) + (1 - k) * 0.12;
+    camera.position.copy(nW).multiplyScalar(Math.cos(behind)).addScaledVector(cW, -Math.sin(behind)).multiplyScalar(R + alt);
+    if (shake > 0.0005) { camera.position.x += jitter(shake); camera.position.y += jitter(shake); }
+    // Look so that the planet's edge ahead sits under the readout, with room for the status line and the count, on any screen.
+    const edge = Math.PI - behind - Math.asin(R / (R + alt));            // where the edge is, as an angle from the car's up toward its front
+    const at = Math.min(VIEW.lowest, Math.max(VIEW.horizon, (hudEnd + U * 24) / H));   // never so low that the car leaves a short screen
+    const look = edge + Math.atan((1 - 2 * at) * Math.tan(VIEW.fov * Math.PI / 360));
+    wp.copy(camera.position).addScaledVector(nW, Math.cos(look)).addScaledVector(cW, Math.sin(look));
+    camera.up.copy(cW);
+    camera.lookAt(wp);
+    camera.fov = VIEW.fov + kick;
+    camera.near = 0.05; camera.far = 12;       // out to the sky round the planet
+    camera.aspect = W / H;
+    camera.clearViewOffset();
+    lensDone();
+  }
+  function skyFor(racing) {                    // in the race the clouds and the moon pass under the camera, so they are let fade (see raceFrame)
+    for (const v of veils) Object.assign(v.mat, { transparent: racing, opacity: 1, needsUpdate: true });
+  }
+  function sunFor(racing) {                    // in the race the shadows only need to cover the side in view, so they get sharper
+    const s = sun.shadow.camera, reach = racing ? 0.95 : 1.7;
+    s.left = s.bottom = -reach; s.right = s.top = reach;
+    if (racing) sun.target.position.copy(nW).multiplyScalar(0.62); else sun.target.position.set(0, 0, 0);
+    sun.target.updateMatrixWorld();
+    s.updateProjectionMatrix();
+  }
+
+  const tell = (kind) => { rs.tally[kind] = (rs.tally[kind] || 0) + 1; rs.hooks.note(kind); };   // a word to the page, and a count of each kind
+  const rs = { tally: {}, phase: 'off', t: 0, n: 0, clock: 0, left: 0, gates: 0, key: false, paused: false, told: false, hudAt: 0, bumpAt: 0, low: false, hooks: null };
+  // Your car. Its travel direction (d) and its heading (h) are apart by the slip angle (beta): in a drift the tail swings out.
+  const pl = { p: [0, 0, 1], d: [0, 1, 0], h: [0, 1, 0], cam: [0, 1, 0], v: 0, beta: 0, body: null, turn: 0, roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
+    i: 0, u: 0, lat: 0, lap: 0, charge: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
+    auto: false, held: false, drifting: false, botT: 0, sprayed: false };
+  const rivals = [];
+  const progress = (c) => c.lap * M + c.u;
+  let gateAt = [];                              // the samples of the road where the checkpoints stand
+
+  function startRace(hooks, flying) {
+    // From the first screen the camera flies down to your car; from a restart (behind a blink) it settles in from above.
+    fly = flying && !reduceMotion.matches ? { pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: camera.fov, near: camera.near, far: camera.far, x: offX, y: offY, globe: globe.quaternion.clone() } : null;
+    build = null; focus = null; dragId = null; spinning = false; pinch = null;
+    pts.clear();
+    omega.set(0, 0, 0);
+    holds.clear();
+    globe.scale.setScalar(1); blob.scale.setScalar(1); halo.scale.setScalar(1);
+    mode = 'race';
+    Object.assign(rs, { tally: {}, phase: 'intro', intro: fly ? FLY : INTRO, t: 0, n: 0, clock: 0, gates: 0, key: false, paused: false, told: false, hudAt: 0, bumpAt: -1, low: false, hooks });
+    job = null; queue.length = 0;
+    const slots = [0.09, 0.17, 0.25, 0.33].map(back);
+    rivals.length = 0;
+    cur.rivals.forEach((r, k) => {
+      const lane = k % 2 ? -LANE : LANE;
+      rivals.push({ obj: rivalCars[k], name: r.name, style: r.style, u: slots[k], lap: slots[k] > M / 2 ? -1 : 0, v: 0, lane, lat: lane, slip: 0, body: newBody(), turn: 0, sliding: false, roll: 0, pace: cur.lapTime / r.lap,
+        wait: 0.05 + 0.1 * k, dist: cumGap(slots[3], slots[k]), tag: 0 });
+      rivalCars[k].visible = true; rivalCars[k].scale.setScalar(fly ? 0.001 : 1);
+      raceTags[k].text.textContent = r.name;
+    });
+    const at = trackAt(slots[3]);
+    Object.assign(pl, { p: norm(add(at.p, scale(cross(at.p, at.t), -LANE))), d: at.t.slice(), h: at.t.slice(), cam: at.t.slice(), v: 0, beta: 0, body: newBody(), turn: 0, roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
+      i: wrap(Math.floor(slots[3])), u: slots[3], lat: -LANE, lap: slots[3] > M / 2 ? -1 : 0, charge: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
+      auto: 'bot' in DEV, held: false, drifting: false, botT: 0, sprayed: false });
+    gateAt = cur.gatesOf(cur.st);
+    const first = gateAt.reduce((b, g) => (wrap(g - pl.i) < wrap(b - pl.i) ? g : b), gateAt[0]);
+    rs.left = RUN.start + cur.timeBetween(cur.st, pl.i, first);
+    playerCar.visible = true; playerCar.scale.setScalar(1);
+    head.visible = blob.visible = false;
+    for (const d of dust) d.pts.visible = false;
+    kick = shake = 0;
+    skids.clear();
+    placeGates(true);
+    sunFor(true); skyFor(true);
+    layout();
+  }
+  function leaveRace() {
+    mode = 'menu';
+    rs.phase = 'off'; rs.paused = false;
+    job = null; queue.length = 0;
+    holds.clear();
+    rivalCars[1].visible = rivalCars[2].visible = false;
+    for (const cl of cells) if (cl.tunnel) cl.tunnel.mats.forEach((m) => { m.opacity = 1; });
+    raceTags.forEach((tg) => { tg.el.style.opacity = '0'; });
+    blob.visible = true;
+    skids.clear();
+    placeGates(false);
+    poseCar(playerCar, 0, 0, 0);
+    // the show goes on from where the race left both cars
+    const ai = rivals.find((r) => r.obj === aiCar);
+    if (ai) Object.assign(car, { u: wrap(ai.u), lat: ai.lat, speed: ai.v, body: newBody(), turn: 0 });
+    if (car.me) Object.assign(car.me, { u: wrap(pl.u), lat: pl.lat, speed: pl.v, body: newBody(), turn: 0 });
+    sunFor(false); skyFor(false);
+    fly = null;
+    zoom = zoomGoal = ZOOM.rest;                 // back on the first screen as it first looks
+    if (closeOn) { closeOn = false; onClose(false); }
+    yaw = yawGoal = 0;
+    quietUntil = performance.now() + 1500;
+    layout();
+  }
+  const cumGap = (a, b) => { const d = cumAt(b) - cumAt(a); return ((d % cur.L) + cur.L) % cur.L; };   // road from a forward to b
+
+  // Where the car is on the road: the nearest sample, how far along it, and how far to the left of the middle.
+  function locate() {
+    const P = cur.P, p = pl.p, was = pl.i;
+    let bi = was, best = -2;
+    for (let j = -6; j <= 14; j++) {
+      const i = wrap(was + j), q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+      if (d > best) { best = d; bi = i; }
+    }
+    if (bi < was - M / 2) pl.lap++; else if (bi > was + M / 2) pl.lap--;
+    pl.i = bi;
+    const q = P[bi], t = cur.T[bi], b = cur.B[bi], rx = p[0] - q[0], ry = p[1] - q[1], rz = p[2] - q[2];
+    const along = rx * t[0] + ry * t[1] + rz * t[2];
+    pl.lat = rx * b[0] + ry * b[1] + rz * b[2];
+    pl.u = bi + clamp(along / cur.ds[along < 0 ? (bi + M - 1) % M : bi], -0.5, 0.5);
+  }
+  const passed = (a, b, c) => {                // did a move from a to b cross sample c, going forward?
+    const step = wrap(b - a + M / 2) - M / 2, d = wrap(c - a);
+    return step > 0 && d > 0 && d <= step;
+  };
+  // A checkpoint: time on the clock for the stretch to the next one, a little less each time.
+  function checkpoint(g) {
+    const next = gateAt.reduce((b, x) => (wrap(x - g - 1) < wrap(b - g - 1) ? x : b), gateAt[0]);
+    const add = cur.bonusShare(rs.gates) * cur.timeBetween(cur.st, g, next);
+    rs.left += add; rs.gates++; rs.low = false;
+    rs.hooks.gate(rs.gates, add);
+    const at = trackAt(g), palette = cur.biome.dust.map(rgb);
+    for (let k = 0; k < 30; k++) {
+      const up = 0.12 + Math.random() * 0.2, e = R + 0.12 + at.e;
+      emit([at.p[0] * e, at.p[1] * e, at.p[2] * e], [at.p[0] * up + jitter(0.16), at.p[1] * up + jitter(0.16), at.p[2] * up + jitter(0.16)], palette[k % palette.length], 0.03, 0.9, -0.4, 0.5, 1);
+    }
+  }
+  function putBack(wait, why) {
+    pl.down = wait; pl.fell = why === 'splash';
+    tell(why);
+  }
+  // What the road ahead asks for: the bend coming up (signed, positive to the left), and the speed the
+  // tyres can carry into everything within braking reach.
+  function lookAhead(st, i, v) {
+    let bend = 0, w = 0, peak = 0, s = 0;
+    const near = 0.06 + v * 0.42;
+    for (let j = 0; j < 120 && s < near; j++) {
+      const k = (i + j) % M, f = 1 - s / near * 0.5;
+      s += st.ds[k];
+      bend += st.K[k] * f; w += f;
+      if (Math.abs(st.K[k]) > Math.abs(peak)) peak = st.K[k];
+    }
+    return { bend: bend / (w || 1), peak };
+  }
+  // The point the driver steers for: a little way down the road, on the inside of the bend coming up.
+  function pursue(st, i, v, line) {
+    let j = i, s = 0;
+    const reach = 0.1 + v * 0.3;
+    while (s < reach) { s += st.ds[j]; j = (j + 1) % M; }
+    const q = norm(add(st.P[j], scale(st.B[j], line))), p = pl.p, d = pl.d, left = cross(p, d);
+    const w = sub(q, scale(p, dot(q, p))), len = Math.hypot(w[0], w[1], w[2]) || 1e-6;
+    return 2 * dot(w, left) / (len * len);   // the curvature of the arc through the car and that point
+  }
+  const rotateTo = (v, p, ang) => {            // v turned by ang about p, to the left
+    const l = cross(p, v), c = Math.cos(ang), s = Math.sin(ang);
+    return [v[0] * c + l[0] * s, v[1] * c + l[1] * s, v[2] * c + l[2] * s];
+  };
+  /* A car's body over its tyres. The arcade side picks where the car travels; the body turns on its own weight, pushed
+     by what its front and rear tyres grip, and a countersteer assist holds the angle as a good driver would. In a drift
+     the rear gives way (more for a moment as the weight comes off it), the nose swings in and the front wheels steer
+     against the slide; let go, and the tail comes back, swinging a little past. */
+  const BODY = DRIVE.body;
+  function newBody() { return { beta: 0, r: 0, delta: 0, aim: 0, rear: 1, kick: 0, was: false, slip: 0 }; }
+  const tyre = (a) => Math.sin(BODY.shape * Math.atan(BODY.stiff * a));                   // a share of the peak grip, at a slip angle
+  const tyreBack = (f) => Math.tan(Math.asin(clamp(f, -0.98, 0.98)) / BODY.shape) / BODY.stiff;   // and the slip angle for a share, on the gripping side
+  // One step: v the speed, w how fast the travel turns (rad/s), want the angle the assist aims for, ax the pull along the car.
+  function bodyStep(s, h, v, w, want, drifting, ax) {
+    const B = BODY, A = B.assist, L = B.a + B.b, sp = Math.max(v, B.slow);
+    if (drifting && !s.was) s.kick = B.rear.kickTime;
+    s.was = drifting;
+    s.kick = Math.max(0, s.kick - h);
+    const goal = !drifting ? 1 : s.kick > 0 ? B.rear.kick : B.rear.slide;
+    s.rear += (goal - s.rear) * (1 - Math.exp(-h * (goal < s.rear ? B.rear.drop : B.rear.back)));
+    const nf = DRIVE.grip * Math.max(0.1, B.b / L - B.transfer * ax), nr = DRIVE.grip * Math.max(0.1, B.a / L + B.transfer * ax) * s.rear;
+    const vx = sp * Math.cos(s.beta), vy = -sp * Math.sin(s.beta);
+    const aFront = Math.atan2(vy + B.a * s.r, Math.abs(vx)), aRear = Math.atan2(vy - B.b * s.r, Math.abs(vx));
+    const fr = -nr * tyre(aRear);
+    const [k1, k2] = drifting ? A.drift : A.grip;                     // the turn it wants: the travel's, and more to close on the angle
+    const ffWant = (B.gyr * k2 * (w + k1 * (want - s.beta) - s.r) + B.b * fr) / B.a;
+    s.aim += (clamp(aFront - tyreBack(-ffWant / nf), -A.lock, A.lock) - s.aim) * (1 - Math.exp(-h / A.react));
+    s.delta += clamp(s.aim - s.delta, -A.rate * h, A.rate * h);
+    const ff = -nf * tyre(aFront - s.delta);
+    s.r += h * (B.a * ff * Math.cos(s.delta) - B.b * fr) / B.gyr;
+    s.r += (w + k1 * (want - s.beta) - s.r) * (1 - Math.exp(-h * (drifting ? A.steady[0] : A.steady[1])));   // and a steadying hand, more once gripping
+    s.beta += h * (s.r - w);
+    if (Math.abs(s.beta) > B.most) { s.beta = Math.sign(s.beta) * B.most; s.r = w; }   // never right round: the arcade side of it
+    s.slip = Math.abs(aRear);
+  }
+  const driftAngle = (alat, drifting) => (drifting ? Math.sign(alat) * (BODY.angle[0] + (BODY.angle[1] - BODY.angle[0]) * clamp(Math.abs(alat) / DRIVE.slide, 0, 1)) : alat * BODY.grip);
+  function drive(h) {
+    const st = cur;
+    if (pl.blink > 0) pl.blink -= h;
+    if (pl.down > 0) {                          // off the road for good, or in the water: a moment later the car is back on the road
+      pl.down -= h; pl.v = 0;
+      if (pl.fell) pl.sink += h * 0.09;
+      if (pl.down <= 0) {
+        const i = pl.i;
+        pl.p = st.P[i].slice(); pl.d = st.T[i].slice(); pl.h = st.T[i].slice(); pl.v = st.v[i] * 0.5;
+        pl.beta = pl.turn = pl.off = pl.wrong = pl.sink = pl.charge = 0; pl.body = newBody(); pl.fell = false; pl.blink = 1;
+      }
+      return;
+    }
+    const uWas = pl.u;
+    locate();
+    if (rs.phase === 'go') gateAt.forEach((g, s) => { if (passed(uWas, pl.u, g)) { queue.push((s + 2) % SECTORS); checkpoint(g); } });
+
+    const i = pl.i, b = st.B[i], v = pl.v, top0 = cur.vmax * 1.04;
+    const ahead = lookAhead(st, i, v), bend = ahead.bend, dir = Math.sign(0.45 * st.K[i] + 0.55 * bend) || 1;
+    // Where the car should go: the curvature of the arc onto the driving line a little way ahead.
+    const line = clamp(bend * 0.0045, -0.03, 0.03), need = pursue(st, i, v, line);
+    // Let go, the driver only follows gentle curves. Held, the driver turns hard into the bend coming up
+    // (on a straight, back toward the middle): a bend has to be timed, and let go of as the road opens.
+    const free = clamp(st.K[i], -KFREE, KFREE) + clamp(need - st.K[i], -1.3, 1.3);   // gentle curves, and back toward the line
+    const tight = Math.max(Math.abs(st.K[i]), Math.abs(bend) * 0.85);
+    const hard = tight > 1.2 ? dir * (1.15 * tight + 1.0) : Math.abs(need) < 0.4 ? 0 : Math.sign(need) * 2.2;
+    if (pl.auto) {                              // the autopilot: the same one finger, pressed whenever that brings the car nearer its line
+      pl.botT -= h;
+      if (DEV.bot === 'human') {                  // like a person: down when the bend needs it, up once the car points out of it
+        const go = pl.held ? Math.sign(need) === dir && Math.abs(need) > 0.7 : Math.abs(need) > KFREE * 0.9 && tight > 1.2;
+        if (go !== pl.held && pl.botT <= 0) { pl.held = go && rs.phase !== 'done'; pl.botT = 0.25; }
+      } else if (pl.botT <= 0) {
+        pl.held = rs.phase !== 'done' && Math.abs(hard - need) < Math.abs(free - need);
+        pl.botT = rs.phase === 'go' ? (DEV.bot === 'slow' ? 0.14 : Number(DEV.bot) || 0) : 0;
+      }
+    } else pl.held = rs.key || holds.size > 0;
+    const k = pl.held ? hard : free, ask = v * v * k;
+    // More than the tyres can grip: let go, the front washes wide; held, the tail breaks loose and the car
+    // slides round on all four tyres, nose in and tail out, and stays sideways while the finger stays down.
+    const drifting = pl.held && v > 0.12 && (Math.abs(ask) > DRIVE.grip * 0.85 || (pl.drifting && Math.abs(ask) > DRIVE.grip * 0.5));
+    const alat = clamp(ask, -(drifting ? DRIVE.slide : DRIVE.grip), drifting ? DRIVE.slide : DRIVE.grip);
+    const under = !drifting && Math.abs(ask) > DRIVE.grip;
+    const want = ask;
+
+
+    // a drift charges a boost; let go to use it
+    if (drifting) pl.charge += h;
+    else if (pl.charge > 0) {
+      if (pl.charge >= DRIVE.charge) {
+        const big = pl.charge >= DRIVE.big;
+        [pl.boost, pl.boostFor] = big ? DRIVE.boost.big : DRIVE.boost.small;
+        tell(big ? 'boost2' : 'boost');
+      }
+      pl.charge = 0;
+    }
+    pl.drifting = drifting;
+
+    // speed: the engine pulls less as the car nears its top speed; a gripping driver brakes for what is coming,
+    // a drifting one lets the slide rub the speed off
+    const over = Math.abs(pl.lat) - (HW + 0.012), tube = st.tun[i] > 0.6, deck = st.E[i] > 0.008, wet = deck && st.bank[i] < 1;
+    const wall = tube ? HW - 0.022 : (deck && !wet) || st.E[i] < -0.006 ? HW + 0.004 : 0;   // a tunnel's walls; a bridge's parapets over land; a cutting's walls
+    let top = top0;
+    if (pl.boostFor > 0) { pl.boostFor -= h; top *= 1 + pl.boost; }
+    if (pl.padFor > 0) { pl.padFor -= h; top *= 1 + DRIVE.pad.lift; }
+    if (over > 0) { top *= DRIVE.rough; if (!pl.off) tell('off'); pl.off += h; } else pl.off = 0;
+    let acc = v < top ? DRIVE.power * (1 - (v / top) * (v / top)) : -(v - top) * 1.6;
+    if (rs.phase === 'done') acc = -Math.min(v, 0.35);                            // the clock ran out: the car rolls to a stop
+    else if (drifting) acc -= DRIVE.scrub * Math.abs(Math.sin(pl.beta)) * v;
+    else if (under) acc = Math.min(acc, -DRIVE.brake * clamp(Math.abs(ask) - DRIVE.grip, 0, 1));   // the driver lifts off, a little late
+    pl.v = Math.max(0, v + acc * h);
+    pl.alon += (acc - pl.alon) * (1 - Math.exp(-h * 8));
+    pl.alat += (alat - pl.alat) * (1 - Math.exp(-h * 10));
+    pl.wrong = dot(pl.d, st.T[i]) < -0.2 ? pl.wrong + h : 0;
+
+    if (wet && Math.abs(pl.lat) > HW + 0.03) { putBack(0.9, 'splash'); return; }                // over the side of a bridge, into the water
+    if (over > 0.094 || pl.wrong > 0.5 || (tube && over > 0.004)) { putBack(0.4, 'back'); return; }
+    if (wall && Math.abs(pl.lat) > wall) {                                                        // a wall: slide along it, losing speed
+      const side = Math.sign(pl.lat), out = dot(pl.d, b) * side;
+      pl.p = norm(sub(pl.p, scale(b, side * (Math.abs(pl.lat) - wall))));
+      if (out > 0) { pl.d = norm(sub(pl.d, scale(b, out * side))); pl.v *= 1 - Math.min(0.5, out * 2); }
+      pl.v *= 1 - 1.2 * h;
+      if (out > 0.05) pl.body.r -= side * out * 6;
+      shake = Math.max(shake, 0.004);
+    }
+
+    // move: the travel direction turns by the sideways pull, the car rolls on along it; the body turns over its tyres
+    pl.turn += (alat / Math.max(pl.v, 0.03) - pl.turn) * (1 - Math.exp(-h * BODY.turnIn));
+    const turn = pl.turn;
+    pl.d = rotateTo(pl.d, pl.p, turn * h);
+    pl.p = norm(add(pl.p, scale(pl.d, pl.v * h)));
+    pl.d = norm(sub(pl.d, scale(pl.p, dot(pl.d, pl.p))));
+    bodyStep(pl.body, h, pl.v, turn, driftAngle(alat, drifting) + (under ? Math.sign(ask) * BODY.grip : 0), drifting, pl.alon);
+    pl.beta = pl.body.beta;
+    pl.h = norm(rotateTo(pl.d, pl.p, pl.beta));
+    pl.dist += pl.v * h;
+
+    // the body on its springs: it rolls out of the bend and dips its nose under braking; the front wheels steer
+    pl.rollV += (150 * (clamp(alat * 0.055, -0.085, 0.085) - pl.roll) - 9 * pl.rollV) * h;
+    pl.roll += pl.rollV * h;
+    pl.pitch += (clamp(-pl.alon * 0.09, -0.045, 0.045) - pl.pitch) * (1 - Math.exp(-h * 9));
+    pl.steer = pl.body.delta;
+
+    if (pl.padFor <= 0.3) for (const cell of st.cells) {
+      if (cell.pad >= 0 && Math.abs(wrap(pl.u - cell.pad + M / 2) - M / 2) < 2.2 && Math.abs(pl.lat) < HW) { pl.padFor = DRIVE.pad.time; tell('pad'); }
+    }
+  }
+  const raceLine = (i) => clamp(cur.K[(i + 6) % M] * 0.004, -0.016, 0.016);   // a little inside, on the bend coming up
+  function runRival(r, h) {
+    if (r.wait > 0) { r.wait -= h; return; }
+    const i = wrap(Math.floor(r.u)), gap = progress(r) - progress(pl);
+    const band = gap > 110 ? 0.94 : gap > 40 ? 0.98 : gap < -110 ? 1.06 : gap < -40 ? 1.02 : 1;      // the field stays within reach
+    const goal = rs.phase === 'done' ? 0 : cur.v[i] * r.pace * band;
+    r.v += clamp(goal - r.v, -DRIVE.aiBrake * 1.4 * h, DRIVE.aiPower * 1.3 * h);
+    let want = r.lane + raceLine(i);
+    for (const o of rivals) {                   // not through the car in front
+      if (o === r) continue;
+      const d = (wrap(o.u - r.u + M / 2) - M / 2) * cur.ds[i];
+      if (d > 0 && d < 0.22 && Math.abs(o.lat - r.lat) < 0.045) want = o.lat > 0 ? -LANE : LANE;
+      if (d > 0 && d < 0.125 && Math.abs(o.lat - r.lat) < 0.04) r.v = Math.min(r.v, o.v);
+    }
+    const dp = (wrap(pl.u - r.u + M / 2) - M / 2) * cur.ds[i], yields = Math.abs(dp) < 0.3 && Math.abs(pl.lat - r.lat) < 0.055;
+    if (yields) want = pl.lat > r.lat ? -LANE * 1.4 : LANE * 1.4;                // and room for you, right over on the kerb: with one finger you cannot steer round a car
+    r.lat += (clamp(want, -HW + 0.016, HW - 0.016) - r.lat) * (1 - Math.exp(-h * (yields ? 5 : 2.2)));
+    r.u += r.v / cur.ds[i] * h;
+    r.dist += r.v * h;
+    if (r.u >= M) { r.u -= M; r.lap++; }
+    // in a bend at speed the tail steps out, sooner and further for the drift artist; the body leans out of it
+    const pull = r.v * r.v * cur.K[i], flair = r.style === 'Drift artist' ? AI_DRIFT.artist : 1;
+    r.sliding = r.v > AI_DRIFT.least && Math.abs(pull) > DRIVE.aiGrip * AI_DRIFT.from / flair * (r.sliding ? AI_DRIFT.hold : 1);   // once out, the tail stays out through the bend
+    r.turn += (r.v * cur.K[i] - r.turn) * (1 - Math.exp(-h * AI_DRIFT.turnIn));
+    bodyStep(r.body, h, r.v, r.turn, driftAngle(pull * AI_DRIFT.angle * flair, r.sliding), r.sliding, 0);
+    r.slip = r.body.beta;
+    r.roll += (clamp(pull * AI_DRIFT.roll.lean, -AI_DRIFT.roll.most, AI_DRIFT.roll.most) - r.roll) * (1 - Math.exp(-h * AI_DRIFT.roll.rate));
+    // touching: the car behind cannot drive through the one ahead, and doors push apart
+    if (pl.down > 0) return;
+    const at = trackAt(r.u), bb = cross(at.p, at.t), rp = norm(add(at.p, scale(bb, r.lat)));
+    const rel = sub(pl.p, rp), along = dot(rel, at.t), side = dot(rel, bb);
+    if (Math.abs(along) < 0.1 && Math.abs(side) < 0.04) {
+      const push = (0.04 - Math.abs(side)) * Math.min(1, h * 14) * (side < 0 ? -1 : 1);
+      pl.p = norm(add(pl.p, scale(bb, push)));
+      r.lat = clamp(r.lat - push, -HW + 0.016, HW - 0.016);
+      if (along < 0) pl.v *= 1 - 0.3 * h; else r.v *= 1 - 0.3 * h;        // the car behind loses a little speed
+      if (rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); pl.body.r += (side < 0 ? -1 : 1) * 1.5; }
+      shake = Math.max(shake, 0.003);
+    }
+  }
+  function standings() {
+    const rows = rivals.map((r) => ({ name: r.name, style: r.style, ai: true, dist: Math.max(0, r.dist) }));
+    rows.push({ name: 'You', you: true, dist: pl.dist });
+    rows.sort((a, b) => b.dist - a.dist);
+    return { rows, place: rows.findIndex((r) => r.you) + 1, dist: pl.dist, gates: rs.gates, time: rs.clock };
+  }
+  function raceStep(h) {
+    rs.t += h;
+    if (rs.phase === 'intro') {
+      if (rs.t >= (reduceMotion.matches ? 0 : rs.intro)) { rs.phase = 'count'; rs.t = 0; rs.n = 3; rs.hooks.count(3); }
+      return;
+    }
+    if (rs.phase === 'count') {
+      const n = 3 - Math.floor(rs.t / BEAT);
+      if (n !== rs.n) { rs.n = n; rs.hooks.count(Math.max(n, 0)); if (n <= 0) { rs.phase = 'go'; rs.t = 0; } }
+      return;
+    }
+    rs.clock += h;
+    if (rs.phase === 'go') {
+      rs.left -= h;
+      const was = areaWanted();
+      areaT += h;
+      if (areaWanted() !== was) tell(areaWanted());       // the AI turns to the other kind of country
+      if (rs.left <= RUN.low && !rs.low) { rs.low = true; rs.hooks.low(); }
+      if (rs.left <= 0) { rs.left = 0; rs.phase = 'done'; rs.t = 0; pl.auto = true; rs.hooks.out(); }
+    }
+    drive(h);
+    for (const r of rivals) runRival(r, h);
+    if (rs.clock - rs.hudAt >= 0.1 || rs.phase === 'done') {
+      rs.hudAt = rs.clock;
+      rs.hooks.hud(1 + rivals.filter((r) => r.dist > pl.dist).length, pl.dist, rs.left);
+    }
+    if (rs.phase === 'done' && rs.t > 1.8 && !rs.told) { rs.told = true; rs.hooks.finish(standings()); }
+  }
+
+  /* skid marks: dark streaks the rear tyres leave on the road in a slide; they fade in a few seconds */
+  const REAR = { back: 0.0335, wide: 0.0205, lift: 0.0058 };   // the rear tyres: behind the car's middle, out to each side, and the marks' height over the road
+  const skids = (() => {
+    // N: the most pieces of mark kept, the oldest overwritten; SPAN: seconds a mark takes to fade; MARK: half a mark's width
+    const N = 1200, SPAN = 6, MARK = 0.0042, pos = new Float32Array(N * 12), born = new Float32Array(N * 4).fill(-99), idx = new Uint16Array(N * 6);
+    for (let k = 0; k < N; k++) idx.set([k * 4, k * 4 + 1, k * 4 + 2, k * 4 + 1, k * 4 + 3, k * 4 + 2], k * 6);
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.BufferAttribute(pos, 3));
+    g.setAttribute('aBorn', new T3.BufferAttribute(born, 1));
+    g.setIndex(new T3.BufferAttribute(idx, 1));
+    const now = { value: 0 };
+    const m = new T3.ShaderMaterial({
+      uniforms: { uNow: now, uColor: { value: col(SCENE.skid) } },
+      vertexShader: 'attribute float aBorn; uniform float uNow; varying float vA; void main(){ vA = clamp(1.0 - (uNow - aBorn) / ' + SPAN.toFixed(1) + ', 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 uColor; varying float vA; void main(){ if (vA <= 0.0) discard; gl_FragColor = vec4(uColor, vA * 0.55); }',
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+    });
+    const mesh = new T3.Mesh(g, m);
+    mesh.frustumCulled = false;
+    let next = 0;
+    const last = [null, null, null, null];        // your rear tyres, then the other car's on the first screen
+    return {
+      mesh, now,
+      clear() { born.fill(-99); g.attributes.aBorn.needsUpdate = true; last.fill(null); now.value = 0; },
+      lift(k = 0) { last[k] = last[k + 1] = null; },
+      // one step of mark behind each rear wheel, from where it was to where it is
+      mark(k, p, side) {
+        const was = last[k];
+        last[k] = { p, side };
+        if (!was) return;
+        const w = MARK, a = next * 12;
+        const q = [was.p, was.p, p, p], s = [was.side, scale(was.side, -1), side, scale(side, -1)];
+        for (let c = 0; c < 4; c++) pos.set(add(q[c], scale(s[c], w)), a + c * 3);
+        born.fill(now.value, next * 4, next * 4 + 4);
+        next = (next + 1) % N;
+        g.attributes.position.needsUpdate = g.attributes.aBorn.needsUpdate = true;
+      }
+    };
+  })();
+  globe.add(skids.mesh);
+
+  /* checkpoint gates over the road, one at each quarter; in the race they count, on the first screen they rest */
+  const gates = [];
+  function placeGates(on) {
+    if (!gates.length) for (let k = 0; k < SECTORS; k++) {
+      const gg = new T3.Group();
+      [1, -1].forEach((side) => {
+        const post = shadowed(new T3.Mesh(geo.post, mat.gate)), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
+        post.position.x = pole.position.x = flag.position.x = side * (HW + 0.02);
+        pole.position.y = 0.146; flag.position.y = 0.177;
+        flag.rotation.y = Math.PI / 2;
+        gg.add(post, pole, flag);
+      });
+      gg.add(shadowed(new T3.Mesh(geo.beam, mat.gate)), new T3.Mesh(geo.band, mat.pad));
+      globe.add(gg);
+      gates.push(gg);
+    }
+    const at = on ? cur.gatesOf(cur.st) : [];
+    gates.forEach((gg, k) => {
+      gg.visible = on;
+      if (!on) return;
+      const i = at[k], p = cur.P[i];
+      basisQuat(p, cur.T[i], gg.quaternion);
+      gg.position.copy(v3(p)).multiplyScalar(R + Math.max(0, cur.E[i]));
+    });
+  }
+
+  const SAND = { c: rgb(SCENE.base) }, FOAMC = rgb(SCENE.foam);   // the dust off the road takes the planet's sand colour
+  const PETAL = BIOMES[0].japan.blossom.map(rgb);                 // cherry petals, in the blossom's own pinks
+  let trailT = 0;
+  function raceFrame(dt, calm, sim) {
+    if (!rs.paused) {
+      let left = sim * (Number(DEV.speed) || 1);
+      while (left > 1e-6) { const h = Math.min(left, 1 / 120); left -= h; raceStep(h); }
+      remake(dt);
+    }
+    // the camera follows where the car is going, a little late, so a drift shows the car sideways
+    if (rs.paused) shake = 0;                   // a paused race holds still
+    else {
+      const aim = norm(lerp(pl.d, pl.h, 0.22));
+      pl.cam = norm(lerp(pl.cam, aim, 1 - Math.exp(-dt * 5)));
+      pl.cam = norm(sub(pl.cam, scale(pl.p, dot(pl.cam, pl.p))));
+      const fast = clamp((pl.v / (cur.vmax * 1.04) - 0.55) * 7, 0, 3.5);
+      kick += ((calm ? 0 : fast + (pl.boostFor > 0 || pl.padFor > 0 ? 5 : 0)) - kick) * (1 - Math.exp(-dt * 4));
+      shake = calm ? 0 : shake * Math.exp(-dt * 9);
+      if (pl.off > 0 && !calm) shake = Math.max(shake, 0.0025);
+    }
+    raceZoom += (raceZoomGoal - raceZoom) * (calm ? 1 : 1 - Math.exp(-dt * 6));
+    globe.quaternion.copy(qRace).multiply(basisQuat(pl.p, pl.cam, tq).invert());
+    const intro = rs.phase === 'intro' && !calm ? clamp(rs.t / rs.intro, 0, 1) : 1;
+    if (fly && intro < 1) {                     // the flight down from the first screen: the planet turns your car up, the camera comes round behind it
+      const k = easeInOut(intro);
+      raceCamera(1);
+      cPos.copy(camera.position); cQuat.copy(camera.quaternion);
+      globe.quaternion.copy(tq.copy(fly.globe).slerp(globe.quaternion, easeInOut(smooth(0, 0.7, intro))));
+      flyBetween(fly.pos, fly.quat, cPos, cQuat, k);
+      camera.fov = fly.fov + (camera.fov - fly.fov) * k;
+      camera.near = Math.exp(Math.log(fly.near) + (Math.log(camera.near) - Math.log(fly.near)) * k);
+      camera.far = Math.max(fly.far, camera.far);
+      camera.setViewOffset(W, H, fly.x * (1 - k), fly.y * (1 - k), W, H);
+      lensDone();
+      rivals.forEach((r, n) => { r.obj.scale.setScalar(Math.max(0.001, easeOutBack(clamp((intro - 0.45 - n * 0.1) / 0.3, 0, 1)))); });   // the AI drivers drop onto the grid
+    } else {
+      if (fly) { fly = null; rivals.forEach((r) => r.obj.scale.setScalar(1)); }
+      raceCamera(easeInOut(intro));
+    }
+
+    const here = trackAt(pl.u), rr = R + 0.006 + here.e - pl.sink;
+    basisQuat(pl.p, pl.h, playerCar.quaternion);
+    playerCar.position.set(pl.p[0] * rr, pl.p[1] * rr, pl.p[2] * rr);
+    poseCar(playerCar, calm ? 0 : pl.roll, calm ? 0 : pl.pitch, pl.steer);
+    playerCar.visible = pl.down > 0 ? pl.fell : !(pl.blink > 0 && Math.floor(pl.blink * 10) % 2);
+    for (const r of rivals) { placeCar(r.obj, r.u, r.lat, r.slip); poseCar(r.obj, calm ? 0 : r.roll, 0, r.body.delta); }
+
+    for (const v of veils) {                    // a cloud thins to nothing as it comes over the car, and still casts its shadow
+      v.obj.getWorldPosition(wp);
+      v.mat.opacity = 1 - smooth(0.62, 0.8, wp.normalize().dot(nW));
+    }
+    for (const cl of cells) {                   // the hill over a tunnel, and its mouths, turn to glass while you are inside it
+      if (!cl.tunnel) continue;
+      const tn = cl.tunnel, d = wrap(pl.u - tn.a + 2), goal = d < tn.n + 4 ? 0.16 : 1;
+      for (const m of tn.mats) m.opacity += (goal - m.opacity) * (1 - Math.exp(-dt * 10));
+    }
+
+    // skid marks, smoke, sparks, dust and spray
+    const lft = cross(pl.p, pl.h);
+    if (!rs.paused) {
+      skids.now.value = rs.clock;
+      const sliding = pl.down <= 0 && Math.abs(pl.lat) < HW && (Math.abs(pl.beta) > 0.17 || (pl.alon < -0.25 && pl.v > 0.2));
+      if (sliding) [1, -1].forEach((s, k) => {
+        const q = add(add(pl.p, scale(pl.h, -REAR.back)), scale(lft, s * REAR.wide)), e = R + REAR.lift + here.e;
+        skids.mark(k, scale(norm(q), e), lft);
+      });
+      else skids.lift();
+    }
+    trailT += dt;
+    if (!rs.paused && trailT > 0.03 && pl.down <= 0) {
+      trailT = 0;
+      const rear = [pl.p[0] * (rr + 0.006) - pl.h[0] * 0.045, pl.p[1] * (rr + 0.006) - pl.h[1] * 0.045, pl.p[2] * (rr + 0.006) - pl.h[2] * 0.045];
+      const up = (k) => [pl.p[0] * k + jitter(0.03), pl.p[1] * k + jitter(0.03), pl.p[2] * k + jitter(0.03)];
+      if (pl.off > 0) emit(rear, up(0.06), SAND.c, 0.04, 0.6, 1.4, 0.3, 0.8);
+      else if (pl.charge >= 0.45) emit(rear, up(0.12), SPARKS[pl.charge >= 1 ? 2 : 0], 0.02, 0.35, -0.5, 0.6, 1);
+      if (pl.off <= 0 && Math.abs(pl.beta) > 0.2) for (const s of [1, -1]) {
+        const q = add(rear, scale(lft, s * REAR.wide * 1.1));
+        emit(q, up(0.04 + Math.abs(pl.beta) * 0.05), SMOKE, 0.04 + Math.abs(pl.beta) * 0.03, 0.8, 1.8, 0, 0.5);
+      }
+      if (pl.boostFor > 0 || pl.padFor > 0) emit(rear, [-pl.h[0] * 0.12 + jitter(0.03), -pl.h[1] * 0.12 + jitter(0.03), -pl.h[2] * 0.12 + jitter(0.03)], SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.024, 0.3, -0.6, 0, 1);
+      if (Math.random() < PETALS.chance && cur.areaOf(cur.st, pl.p) > AREA.japan) {   // cherry petals drift down round the car
+        const sideways = cross(pl.p, pl.h), ahead = PETALS.ahead * Math.random(), across = (Math.random() * 2 - 1) * PETALS.wide, hgt = rr + PETALS.high[0] + Math.random() * (PETALS.high[1] - PETALS.high[0]);
+        const q = norm(add(add(pl.p, scale(pl.h, ahead)), scale(sideways, across)));
+        emit(scale(q, hgt), [sideways[0] * PETALS.drift + jitter(0.01), sideways[1] * PETALS.drift + jitter(0.01), sideways[2] * PETALS.drift + jitter(0.01)], PETAL[Math.floor(Math.random() * PETAL.length)], PETALS.size, PETALS.life, 0, PETALS.fall, 0.95);
+      }
+      for (const r of rivals) {                 // the rivals smoke in their slides too
+        if (Math.abs(r.slip) < 0.22 || !r.obj.visible) continue;
+        tv.set(0, 0, 1).applyQuaternion(r.obj.quaternion);
+        const c = r.obj.position, n = nrm.copy(c).normalize();
+        emit([c.x - tv.x * 0.05 + n.x * 0.01, c.y - tv.y * 0.05 + n.y * 0.01, c.z - tv.z * 0.05 + n.z * 0.01], [n.x * 0.05 + jitter(0.03), n.y * 0.05 + jitter(0.03), n.z * 0.05 + jitter(0.03)], SMOKE, 0.045, 0.7, 1.6, 0, 0.45);
+      }
+    }
+    if (pl.fell && pl.down > 0.82 && !pl.sprayed) {
+      pl.sprayed = true;
+      for (let k = 0; k < 26; k++) emit([pl.p[0] * (R + SEA), pl.p[1] * (R + SEA), pl.p[2] * (R + SEA)], [pl.p[0] * (0.1 + Math.random() * 0.14) + jitter(0.07), pl.p[1] * (0.1 + Math.random() * 0.14) + jitter(0.07), pl.p[2] * (0.1 + Math.random() * 0.14) + jitter(0.07)], FOAMC, 0.035, 0.7, 0.6, 0.9, 0.9);
+    } else if (pl.down <= 0) pl.sprayed = false;
+    const quiet = rs.paused || rs.told;         // no engine under the pause sheet or the result
+    rs.hooks.sound(quiet ? 0 : clamp(pl.v / (cur.vmax * 1.04), 0.06, 1.25), quiet || pl.down > 0 ? 0 : clamp(Math.abs(pl.beta) * 2 - 0.25, 0, 1) + (pl.off > 0 ? 0.3 : 0));
+  }
+
+  let last = performance.now(), smokeT = 0, tickAcc = 0, spinning = false, spinS = 0, spinShown = 0, frames = 0;
+  const qInv = new T3.Quaternion(), qd = new T3.Quaternion(), spinV = new T3.Vector3(), tv = new T3.Vector3();
+  function menuFrame(dt, now, calm) {
+    const dragging = dragId !== null;
+    if (build) stepBuild(dt, now);
+    const steered = build && build.phase === 'road' && !dragging && now >= quietUntil;
+
+    if (focus) {
+      focus.t += dt;
+      const k = clamp(focus.t / focus.dur, 0, 1);
+      globe.quaternion.copy(focus.from).slerp(poseAt(cur.P[0], qStart), easeInOut(k));
+      omega.set(0, 0, 0);
+      if (k >= 1) { focus = null; quietUntil = now + 3500; }
+    } else if (!dragging && !steered && !closeOn) {
+      const resting = calm || build || now < quietUntil;
+      if (resting) target.set(0, 0, 0);
+      else {
+        // Turn about the planet's own pole so the AI car stays near the front, a little left of centre.
+        target.copy(poleLocal).applyQuaternion(globe.quaternion);
+        aiCar.getWorldPosition(wp);
+        wp.normalize();
+        fa.copy(wp).addScaledVector(target, -wp.dot(target));
+        fb.copy(camera.position).normalize();
+        fb.addScaledVector(target, -fb.dot(target));
+        let chase = 0;
+        if (fa.lengthSq() > 0.02 && fb.lengthSq() > 0.05) {
+          fa.normalize(); fb.normalize();
+          chase = clamp((Math.atan2(target.dot(fc.crossVectors(fa, fb)), fa.dot(fb)) - 0.2) * 0.8, -0.5, 0.5);
+        }
+        target.multiplyScalar(chase - car.speed);
+      }
+      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : 0.9)));
+      const angle = omega.length() * dt;
+      if (angle > 1e-6) globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(omega).normalize(), angle)).normalize();
+    }
+
+    // The zoom and the walk round the car ease toward where the finger, wheel or keys asked for.
+    if (zoomGoal > zoomCap()) zoomGoal = zoomCap();
+    const ease = calm ? 1 : 1 - Math.exp(-dt * 7);
+    zoom += (zoomGoal - zoom) * ease;
+    if (Math.abs(zoomGoal - zoom) < 1e-4) zoom = zoomGoal;
+    yaw += (yawGoal - yaw) * (calm ? 1 : 1 - Math.exp(-dt * 8));
+    menuCamera();
+
+    // How fast the planet is really turning this frame, whatever turned it.
+    qd.copy(globe.quaternion).multiply(qInv.copy(qPrev).invert());
+    qPrev.copy(globe.quaternion);
+    const half = Math.acos(clamp(Math.abs(qd.w), 0, 1)), sinH = Math.sin(half);
+    if (sinH > 1e-5) spinV.set(qd.x, qd.y, qd.z).multiplyScalar((qd.w < 0 ? -1 : 1) * 2 * half / (sinH * dt)).clampLength(0, 14);
+    else spinV.set(0, 0, 0);
+    const speed = spinV.length();
+
+    // Stardust: swept along by the spin, a little behind it, and brighter the faster it goes.
+    if (!calm) {
+      for (const d of dust) {
+        d.w.lerp(tv.copy(spinV).multiplyScalar(d.couple), 1 - Math.exp(-dt * d.rate));
+        const a = d.w.length() * dt, op = d.pts.material.uniforms.uOpacity;
+        if (a > 1e-6) d.pts.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(d.w).normalize(), a)).normalize();
+        op.value += (Math.sqrt(clamp((d.w.length() - 0.45) / 3.2, 0, 1)) - op.value) * (1 - Math.exp(-dt * 6));
+        d.pts.visible = op.value > 0.01;
+      }
+    }
+
+    // A spin the player made: show its speed and tick like a ratchet. The speed is evened out,
+    // because a finger moves in steps and some frames see no movement at all.
+    spinS += ((closeOn ? 0 : speed) - spinS) * (1 - Math.exp(-dt * 10));   // the planet turning to bring your car round is not a spin
+    if (!build && !focus && !closeOn && (dragging ? dragTurn > 0.12 && now - dragT0 > 90 : now < quietUntil) && spinS > (spinning ? 0.35 : 0.9)) {
+      spinning = true;
+      if (now - spinShown > 90) { spinShown = now; onSpin(spinS); }
+      tickAcc += spinS * dt;
+      if (tickAcc > 0.45) { tickAcc = 0; onSpinTick(spinS, dragging); }
+    } else if (spinning) { spinning = false; onSpinEnd(); }
+
+    if (!calm && cur && !build) duel(dt);
+  }
+  // The first screen's show: the AI's car and yours run the road nose to tail, drifting through the bends, now one
+  // leading and now the other (the one behind comes alongside to pass, then tucks back in). Each drives as the AI does
+  // in a race, on the same body over its tyres; both leave smoke and marks.
+  function duel(dt) {
+    const me = car.me, T = TANDEM;
+    if (!me) return;
+    car.t += dt;
+    skids.now.value += dt;
+    let apart = cumAt(car.u) - cumAt(me.u);
+    apart -= cur.L * Math.round(apart / cur.L);                       // how far the AI's car is ahead of yours, along the road
+    const lead = Math.sin(car.t * T.swap) * T.gap, side = smooth(T.pass, T.pass * T.close, Math.abs(apart));
+    const n = Math.ceil(dt / T.step), h = dt / n;
+    [[car, aiCar, 1, 2], [me, playerCar, -1, 0]].forEach(([c, obj, sgn, mk]) => {
+      const keep = clamp((lead - apart) * T.pull, -T.most, T.most) * sgn;
+      for (let k = 0; k < n; k++) {
+        const i = wrap(Math.floor(c.u)), f = c.u - Math.floor(c.u), K = cur.K[i];
+        const goal = (cur.v[i] + (cur.v[(i + 1) % M] - cur.v[i]) * f) * (1 + keep);
+        c.speed += clamp(goal - c.speed, -DRIVE.aiBrake * h, DRIVE.aiPower * h);
+        c.u = (c.u + c.speed / cur.ds[i] * h) % M;
+        const want = raceLine(i) + sgn * LANE * side;                 // one line through the bends; side by side to pass
+        c.lat += (want - c.lat) * (1 - Math.exp(-h * T.lane));
+        const pull = c.speed * c.speed * K;
+        c.sliding = c.speed > AI_DRIFT.least && Math.abs(pull) > DRIVE.aiGrip * T.from * (c.sliding ? AI_DRIFT.hold : 1);
+        c.turn += (c.speed * K - c.turn) * (1 - Math.exp(-h * AI_DRIFT.turnIn));
+        bodyStep(c.body, h, c.speed, c.turn, driftAngle(pull * T.angle, c.sliding), c.sliding, 0);
+        c.roll += (clamp(pull * AI_DRIFT.roll.lean, -AI_DRIFT.roll.most, AI_DRIFT.roll.most) - c.roll) * (1 - Math.exp(-h * AI_DRIFT.roll.rate));
+      }
+      c.slip = c.body.beta;
+      placeCar(obj, c.u, c.lat, c.slip);
+      poseCar(obj, c.roll, 0, c.body.delta);
+      if (Math.abs(c.slip) > T.smoke) {                               // marks behind the rear tyres
+        const at = trackAt(c.u), b = cross(at.p, at.t), p = norm(add(at.p, scale(b, c.lat)));
+        const hd = norm(add(scale(at.t, Math.cos(c.slip)), scale(b, Math.sin(c.slip)))), lft = cross(p, hd);
+        [1, -1].forEach((s, k) => skids.mark(mk + k, scale(norm(add(add(p, scale(hd, -REAR.back)), scale(lft, s * REAR.wide))), R + REAR.lift + Math.max(0, at.e)), lft));
+      } else skids.lift(mk);
+    });
+    car.parked = me.u;
+    smokeT += dt;
+    if (smokeT < T.puff) return;
+    smokeT = 0;
+    for (const [c, obj] of [[car, aiCar], [me, playerCar]]) {          // a puff off one rear tyre; thinner off yours when the view is behind it
+      if (Math.abs(c.slip) < T.smoke) continue;
+      tv.set(0, 0, 1).applyQuaternion(obj.quaternion); fb.set(1, 0, 0).applyQuaternion(obj.quaternion);
+      const at = obj.position, nn = nrm.copy(at).normalize(), sx = (Math.random() < 0.5 ? -1 : 1) * REAR.wide;
+      emit([at.x - tv.x * REAR.back + fb.x * sx + nn.x * 0.008, at.y - tv.y * REAR.back + fb.y * sx + nn.y * 0.008, at.z - tv.z * REAR.back + fb.z * sx + nn.z * 0.008],
+        [nn.x * 0.04 + jitter(0.025), nn.y * 0.04 + jitter(0.025), nn.z * 0.04 + jitter(0.025)], SMOKE, 0.03 + Math.abs(c.slip) * 0.02, 0.8, 1.8, 0, 0.45 * (c === me ? 1 - near * 0.6 : 1));
+    }
+  }
+  let costJs = 0, costDraw = 0, costMax = 0;                // for tests: milliseconds a frame spends in our own code, and handing the scene over to draw
+  function frame(now) {
+    const t0 = performance.now();
+    const gap = (now - last) / 1000, dt = clamp(gap, 0.001, 0.05);
+    last = now;
+    const calm = reduceMotion.matches;
+    if (mode === 'race') raceFrame(dt, calm, clamp(gap, 0.001, 0.1)); else menuFrame(dt, now, calm);
+    if (!calm && cur) blow(dt);
+    stepFx(dt);
+
+    globe.updateMatrixWorld(true);
+    skyFrame(calm ? 0 : dt, mode === 'race' ? (fly && rs.phase === 'intro' ? easeInOut(clamp(rs.t / rs.intro, 0, 1)) : 1) : near);
+    if (mode === 'race') {
+      drawTag(tagYou, youAt, 0);
+      drawTag(tagAi, aiAt, 0);
+      rivals.forEach((r, k) => {
+        const tg = raceTags[k], inTube = cur.tun[wrap(Math.floor(r.u))] > 0.5;
+        tagPoint(r.obj, tg.at);
+        const counted = (rs.phase === 'go' && rs.t > 0.7) || rs.phase === 'done';     // not while the count is up: on a short screen it would cover it
+        const seen = counted && !inTube && tg.at.y > hudEnd + U * 10 && tg.at.x > U * 8 && tg.at.x < W - U * 8;
+        r.tag += ((seen ? tg.at.shown : 0) - r.tag) * (1 - Math.exp(-dt * 12));
+        drawTag(tg.el, tg.at, r.tag);
+      });
+    } else {
+      tagPoint(playerCar, youAt);
+      tagPoint(aiCar, aiAt);
+      // The AI's tag (above its car) steps aside while it would sit on top of yours (below your car).
+      if (++frames % 40 === 1) measureTags();
+      const gapY = aiAt.y - youAt.y - TAG_GAP * 2;
+      const crowded = Math.abs(aiAt.x - youAt.x) < (aiAt.w + youAt.w) / 2 + U * 2 && gapY > -U * 2 && gapY < aiAt.h + youAt.h + U * 2;
+      // A tag fades as its car goes down under the info; yours goes once the view is down behind your car.
+      const inView = (at) => clamp((winBot - U * 4 - at.y) / (U * 6), 0, 1);
+      drawTag(tagYou, youAt, youAt.shown * inView(youAt) * (1 - smooth(0.1, 0.5, near)));
+      const fits = aiAt.x - aiAt.w / 2 > U * 2 && aiAt.x + aiAt.w / 2 < W - U * 2;     // down by the cars, never cut by the stage's side
+      drawTag(tagAi, aiAt, crowded || !fits || cur.tun[wrap(Math.floor(car.u))] > 0.5 ? 0 : aiAt.shown * inView(aiAt));
+    }
+    const t1 = performance.now();
+    renderer.render(scene, camera);
+    costJs += (t1 - t0 - costJs) * 0.05; costMax = Math.max(costMax, t1 - t0); costDraw += (performance.now() - t1 - costDraw) * 0.05;
+    requestAnimationFrame(frame);
+  }
+
+  showPlanet(planet, false);
+  layout();
+  if ('ResizeObserver' in window) { const ro = new ResizeObserver(layout); ro.observe(stage); ro.observe(slot); }
+  else window.addEventListener('resize', layout);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+  requestAnimationFrame(frame);
+
+  return {
+    setPaint(hex) { mat.player.color.copy(col(hex)); },
+    showNow(data) { showPlanet(data, false); },
+    build(data, hooks) { focus = null; zoomGoal = Math.min(zoomGoal, ZOOM.rest); build = { phase: 'out', t: 0, step: -1, next: data, hooks }; },
+    race(hooks, flying) { startRace(hooks, flying); },
+    country(area, quarters = [0, 1, 2, 3]) {                                    // for tests: the quarters remade as this kind of country, at once
+      for (const q of quarters) { const pl = cur.plan(q, area); pl.steps.forEach((f) => f()); cur.adopt(pl.st); }
+      showPlanet(cur, false);
+    },
+    show() { const a = cumAt(car.u) - cumAt(car.me.u); return { apart: a - cur.L * Math.round(a / cur.L), ai: [car.lat, car.slip, car.speed], me: [car.me.lat, car.me.slip, car.me.speed] }; },   // for tests
+    hourTo(h) { const g = hourAt(trackAt(car.parked).p); heav.th += (h - g.hour) * Math.PI / 12; sunAt(0); },   // for tests
+    zoomTo(z, now) { zoomGoal = clamp(z, 0, zoomCap()); if (now) zoom = zoomGoal; },   // for tests
+    face(p, roll) { const c = v3(p).normalize(); globe.quaternion.setFromUnitVectors(c, camera.position.clone().normalize()); if (roll) globe.quaternion.premultiply(dq.setFromAxisAngle(camera.position.clone().normalize(), roll)); qPrev.copy(globe.quaternion); omega.set(0, 0, 0); quietUntil = performance.now() + 1e9; },   // for tests
+    aim(p, sy) {                               // for tests: turn the planet so p sits on the screen's centre line, sy of the way down
+      this.face(p);
+      const o = new T3.Vector3(), d = new T3.Vector3(0, 1 - 2 * (sy == null ? 0.5 : sy), 0.5).unproject(camera).sub(camera.position).normalize();
+      globe.getWorldPosition(o); const oc = camera.position.clone().sub(o), b = oc.dot(d), c = oc.lengthSq() - R * R, h = b * b - c;
+      if (h < 0) return false;
+      const hit = camera.position.clone().addScaledVector(d, -b - Math.sqrt(h)).sub(o).normalize();
+      globe.quaternion.setFromUnitVectors(v3(p).normalize(), hit); qPrev.copy(globe.quaternion); return true;
+    },
+    pick(x, y) {                               // for tests: what is drawn at this point of the screen
+      const rc = new T3.Raycaster(), r = canvas.getBoundingClientRect();
+      rc.setFromCamera({ x: ((x - r.left) / r.width) * 2 - 1, y: -((y - r.top) / r.height) * 2 + 1 }, camera);
+      return rc.intersectObjects(scene.children, true).filter((h) => h.object.type !== 'Points').slice(0, 4).map((h) => (Object.keys(geo).find((k) => geo[k] === h.object.geometry) || h.object.type + ':' + h.object.geometry.attributes.position.count + ':' + (h.object.material.name || h.object.material.type) + ':' + (h.object.parent && h.object.parent.type) + ':' + h.object.scale.x.toFixed(2)) + '@' + h.distance.toFixed(3) + (h.instanceId != null ? '#' + h.instanceId : ''));
+    },
+    inner() { return { scene, globe, world, renderer, camera, crowd }; },   // for tests
+    leave() { leaveRace(); },
+    pause(on) { rs.paused = on; if (on) { holds.clear(); rs.key = false; } },
+    hold(on) { rs.key = on; },
+    peek() {                                   // for tests
+      return { zoom, near, closeOn, yaw, tilt: tiltNow, raceZoom, rpx: Rpx, fly: !!fly, tun: cur.tun[pl.i], deck: cur.E[pl.i], tally: rs.tally, phase: rs.phase, clock: rs.clock, left: rs.left, gates: rs.gates, lap: pl.lap, u: pl.u, lat: pl.lat, v: pl.v, beta: pl.beta, held: pl.held, drifting: pl.drifting, off: pl.off, down: pl.down, charge: pl.charge, dist: pl.dist,
+        gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), me: pl.lap * M + pl.u,
+        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+    }
+  };
+}
+

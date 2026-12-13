@@ -1,0 +1,281 @@
+
+const TAU = Math.PI * 2;
+const R = 1;          // planet radius, scene units
+const HW = 0.07;      // half the track width
+const M = 720;        // track samples round the lap
+const SECTORS = 4;    // the quarters the AI can remake, one at a time, while a race is on
+const KMAX = 8.5;     // the tightest bend the road may have (1 / radius)
+const BRIDGE_RAMP = 16;  // samples of road that climb onto a bridge, and come down from it
+const TUNNEL = { cut: 14, dip: 0.03, hill: 0.11 };   // a tunnel: samples of open cutting at each end, how far the road sinks, how high the hill over it stands
+// The characters a quarter of road can have, and how likely each is: how many corners it has, how tight they are
+// (1 / radius), how far its biggest corner turns (degrees), and the least straight between two corners (planet radii).
+const ROADS = {
+  sweeping: { odds: 0.3, n: [2, 3], k: [2.6, 4.2], turn: [60, 110], gap: 0.3 },
+  technical: { odds: 0.25, n: [3, 4], k: [4, 6], turn: [70, 125], gap: 0.22 },
+  fast: { odds: 0.2, n: [2, 3], k: [1.8, 3], turn: [35, 75], gap: 0.4 },
+  hairpin: { odds: 0.25, n: [3, 3], k: [5, 7], turn: [105, 136], gap: 0.3 }
+};
+// Japan's roads: a mountain pass (touge). More corners to a quarter and tighter, the straights between them allowed to
+// climb steeper (`head`, degrees) so a bend can turn back on itself; still a run-up between any two, to drift each one.
+const TOUGE = {
+  pass: { odds: 0.4, n: [4, 4], k: [4.4, 6.2], turn: [95, 150], gap: 0.22, head: 76 },
+  esses: { odds: 0.35, n: [4, 5], k: [3.6, 5.2], turn: [60, 110], gap: 0.21, head: 62 },
+  switchback: { odds: 0.25, n: [3, 4], k: [5.8, 7.2], turn: [128, 152], gap: 0.24, head: 80 }
+};
+// The two kinds of country the AI grows, and the roads of each. Every quarter is of one kind; between two quarters the
+// land is a little of each, more sharply the higher `sharp`. While you drive, the kind the AI grows changes every `every`
+// seconds, so the far side it remakes after that is the other kind. Japan's mountains stand `peaks` times higher, and
+// land is counted as Japan, for what grows there, past `japan` of the way.
+const COUNTRY = { forest: ROADS, japan: TOUGE };
+const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
+// Cherry petals in Japan, round your car in a race: the chance of one each puff of the trail, how far ahead and to each
+// side, how high, how fast the wind carries them across, their size, life, and how fast they fall.
+const PETALS = { chance: 0.55, ahead: 0.3, wide: 0.12, high: [0.03, 0.09], drift: 0.025, size: 0.007, life: 2.4, fall: 0.03 };
+// How a quarter is laid: the steepest a straight may run (degrees off along the loop), the least any corner turns
+// (degrees), the least straight at each end of a quarter, how far the levels where quarters meet go off the loop's lean,
+// the furthest any of it goes toward a pole (radians of latitude), the tightest a corner may be drawn to fit, and the
+// most a remade quarter's corners may be stretched to keep the lap as long as the first.
+const ROAD_SHAPE = { head: 68, least: 25, lead: 0.1, level: 0.3, reach: 0.75, tightest: 7.2, stretch: 1.4 };
+const LANE = 0.036;   // each car's offset from the middle of the track
+// How the cars drive. Speeds are in planet radii a second, pulls in radii a second squared.
+const DRIVE = {
+  grip: 1.0,          // the most sideways pull the tyres give while they grip
+  slide: 1.42,        // the most they give in a drift, with the tail out
+  power: 0.44,        // the engine's pull from standstill; it fades toward top speed
+  brake: 0.3,         // how hard a gripping driver lifts off in a bend that is too fast for the tyres
+  scrub: 0.9,         // how much speed a drift rubs off, at a full slide
+  aiGrip: 0.8, aiPower: 0.3, aiBrake: 0.5,  // the AI drivers: a little more careful in the bends
+  // a drift held this long (s) gives a boost when let go, and held for `big` a bigger one: extra top speed, for how long
+  charge: 0.45, big: 1.0, boost: { small: [0.12, 0.7], big: [0.22, 1.0] },
+  pad: { lift: 0.2, time: 0.9 },   // a boost pad: extra top speed, for how long
+  rough: 0.5,         // off the road the top speed drops to this share
+  // The body over its tyres (per unit of mass): its front and rear axles' distance from its middle, how hard it is to
+  // turn (its radius of gyration, squared), the tyres' grip curve (how stiff, and how it falls away past its peak), how
+  // much load goes to the front under braking, and the most the body may turn off its travel before it is held.
+  body: { a: 0.032, b: 0.034, gyr: 0.0011, stiff: 9, shape: 1.45, transfer: 0.18, most: 1.15,
+    // in a drift the rear keeps this share of its grip, less for a moment as it breaks loose; how fast it lets go, and
+    // how fast it comes back (each a second)
+    rear: { slide: 0.62, kick: 0.45, kickTime: 0.12, drop: 40, back: 5 },
+    // the countersteer assist: how fast it closes on the angle, and on the turn that needs (each a second; in a drift, and
+    // gripping), the steering's lock and how fast it turns (radians, radians a second), and how long the driver takes to react (s)
+    assist: { drift: [6, 18], grip: [9, 22], lock: 0.8, rate: 8, react: 0.05,
+      // and the arcade's steadying hand on the turn (a second; in a drift, and gripping), so no slide whips the tail round
+      steady: [1.5, 6] },
+    // the angle a drift aims for, at the least and at the most the tyres pull; and a gripping car's, for each unit of pull
+    angle: [0.3, 0.68], grip: 0.05, slow: 0.15,
+    // how fast the travel takes up a new turn (a second): the body swings first, its path follows
+    turnIn: 10 }
+};
+// The AI drivers' drifts: the least speed for one, how much of their grip a bend must ask before the tail goes, how much
+// sooner (and further) the drift artist goes, and their angle for the pull, as a share of a drift's widest.
+// hold: a slide, once begun, lasts until the pull falls below this share of where it began. turnIn: how fast (a second)
+// an AI car's body takes up the bend's turn; quicker, and a sharp bend spins it.
+// roll: the body leans out of a bend by `lean` for its pull, at most `most` (radians), taking it up at `rate` a second.
+const AI_DRIFT = { least: 0.2, from: 0.7, artist: 1.5, angle: 1.4, hold: 0.6, turnIn: 4, roll: { lean: 0.055, most: 0.085, rate: 8 } };
+// The first screen's tandem: the two cars `gap` apart along the road, the lead changing hands every pi/`swap` seconds.
+// The one that should be further on drives up to `most` faster for each `pull` of the gap it is out, the one that should
+// be behind as much slower; within `pass` of each other they come out side by side, fully by `close` of it. They drift
+// sooner (`from` of the grip) and wider (`angle`) than in a race, for the show; smoke and marks past `smoke` of slide.
+// Driven in steps of `step` seconds, a puff every `puff`, and they find their line at `lane` a second.
+const TANDEM = { gap: 0.14, swap: 0.15, pull: 0.6, most: 0.1, pass: 0.16, close: 0.7, from: 0.5, angle: 1.9, smoke: 0.17, step: 1 / 120, puff: 0.05, lane: 3 };
+const KFREE = 1.6;   // the tightest curve a car follows by itself, with no finger down (1 / radius)
+// The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
+// are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
+// the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
+// the race, from under the readout), where its
+// ends rest down the free space on the first screen, how far back they are drawn (a share of the camera's reach), and
+// how far below the horizon they fade.
+const SKY = { day: 300, month: 95, decl: 0.28, sun: 0.13, moon: 0.085, wide: 0.42, top: -4, band: 0.34, depth: 0.92, fade: 0.08 };
+// The endless run: a clock that runs down, and a checkpoint at each quarter of the loop that adds time.
+const RUN = {
+  start: 12,          // seconds on the clock at the start, on top of the drive to the first checkpoint
+  bonus: 1.2,         // a checkpoint adds this share of the fastest AI's time to the next one ...
+  fade: 0.035,        // ... a little less at each checkpoint ...
+  least: 0.78,        // ... down to this share
+  low: 5              // seconds left when the clock turns urgent
+};
+// The living world: how thickly the land is filled in, and the sizes and speeds of what lives on it (planet radii, seconds).
+const LIFE = {
+  lattice: 4600,        // places looked at over the whole planet when the land is filled in, about 0.05 apart
+  woods: 0.1,           // where the forest noise is above this, there is forest
+  farms: 0.14,          // where the farm noise is above this (and no forest), farmland
+  // Japan's own: how many of each a quarter grows ([least, most]), how much room each takes, its size, and how far it
+  // keeps (`out`) from the road; a gate over the road needs a stretch no bendier than `bend`, `clear` samples from a
+  // checkpoint, and `room` round it. Bamboo grows where the woods are `deep` past their edge. The farmhouse's size.
+  japan: {
+    volcano: { n: [1, 1], rad: 0.07, s: [0.85, 1.15], out: 0.2 },
+    pagoda: { n: [1, 2], rad: 0.02, s: [0.9, 1.15], square: 0.55, out: 0.06 },
+    koi: { n: [2, 4], rad: 0.014, out: 0.05 },
+    gate: { n: [2, 3], rad: 0.02, room: 0.05, bend: 2.5, clear: 24 },
+    sakura: { rad: 0.018, s: [0.5, 0.8] },
+    bamboo: { rad: 0.012, s: [0.38, 0.52], deep: 0.12 },
+    deer: [2, 3],
+    farmhouse: { w: 0.026, h: 0.013, d: 0.02 }
+  },
+  // a street: half its width, each pavement, the spacing of its points, how far it stands off the ground, the kerb's step;
+  // the round paved square where streets cross (its radius, how far it stands over the pavements, its border of kerbstones),
+  // the shade tree in a second square, and the room a chapel takes beyond a street's end
+  street: { w: 0.017, walk: 0.0105, step: 0.018, lift: 0.0016, curb: 0.0016, plaza: 0.046, plazaLift: 0.0004, border: 0.86, shade: 0.55, chapel: 0.034,
+    // the lane on to the race road: its most steps, the most it turns in one, where it stops past the road's edge (just
+    // outside the kerb), how far off square it may meet the road, how many road samples round the join must be plain,
+    // how far the road may move from its end before the village is made again, and the highest ground it crosses
+    lane: { most: 26, turn: 0.3, join: 0.018, slant: 0.5, calm: 5, miss: 0.006, high: 0.045 } },
+  // villages: how many on a planet; the main street's length (and the least worth building); cross streets' lengths,
+  // the least, and how often one is left out
+  village: { n: [3, 5], main: [0.14, 0.24], least: 0.13, side: [0.09, 0.16], sideLeast: 0.08, skip: 0.15 },
+  // along a street: where the first house stands, the gap to the next, how often a garden comes first (and its width); a house's width, depth and height
+  house: { first: [0.012, 0.032], gap: [0.005, 0.013], garden: 0.03, gardens: 0.14, w: [0.032, 0.048], d: [0.03, 0.044], h: [0.028, 0.052] },
+  lampGap: 0.07,        // and the street lamps
+  field: { lift: 0.0013, rows: 9 },
+  herd: {               // how many in a herd, how far they roam from home, how fast they walk and run
+    sheep: { n: [4, 8], roam: 0.065, walk: 0.012, run: 0.06, size: 1.15, rest: [1.5, 6.5] },   // and how big each is drawn, and how long it stands between walks
+    cow: { n: [3, 5], roam: 0.075, walk: 0.009, run: 0.045, size: 1.15, rest: [1.5, 6.5] },
+    deer: { n: [2, 4], roam: 0.14, walk: 0.02, run: 0.11, size: 1.15, rest: [1.5, 6.5] },
+    rabbit: { n: [2, 5], roam: 0.05, walk: 0.016, run: 0.08, size: 1.25, rest: [0.4, 1.9] }
+  },
+  spread: 0.012,        // how far from a grazing spot (or a spot it runs to) an animal stops
+  flee: 0.17,           // a car this close sends animals running
+  boat: { sail: 0.013, motor: 0.032 },   // speed round a boat's course
+  wake: { stern: 0.032, every: { sail: 0.16, motor: 0.07 }, size: { sail: 0.011, motor: 0.016 } },   // the foam behind a boat: how far back, how often, how big
+  walker: { speed: 0.011, stride: 0.0045, bob: 0.0004 },   // people strolling along a pavement: speed, the length of a step, the lift of each step
+  tractor: { size: 1.1, dust: 0.5, dustAt: 0.022 },        // drawn this big; a puff of dust this often, this high
+  smoke: { house: { every: 3.2, size: 0.026 }, factory: { every: 0.45, size: 0.034 }, camp: { every: 0.7, size: 0.014 }, volcano: { every: 1.1, size: 0.05 } },
+  // now and then a wave rolls out over the sea from a point far out: how often (the first after `first` s, then every
+  // `every` s give or take `jitter` of it), how fast and wide and high, how soon it is up, and over what distance it dies away
+  surge: { every: 14, first: 6, jitter: 0.3, speed: 0.11, width: 0.03, height: 0.006, rise: 0.06, fade: [0.6, 1.4] }
+};
+const SEA = -0.016;    // the sea's surface, measured from the planet's radius
+const FOAM = 0.018;    // how deep the seabed is where the shore foam ends
+const DEFAULT_SEED = 2607;
+const PLACES = ['1st', '2nd', '3rd', '4th'];
+const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot holds for you), speed=4 (the race runs faster), area=N (the country turns over every N s), debug
+
+const $ = (s, root = document) => root.querySelector(s);
+const make = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+const store = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem('pebblegp.' + key); return v === null ? fallback : JSON.parse(v); }
+    catch (e) { return fallback; }
+  },
+  set(key, value) { try { localStorage.setItem('pebblegp.' + key, JSON.stringify(value)); } catch (e) {} }
+};
+
+/* ---------- colours of the 3D scene, all in one place ---------- */
+const SCENE = {
+  skyLight: '#eef5ff', sunLight: '#fff3df',
+  floorShadow: '21,23,27',
+  road: '#2a2e36', kerb: '#f4f1ea', kerbStripe: '#e5483a', roadLine: '#ffffff', gate: '#ffffff',
+  cloud: '#ffffff',
+  carDark: '#1c1e23', carGlass: '#2a3240', hub: '#d9dde3', lamp: '#fff3c4', tail: '#ff3b30', rivalCar: '#ffffff',
+  foam: '#ffffff', sail: '#ffffff', window: '#4a6282', door: '#7a5238',
+  bridge: '#f1ece0', pier: '#cfc7b6', tunnel: '#2f333b', portal: '#e6dfd0', pad: '#ffd23f', bird: '#3a3e46',
+  skid: '#202227',
+  // the sky: the sun's disc and glow, its light low in the sky, the light of the night side, the sky round the car by day
+  // (horizon, overhead) and by night, the moon's face and its seas, and what lights up after dark
+  sunDisc: '#ffd23f', sunEdge: '#ffa62b', sunGlow: '255,186,64', dusk: '#ffae78', nightLight: '#5a6fb0',
+  sunCore: '#ffffff', skyDay: ['#ffffff', '#cfe6ff'], skyNight: ['#2b3d72', '#0a1130'], skyDusk: '#ffc59a', star: '#ffffff',
+  moonFace: '#f1ede4', moonSea: '#c9c4ba', windowGlow: '#ffc35c', beam: '#fff0c4', marking: '#ffffff',
+  // the living world: village streets, their pavements and kerbs, building materials, tents and fire, light from lamps,
+  // a mast's warning light, animals, people's skin and clothes, boats and the plane
+  street: '#5f6570', walk: '#f1ebdf', curb: '#d3cbbb', stone: '#d9d1c1', darkStone: '#a59d8f', brick: '#d46b4f', wood: '#a8754d',
+  metal: '#dde1e6', steel: '#8a919b', glassHouse: '#d9f4f8', dome: '#f5f5f2', stripe: '#ef4b3c', canvas: ['#ff8a3a', '#49a9ee', '#ffd23f'],
+  fire: '#ff9d3a', lampLight: '#ffd27a', beacon: '#ff3b30', hay: '#efc75a', water: '#8fd3ff',
+  wool: '#ffffff', woolFace: '#3a3e46', cow: '#ffffff', cowPatch: '#2f3237', deer: '#b5784a', deerTail: '#f4e6d2', rabbit: '#c9b6a1', hoof: '#3a3e46',
+  skin: ['#f3c9a8', '#d59a70', '#8f5d3e'], cloth: ['#49a9ee', '#ff6b4a', '#ffd23f', '#00a86b', '#3a3e46', '#ffffff', '#b79cf0'],
+  motorBoat: '#ffffff', plane: '#ffffff', planeStripe: '#ef4b3c',
+  base: '#ffffff', builder: '#ffffff', halo: '255,255,255',
+  smoke: '#ffffff', spark: ['#ffd23f', '#ffffff', '#ff8a3a'],
+  // Japan's paint: shrine vermilion, dark tile and wood, a castle's gold, the koi
+  vermilion: '#e5482f', tile: '#3a404a', darkWood: '#5a3b2c', gold: '#f2c14e', koi: ['#ff7a2f', '#ffffff']
+};
+const BIOMES = [
+  { id: 'meadow', deep: '#2b7fd6', water: '#55b3f2', sand: '#f3dfa2', land: ['#86d35f', '#6fc24d'], rock: '#a3a9ad', snow: '#ffffff', tree: ['#2f9150', '#43a85c', '#3d9a3f'], trunk: '#8a5a3c', wall: ['#fff8ee', '#fdeccd', '#eef4f7'], roof: ['#ff6b4a', '#ffb03a', '#4f8fe0'], sky: '#8fd0ff', dust: ['#ffd23f', '#49a9ee', '#ff6b4a'],
+    bush: ['#4fae4f', '#68c15a', '#3f9a4a'], grass: ['#5fbf45', '#78cf52'], flowers: ['#ffffff', '#ffd23f', '#ff8fb1', '#b79cf0', '#ff6b4a'], crops: ['#f2cf5b', '#a3d65a', '#c58f5d', '#b9a3f0', '#e9b04a'],
+    // Japan's: fresh meadows, a floor of fallen petals under the groves, cherry blossom, bamboo, plaster walls under dark
+    // tile, young rice in the paddies, and the blue of a far mountain
+    japan: { land: ['#9fd468', '#f5d0cf'], blossom: ['#ffc3d5', '#ffaccb', '#ffdbe7'], bamboo: ['#78bd4a', '#94cf5c', '#5fa63f'],
+      wall: ['#f7f1e3', '#efe3cb', '#f3ead8'], roof: ['#3b414c', '#4a515d', '#2e333b'], paddy: ['#8fd47c', '#a6dd86', '#7dc8a0'], mountain: '#7f8db0' } }
+];
+const PAINTS = [
+  { id: 'vermilion', name: 'Vermilion', hex: '#ff4a1c' },
+  { id: 'cobalt', name: 'Cobalt', hex: '#2348ff' },
+  { id: 'mint', name: 'Mint', hex: '#00a86b' },
+  { id: 'graphite', name: 'Graphite', hex: '#3a3e46' }
+];
+
+/* ---------- vector maths on plain arrays, so a planet generates without the 3D library ---------- */
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+// Two directions along the ground at p. A model's yaw is measured in this frame, by the generator and by the view alike.
+const frameAt = (p) => { const t = norm(cross(Math.abs(p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], p)); return [t, cross(p, t)]; };
+const yawOf = (p, f) => { const [t, s] = frameAt(p); return Math.atan2(dot(f, s), dot(f, t)); };
+const lerp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function blur(arr, radius, passes) {
+  let a = arr.slice();
+  const n = a.length;
+  for (let p = 0; p < passes; p++) {
+    const b = new Array(n);
+    for (let i = 0; i < n; i++) {
+      let s = 0;
+      for (let d = -radius; d <= radius; d++) s += a[(i + d + n) % n];
+      b[i] = s / (radius * 2 + 1);
+    }
+    a = b;
+  }
+  return a;
+}
+
+// Smooth 3D noise in about -1..1, three layers.
+function makeNoise(seed) {
+  const hash = (x, y, z) => {
+    let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1103515245) ^ seed;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  };
+  const mix = (a, b, t) => a + (b - a) * t;
+  const ease = (t) => t * t * (3 - 2 * t);
+  const n3 = (x, y, z) => {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+    const u = ease(x - xi), v = ease(y - yi), w = ease(z - zi);
+    return mix(
+      mix(mix(hash(xi, yi, zi), hash(xi + 1, yi, zi), u), mix(hash(xi, yi + 1, zi), hash(xi + 1, yi + 1, zi), u), v),
+      mix(mix(hash(xi, yi, zi + 1), hash(xi + 1, yi, zi + 1), u), mix(hash(xi, yi + 1, zi + 1), hash(xi + 1, yi + 1, zi + 1), u), v),
+      w) * 2 - 1;
+  };
+  return (p, f) => n3(p[0] * f + 11.3, p[1] * f + 5.7, p[2] * f + 3.1) * 0.6
+    + n3(p[0] * f * 2.1 + 1.7, p[1] * f * 2.1 + 9.2, p[2] * f * 2.1 + 4.4) * 0.28
+    + n3(p[0] * f * 4.3 + 7.9, p[1] * f * 4.3 + 2.6, p[2] * f * 4.3 + 6.5) * 0.12;
+}
+
+const formatLap = (t) => {
+  const m = Math.floor(t / 60);
+  return m + ':' + (t - m * 60).toFixed(2).padStart(5, '0');
+};
+const formatKm = (km) => km.toFixed(2) + ' km';
+const formatLeft = (t) => {             // the run's clock: minutes, seconds and tenths
+  const m = Math.floor(t / 60);
+  return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0');
+};
+
