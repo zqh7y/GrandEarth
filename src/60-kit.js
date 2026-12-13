@@ -258,6 +258,7 @@ function initView() {
     pier: std(SCENE.pier, { roughness: 0.9 }),
     tunnel: std(SCENE.tunnel, { roughness: 1 }),
     portal: std(SCENE.portal, { roughness: 0.8, side: T3.DoubleSide }),
+    canyon: std(SCENE.base, { vertexColors: true, roughness: 0.95, side: T3.DoubleSide }),   // a canyon's rock walls, banded
     pad: new T3.MeshBasicMaterial({ color: col(SCENE.pad), side: T3.DoubleSide }),
     bird: new T3.MeshBasicMaterial({ color: col(SCENE.bird), side: T3.DoubleSide }),
     road: std(SCENE.road, { roughness: 0.82 }),

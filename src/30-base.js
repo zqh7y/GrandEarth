@@ -10,20 +10,42 @@ const PIECES = 16;    // the stretches what stands on the road is worked out in:
 const KMAX = 17;      // the tightest bend the road may have (1 / radius)
 const BRIDGE_RAMP = 16;  // samples of road that climb onto a bridge, and come down from it
 const TUNNEL = { cut: 14, dip: 0.03, hill: 0.11 };   // a tunnel: samples of open cutting at each end, how far the road sinks, how high the hill over it stands
+// Where the road crosses itself, one way goes over the other on a bridge: its deck stands `clear` over the road below
+// (scene units) and spans that road's width and `margin` (planet radii) more, with `ramp` samples of road up to it and
+// down from it. Nothing else (a tunnel, a canyon) comes within `keep` samples of a crossing, on either way.
+const OVER = { clear: 0.065, margin: 0.06, ramp: 20, keep: 44 };
+// A canyon in Japan's mountains, for drifting between rock walls: how likely each block of two pieces is to have one,
+// how long it runs (samples), over the bendiest stretch of dry road there with land on both sides; its walls' inner
+// face and their top edge (from the road's middle, planet radii), how high the land stands over them (scene units),
+// how far back it falls away (planet radii), and the samples it takes to rise at each end.
+const CANYON = { odds: 0.85, n: [56, 150], wi: HW + 0.024, wo: HW + 0.05, high: 0.13, back: [0.1, 0.26], ramp: 12 };
 // The characters a quarter of road can have, and how likely each is: how many corners it has, how tight they are
 // (1 / radius), how far its biggest corner turns (degrees), and the least straight between two corners (planet radii).
+// Then how many of its corners are Cs, and how likely it is to have an O (BIG, below).
 const ROADS = {
-  sweeping: { odds: 0.3, n: [4, 6], k: [5.2, 8.4], turn: [60, 110], gap: 0.15 },
-  technical: { odds: 0.25, n: [6, 8], k: [8, 12], turn: [70, 125], gap: 0.11 },
-  fast: { odds: 0.2, n: [4, 6], k: [3.6, 6], turn: [35, 75], gap: 0.2 },
-  hairpin: { odds: 0.25, n: [6, 6], k: [10, 14], turn: [105, 136], gap: 0.15 }
+  sweeping: { odds: 0.3, n: [4, 6], k: [5.2, 8.4], turn: [60, 110], gap: 0.15, C: [0, 1], O: 0.45 },
+  technical: { odds: 0.25, n: [6, 8], k: [8, 12], turn: [70, 125], gap: 0.11, C: [1, 1], O: 0.2 },
+  fast: { odds: 0.2, n: [4, 6], k: [3.6, 6], turn: [35, 75], gap: 0.2, C: [0, 1], O: 0.55 },
+  hairpin: { odds: 0.25, n: [6, 6], k: [10, 14], turn: [105, 136], gap: 0.15, C: [1, 2], O: 0.15 }
 };
 // Japan's roads: a mountain pass (touge). More corners to a quarter and tighter, the straights between them allowed to
 // climb steeper (`head`, degrees) so a bend can turn back on itself; still a run-up between any two, to drift each one.
 const TOUGE = {
-  pass: { odds: 0.4, n: [8, 8], k: [8.8, 12.4], turn: [95, 150], gap: 0.11, head: 76 },
-  esses: { odds: 0.35, n: [8, 10], k: [7.2, 10.4], turn: [60, 110], gap: 0.105, head: 62 },
-  switchback: { odds: 0.25, n: [6, 8], k: [11.6, 14.4], turn: [128, 152], gap: 0.12, head: 80 }
+  pass: { odds: 0.4, n: [8, 8], k: [8.8, 12.4], turn: [95, 150], gap: 0.11, head: 76, C: [1, 2], O: 0.25 },
+  esses: { odds: 0.35, n: [8, 10], k: [7.2, 10.4], turn: [60, 110], gap: 0.105, head: 62, C: [0, 1], O: 0.3 },
+  switchback: { odds: 0.25, n: [6, 8], k: [11.6, 14.4], turn: [128, 152], gap: 0.12, head: 80, C: [2, 3], O: 0.1 }
+};
+// The big corners, for long drifts. A C: the straight into it runs steeply off along the loop (`into`, degrees), and it
+// turns right round (`turn`, degrees) on a wide radius (1 / `k`). An O stands in a straight that runs within `along`
+// degrees of the loop: an easy arc (`kIn`) leans the road off by `lean` degrees, a straight runs to where the road will
+// cross itself and `run` on, the loop (`k`) turns it all the way round, and the same takes it out over the crossing; `room`
+// of straight on each side of it. A quarter keeps off its neighbours past `ends` of road from each end, and off itself by
+// `clear` (middle to middle) where two parts of it lie `apart` along the road, but where it crosses itself, `square`
+// degrees or more, for a bridge.
+const BIG = {
+  C: { into: [62, 96], turn: [165, 195], k: [6.2, 8.6] },
+  O: { along: 40, lean: [38, 50], k: [5.6, 7.4], kIn: [8, 11], run: [0.1, 0.15], room: 0.12 },
+  ends: 0.35, clear: 0.13, apart: 0.45, square: 55
 };
 // The two kinds of country the AI grows, and the roads of each. Every quarter is of one kind; between two quarters the
 // land is a little of each, more sharply the higher `sharp`. While you drive, the kind the AI grows changes every `every`
@@ -88,35 +110,43 @@ const DRIVE = {
     // the rear tyres' share of their grip: in a drift, for a moment as it breaks loose, as it straightens up, under the
     // handbrake; how fast they let go and how fast they bite again (a second); and the handbrake's pull, a share of their grip
     rear: { slide: 0.6, kick: 0.42, kickTime: 0.14, exit: 0.9, hand: 0.3, drop: 30, back: 2.5, pull: 0.75 },
-    // a drift: it starts once the car is this fast, the steering has been full this long (s) and the tyres pull this share
-    // of their grip, or when the tail has gone this far by itself (radians) and the last drift ended `calm` seconds ago;
-    // it ends below `least` speed, or, once it has lasted `stay` seconds, when the steering no longer holds it and
-    // the angle is under `out`. Steered into, it holds an angle from the first to the second of `angle` (radians) as the
-    // steering goes from none to full, closing on it at `k` a second but turning at most `swing` faster than the travel,
-    // with the throttle at `throttle`, so the slide rubs off speed and the line tightens; never more than `most` sideways
-    drift: { speed: 0.13, hard: 0.15, pull: 0.72, loose: 0.32, calm: 0.3, least: 0.05, stay: 0.25, out: 0.12, angle: [0.38, 0.7], catch: 0.15, line: 0.15, k: 3.5, swing: 2.4, throttle: 0.6, most: 1.15 },
+    // a drift: it starts once the car is this fast, the steering has been past `firm` this long (s) and the tyres pull
+    // this share of their grip, or when the tail has gone this far by itself (radians) and the last drift ended `calm`
+    // seconds ago; it ends below `least` speed, or, once it has lasted `stay` seconds, when the steering no longer holds
+    // it and the angle is under `out`. Steered into, it holds an angle from the first to the second of `angle` (radians)
+    // as the steering goes from none to full, closing on it at `k` a second but turning at most `swing` faster than the
+    // travel, with the throttle at `throttle`; never more than `most` sideways. Let go, and the slide runs on for
+    // `linger` seconds at `idle` of the least angle, to the next bend; steer the other way past `flick` and the tail
+    // swings over into a drift that way (a link). All the while a steadying hand of up to `glide` of the grip puts the
+    // line where the steering asks: steered into, as tight as `tight` of the grip would turn it (tighter than gripping);
+    // let go, straight on. A slide has `push` times the engine's pull, so drifting is the quick way round
+    drift: { speed: 0.09, firm: 0.5, hard: 0.05, pull: 0.3, loose: 0.2, calm: 0.08, least: 0.05, stay: 0.25, out: 0.12, angle: [0.38, 0.7], catch: 0.15, tight: 1.5, k: 3.5, swing: 2.4, throttle: 0.85, most: 1.15,
+      linger: 1.2, idle: 0.8, flick: 0.5, glide: 0.8, push: 1.35 },
     // the grip left on the grass; a wall's and another car's bounce and rub, and the other cars' weight against yours
     grass: 0.65, wall: { give: 0.25, rub: 0.35 }, hit: { give: 0.3, rub: 0.3, mass: 1.2 },
-    // how far from the road's middle a tunnel's walls stand at the car's height, and a bridge's parapets or a cutting's walls
-    walls: { tube: 0.037, side: 0.044 },
+    // how far from the road's middle a tunnel's walls stand at the car's height, a bridge's parapets or a cutting's walls,
+    // and a canyon's
+    walls: { tube: 0.037, side: 0.044, canyon: 0.057 },
     // steps of the car a second; below what speed, for how long (s), a car counts as stuck and is put back on the road
     steps: 240, stuck: [0.025, 1.2],
     // the body on its springs: it rolls out of a bend by `roll` for its pull, at most `most` (radians), on a spring this
     // stiff and damped; it dips its nose by `pitch` for its braking, at most `dip`, taking it up at `rate` a second
     sway: { roll: 0.13, most: 0.1, spring: 90, damp: 5, pitch: 0.2, dip: 0.05, rate: 6 } }
 };
-// The AI drivers' drifts: the least speed for one, how much of their grip a bend must ask before the tail goes, how much
-// sooner (and further) the drift artist goes, and their angle for the pull, as a share of a drift's widest.
-// hold: a slide, once begun, lasts until the pull falls below this share of where it began. turnIn: how fast (a second)
-// an AI car's body takes up the bend's turn; quicker, and a sharp bend spins it.
+// The AI drivers' drifts, nearly all the time: the least speed for one, how much of their grip a bend must ask before
+// the tail goes as far as the bend pulls, how much sooner (and further) the drift artist goes, and their angle for the
+// pull, as a share of a drift's widest. Out of a bend the slide runs on for `link` seconds; on a longer straight the tail
+// swings from side to side (manji) every `swing` seconds at `sway` of a drift's least angle, and `feint` seconds before
+// the next bend it is thrown the other way, to swing into it. turnIn: how fast (a second) an AI car's body takes up the
+// bend's turn; quicker, and a sharp bend spins it.
 // roll: the body leans out of a bend by `lean` for its pull, at most `most` (radians), taking it up at `rate` a second.
-const AI_DRIFT = { least: 0.1, from: 0.6, artist: 1.5, angle: 1.4, hold: 0.5, turnIn: 4, roll: { lean: 0.11, most: 0.085, rate: 8 } };
+const AI_DRIFT = { least: 0.1, from: 0.35, artist: 1.5, angle: 1.4, link: 0.9, swing: 1.3, sway: 0.8, feint: 0.4, turnIn: 4, roll: { lean: 0.11, most: 0.085, rate: 8 } };
 // The first screen's tandem: the two cars `gap` apart along the road, the lead changing hands every pi/`swap` seconds.
 // The one that should be further on drives faster by `pull` for each planet radius of the gap it is out, at most `most`
 // faster (shares of its speed), the one that should be behind as much slower; within `pass` of each other they come out side by side, fully by `close` of it. They drift
 // sooner (`from` of the grip) and wider (`angle`) than in a race, for the show; smoke and marks past `smoke` of slide.
 // Driven in steps of `step` seconds, a puff every `puff`, and they find their line at `lane` a second.
-const TANDEM = { gap: 0.07, swap: 0.15, pull: 1.2, most: 0.1, pass: 0.08, close: 0.7, from: 0.5, angle: 1.9, smoke: 0.17, step: 1 / 120, puff: 0.05, lane: 3 };
+const TANDEM = { gap: 0.07, swap: 0.15, pull: 1.2, most: 0.1, pass: 0.08, close: 0.7, from: 0.3, angle: 1.9, smoke: 0.17, step: 1 / 120, puff: 0.05, lane: 3 };
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
@@ -215,7 +245,7 @@ const SCENE = {
   cloud: '#ffffff',
   carDark: '#1c1e23', carGlass: '#2a3240', hub: '#d9dde3', lamp: '#fff3c4', tail: '#ff3b30', rivalCar: '#ffffff',
   foam: '#ffffff', sail: '#ffffff', window: '#4a6282', door: '#7a5238',
-  bridge: '#f1ece0', pier: '#cfc7b6', tunnel: '#2f333b', portal: '#e6dfd0', pad: '#ffd23f', bird: '#3a3e46',
+  bridge: '#f1ece0', pier: '#cfc7b6', tunnel: '#2f333b', portal: '#e6dfd0', canyonWarm: '#c99a6b', pad: '#ffd23f', bird: '#3a3e46',
   skid: '#202227',
   // the sky: the sun's disc and glow, its light low in the sky, the light of the night side, the sky round the car by day
   // (horizon, overhead) and by night, the moon's face and its seas, and what lights up after dark

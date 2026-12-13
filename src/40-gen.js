@@ -43,93 +43,187 @@ function genPlanet(seed) {
     return clamp((levelRnd() * 2 - 1) * ROAD_SHAPE.level, -room - base, room - base);
   });
   const DEG = Math.PI / 180;
-  // A quarter's corners: straights at set headings, joined by arcs. Laid flat, along the loop (x, distance along the
-  // loop at the quarter's own latitude) and across it (y, latitude); its ends are straights at the levels it meets.
-  // Null when the draw does not fit; then the caller draws again.
-  const drawCorners = (C, r, ya, yb, X) => {
-    const within = ([lo, hi]) => lo + r() * (hi - lo), c = rint(C.n[0], C.n[1], r), segs = c - 1, head = (C.head || ROAD_SHAPE.head) * DEG;
-    // how far along the loop each straight between corners runs, and the lead in and out
-    const lead = [ROAD_SHAPE.lead + r() * 0.1, ROAD_SHAPE.lead + r() * 0.1], wt = Array.from({ length: segs }, () => 0.6 + r());
-    const room = X - lead[0] - lead[1], sum = wt.reduce((x, y) => x + y, 0);
-    if (room < 0.15 * segs) return null;
-    const dx = wt.map((w) => room * w / sum);
-    // the straights' headings: each turns the other way from the last as often as not; the last makes the quarter end at its level
-    const psi = [];
-    let rise = 0, sign = r() < 0.5 ? -1 : 1;
-    for (let j = 0; j < segs - 1; j++) { const h = sign * (0.35 + r() * 0.65) * head; psi.push(h); rise += Math.tan(h) * dx[j]; if (r() < 0.8) sign = -sign; }
-    const last = Math.atan((yb - ya - rise) / dx[segs - 1]);
-    if (Math.abs(last) > head) return null;
-    psi.push(last);
-    const turns = [psi[0], ...psi.slice(1).map((h, j) => h - psi[j]), -psi[segs - 1]];
-    if (turns.some((t) => Math.abs(t) < ROAD_SHAPE.least * DEG)) return null;
-    const big = Math.max(...turns.map(Math.abs)) / DEG;
-    if (big < C.turn[0] || big > C.turn[1]) return null;
-    // the corners: where they are, how tight; drawn wider than wanted when the straights cannot hold them
-    const k = turns.map(() => within(C.k)), tan = (j) => Math.tan(Math.abs(turns[j]) / 2) / k[j];
-    const fits = () => {
-      if (tan(0) > lead[0] - ROAD_SHAPE.lead * 0.5 || tan(c - 1) > lead[1] - ROAD_SHAPE.lead * 0.5) return false;
-      for (let j = 0; j < segs; j++) if (tan(j) + tan(j + 1) + C.gap > dx[j] / Math.cos(psi[j])) return false;
-      return true;
+  // Where an arc takes the road: from heading a, turning t (radians, left positive) on a radius 1 / k.
+  const arcMove = (a, t, k) => { const s = Math.sign(t) / k; return [s * (Math.sin(a + t) - Math.sin(a)), s * (Math.cos(a) - Math.cos(a + t))]; };
+  // A quarter's road, as a turtle drives it: straights and arcs, laid flat along the loop (x, planet radii from the
+  // quarter's middle) and across it (y, latitude), from a straight at one level to a straight at the next. Besides its
+  // ordinary corners a quarter may have big ones (BIG): a C, a long bend that turns right round, and an O, a loop that
+  // turns all the way round and crosses its own road, which a bridge takes over. Null when the draw does not fit;
+  // then the caller draws again. `loop` asks for an O.
+  const drawCorners = (C, r, ya, yb, X, loop) => {
+    const within = ([lo, hi]) => lo + r() * (hi - lo), head = (C.head || ROAD_SHAPE.head) * DEG, least = ROAD_SHAPE.least * DEG;
+    const most = C.turn[1] * DEG, hairs = rint(C.C[0], C.C[1], r);
+    const c = Math.max(hairs + (loop ? 3 : 2), rint(C.n[0], C.n[1], r) - hairs - (loop ? 2 : 0)), segs = c - 1;
+    // which corners are Cs: never the first or the last
+    const isC = new Array(c).fill(false);
+    for (let n = 0, t = 0; n < hairs && t < 40; t++) { const j = 1 + Math.floor(r() * (c - 2)); if (!isC[j]) { isC[j] = true; n++; } }
+    // the straights' headings, one after another: each corner turns between `least` and `most` (a C between BIG.C.turn)
+    const pickIn = (H, bands) => {
+      const ok = [];
+      for (const [lo, hi] of bands) {
+        const a = Math.max(lo, H - most), b = Math.min(hi, H + most);
+        if (b > a && b > H + least) ok.push([Math.max(a, H + least), b]);
+        if (b > a && a < H - least) ok.push([a, Math.min(b, H - least)]);
+      }
+      const len = ok.reduce((s, [a, b]) => s + b - a, 0);
+      if (len <= 0) return null;
+      let x = r() * len;
+      for (const [a, b] of ok) { if (x <= b - a) return a + x; x -= b - a; }
+      return ok[ok.length - 1][1];
     };
-    for (let it = 0; it < 12 && !fits(); it++) for (let j = 0; j < c; j++) k[j] = Math.min(ROAD_SHAPE.tightest, k[j] * 1.12);
-    if (!fits()) return null;
-    // walk it: straight, arc, straight, ... sampled finely along the way
-    const xs = [], ys = [], step = 0.002;
+    const psi = [];
+    let H = 0, sign = r() < 0.5 ? -1 : 1;
+    for (let j = 0; j < segs; j++) {
+      let h;
+      if (isC[j]) h = H - Math.sign(H) * within(BIG.C.turn) * DEG;           // the C turns right round, back over its own run-up
+      else {
+        const steep = [BIG.C.into[0] * DEG, BIG.C.into[1] * DEG], plain = [0.35 * head, head];
+        const band = isC[j + 1] ? steep : plain, mine = sign > 0 ? [band] : [[-band[1], -band[0]]], other = sign > 0 ? [[-band[1], -band[0]]] : [band];
+        h = pickIn(H, mine);
+        if (h === null) h = pickIn(H, other);
+        if (h === null) return null;
+        if (r() < 0.8) sign = -Math.sign(h); else sign = Math.sign(h);
+      }
+      psi.push(h); H = h;
+    }
+    if (isC[c - 1] || Math.abs(H) < least || Math.abs(H) > most) return null;
+    const turns = psi.map((h, j) => h - (j ? psi[j - 1] : 0)).concat([-H]);
+    const big = Math.max(...turns.filter((t, j) => !isC[j]).map(Math.abs)) / DEG;
+    if (big > C.turn[1] + 0.01 || (!hairs && !loop && big < C.turn[0])) return null;
+    const k = turns.map((t, j) => within(isC[j] ? BIG.C.k : C.k));
+    // the O: a run in on an easy arc, a straight to where the road will cross itself, the loop, the same straight out over
+    // the crossing, and an easy arc back onto the heading it came in on. It goes in the straight that runs most along the loop.
+    let host = -1, ring = null;
+    if (loop) {
+      for (let j = 0; j < segs; j++) if (Math.abs(psi[j]) < BIG.O.along * DEG && (host < 0 || Math.abs(psi[j]) < Math.abs(psi[host]))) host = j;
+      if (host < 0) return null;
+      const ph = within(BIG.O.lean) * DEG, kO = within(BIG.O.k), kIn = within(BIG.O.kIn), side = r() < 0.5 ? -1 : 1;
+      const run = Math.tan(ph) / kO + within(BIG.O.run);
+      ring = [{ t: side * ph, k: kIn }, { g: run }, { t: side * (TAU - 2 * ph), k: kO }, { g: run }, { t: side * ph, k: kIn }];
+    }
+    // where everything but the straights takes the road; the straights then share the rest
+    let fx = 0, fy = 0, a = 0;
+    const lead = [ROAD_SHAPE.lead + r() * 0.1, ROAD_SHAPE.lead + r() * 0.1];
+    fx += lead[0] + lead[1];
+    for (let j = 0; j < c; j++) { const [dx, dy] = arcMove(a, turns[j], k[j]); fx += dx; fy += dy; a += turns[j]; }
+    if (ring) {
+      let ra = psi[host];
+      for (const el of ring) {
+        if (el.g) { fx += Math.cos(ra) * el.g; fy += Math.sin(ra) * el.g; } else { const [dx, dy] = arcMove(ra, el.t, el.k); fx += dx; fy += dy; ra += el.t; }
+      }
+    }
+    // every straight's length is `sc` times its weight, but for the steepest, solved to end the quarter at its level
+    const wt = psi.map(() => 0.6 + r());
+    let sy = -1;
+    for (let j = 0; j < segs; j++) if (j !== host && (sy < 0 || Math.abs(Math.sin(psi[j])) > Math.abs(Math.sin(psi[sy])))) sy = j;
+    if (sy < 0) return null;
+    let a0 = 0, a1 = 0;
+    for (let j = 0; j < segs; j++) if (j !== sy) { a0 += wt[j] * Math.cos(psi[j]); a1 += wt[j] * Math.sin(psi[j]); }
+    const b0 = Math.cos(psi[sy]), b1 = Math.sin(psi[sy]), rx = X - fx, ry = yb - ya - fy, det = a0 * b1 - b0 * a1;
+    if (Math.abs(det) < 1e-4) return null;
+    const sc = (rx * b1 - b0 * ry) / det, gy = (a0 * ry - a1 * rx) / det;
+    const len = psi.map((h, j) => (j === sy ? gy : sc * wt[j]));
+    const split = r() * 0.4 + 0.3;                                       // where along its straight the O stands
+    for (let j = 0; j < segs; j++) if (!(len[j] >= C.gap) || len[j] > X || (j === host && Math.min(split, 1 - split) * len[j] < BIG.O.room)) return null;
+    // walk it, sampled finely
+    const xs = [-X / 2], ys = [ya], S = [0], step = 0.002;
     let px = -X / 2, py = ya, dir = 0;
-    const go = (len) => { const n = Math.max(1, Math.ceil(len / step)); for (let i = 1; i <= n; i++) { xs.push(px + Math.cos(dir) * len * i / n); ys.push(py + Math.sin(dir) * len * i / n); } px += Math.cos(dir) * len; py += Math.sin(dir) * len; };
+    const put = (x, y) => { S.push(S[S.length - 1] + Math.hypot(x - xs[xs.length - 1], y - ys[ys.length - 1])); xs.push(x); ys.push(y); };
+    const go = (l) => { const n = Math.max(1, Math.ceil(l / step)); for (let i = 1; i <= n; i++) put(px + Math.cos(dir) * l * i / n, py + Math.sin(dir) * l * i / n); px += Math.cos(dir) * l; py += Math.sin(dir) * l; };
     const bend = (t, kk) => {
       const n = Math.max(2, Math.ceil(Math.abs(t) / kk / step)), rr = 1 / kk, sg = Math.sign(t);
       const cxp = px - Math.sin(dir) * rr * sg, cyp = py + Math.cos(dir) * rr * sg;
-      for (let i = 1; i <= n; i++) { const a = dir + t * i / n; xs.push(cxp + Math.sin(a) * rr * sg); ys.push(cyp - Math.cos(a) * rr * sg); }
+      for (let i = 1; i <= n; i++) { const an = dir + t * i / n; put(cxp + Math.sin(an) * rr * sg, cyp - Math.cos(an) * rr * sg); }
       dir += t; px = xs[xs.length - 1]; py = ys[ys.length - 1];
     };
-    xs.push(px); ys.push(py);
+    go(lead[0]);
     for (let j = 0; j < c; j++) {
-      const along = j === 0 ? lead[0] - tan(0) : dx[j - 1] / Math.cos(psi[j - 1]) - tan(j - 1) - tan(j);
-      go(along);
       bend(turns[j], k[j]);
+      if (j === segs) break;
+      if (j === host) {
+        go(len[j] * split);
+        for (const el of ring) if (el.g) go(el.g); else bend(el.t, el.k);
+        go(len[j] * (1 - split));
+      } else go(len[j]);
     }
-    go(X / 2 - px);
-    if (Math.abs(py - yb) > 0.005) return null;
-    return { xs, ys, top: Math.max(...ys), low: Math.min(...ys), corners: c, k };
+    go(lead[1]);
+    if (Math.hypot(px - X / 2, py - yb) > 0.005) return null;
+    // It must keep off its neighbours, and off itself but where it crosses itself, square enough for a bridge.
+    const total = S[S.length - 1], ends = BIG.ends;
+    for (let i = 0; i < xs.length; i++) {
+      if (xs[i] < -X / 2 - 1e-6 || xs[i] > X / 2 + 1e-6) return null;
+      if ((S[i] > ends && xs[i] < -X / 2 + 0.1) || (S[i] < total - ends && xs[i] > X / 2 - 0.1)) return null;
+    }
+    const pts = [];
+    for (let i = 0, next = 0; i < xs.length; i++) if (S[i] >= next) { pts.push(i); next = S[i] + 0.01; }
+    const crossings = [];
+    for (let m = 0; m < pts.length - 1; m++) for (let n = m + 1; n < pts.length - 1; n++) {
+      const p = pts[m], q = pts[n];
+      if (S[q] - S[p] < BIG.apart) continue;
+      const dx = xs[q] - xs[p], dy = ys[q] - ys[p];
+      if (dx * dx + dy * dy > BIG.clear * BIG.clear) continue;
+      const near = crossings.find((cr) => Math.abs(S[p] - cr.s0) < BIG.apart && Math.abs(S[q] - cr.s1) < BIG.apart);
+      // do the two short stretches cross?
+      const p2 = pts[m + 1], q2 = pts[n + 1], ux = xs[p2] - xs[p], uy = ys[p2] - ys[p], vx = xs[q2] - xs[q], vy = ys[q2] - ys[q];
+      const den = ux * vy - uy * vx, sA = den ? (dx * vy - dy * vx) / den : -1, sB = den ? (dx * uy - dy * ux) / den : -1;
+      const hit = sA >= 0 && sA <= 1 && sB >= 0 && sB <= 1;
+      if (near) { if (hit) near.hit = Math.abs(den) / Math.hypot(ux, uy) / Math.hypot(vx, vy); continue; }
+      crossings.push({ s0: S[p], s1: S[q], hit: hit ? Math.abs(den) / Math.hypot(ux, uy) / Math.hypot(vx, vy) : 0 });
+    }
+    // every near pass must be a crossing, at a good angle, not too near another, and never by the quarter's ends
+    for (const cr of crossings) if (cr.hit < Math.sin(BIG.square * DEG) || cr.s0 < 0.3 || cr.s1 > total - 0.3) return null;
+    if (crossings.length > 2) return null;
+    return { xs, ys, S, top: Math.max(...ys), low: Math.min(...ys), corners: c, k, big: hairs + (loop ? 1 : 0), hairs, ring: !!loop, crossings: crossings.length };
   };
   // One quarter's own corners and its own land, in a character of its own (ROADS, or TOUGE in Japan). `gen` counts how
-  // often the AI has remade it; `area` is the kind of country it is.
-  const makeSector = (s, gen, draw = 0, area = 'forest') => {
+  // often the AI has remade it; `area` is the kind of country it is; `loop` asks for an O.
+  const makeSector = (s, gen, draw = 0, area = 'forest', loop = null) => {
     const r = mulberry32(mixSeed(s + 1 + draw * 101, gen)), table = COUNTRY[area];
     let roll = r(), kind = Object.keys(table)[0];
     for (const key in table) { if (roll < table[key].odds) { kind = key; break; } roll -= table[key].odds; }
     const ya = levels[s], yb = levels[(s + 1) % SECTORS], base = tilt.a * Math.sin(s * span + tilt.p);
     const cx = Math.cos(base + (ya + yb) / 2), X = span * cx;          // east-west distances shrink away from the equator
+    const ring = loop === null ? r() < table[kind].O : loop;
     let shape = null;
-    for (let t = 0; t < 120 && !shape; t++) {
-      shape = drawCorners(table[kind], r, ya, yb, X);
+    for (let t = 0; t < 160 && !shape; t++) {
+      shape = drawCorners(table[kind], r, ya, yb, X, ring && t < 120);
       if (shape && Math.max(Math.abs(base + shape.top), Math.abs(base + shape.low)) > ROAD_SHAPE.reach) shape = null;
+    }
+    // how far round the planet each point of it is: its steps east are longer away from the equator
+    if (shape) {
+      const { xs, ys } = shape, lon = new Float64Array(xs.length);
+      for (let i = 1; i < xs.length; i++) lon[i] = lon[i - 1] + (xs[i] - xs[i - 1]) / Math.cos(base + (ys[i] + ys[i - 1]) / 2);
+      const k = span / lon[xs.length - 1];
+      for (let i = 0; i < xs.length; i++) lon[i] = lon[i] * k - span / 2;
+      shape.lon = lon;
     }
     return { gen, area, kind, amp: shape ? 1 : 0, ya, yb, cx, shape, noise: makeNoise(mixSeed(s + 11, gen)) };
   };
   // The quarter that owns an angle round the loop, and how far from its middle the angle is.
   const ownerOf = (th) => { const s = wrapTo(Math.round(th / span), SECTORS); let d = th - s * span; d -= TAU * Math.round(d / TAU); return [s, d]; };
   const share = (d) => { d -= TAU * Math.round(d / TAU); return [d >= -span / 2 && d < span / 2 ? 1 : 0, d]; };
-  // A quarter's latitude, off the loop's lean, this far from its middle: an easy S from level to level, and its corners
-  // over that as far as `amp` lets them.
+  // Where a quarter's road is, d of the way through it (as an angle round the loop from its middle): how far round
+  // from its middle, and its latitude off the loop's lean. Its samples are spread evenly along its road. Without its
+  // corners, an easy S from level to level; `amp` takes it part of the way from that to its corners.
   const easeAt = (x) => x * x * x * (x * (x * 6 - 15) + 10);
-  const offsetOf = (sec, d) => {
+  const placeOf = (sec, d) => {
     const plain = sec.ya + (sec.yb - sec.ya) * easeAt(clamp(d / span + 0.5, 0, 1));
-    if (!sec.shape || !sec.amp) return plain;
-    const { xs, ys } = sec.shape, x = d * sec.cx;
-    let lo = 0, hi = xs.length - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] <= x) lo = m; else hi = m; }
-    const y = ys[lo] + (ys[hi] - ys[lo]) * clamp((x - xs[lo]) / ((xs[hi] - xs[lo]) || 1), 0, 1);
-    return plain + sec.amp * (y - plain);
+    if (!sec.shape || !sec.amp) return [d, plain];
+    const { lon, ys, S } = sec.shape, u = clamp(d / span + 0.5, 0, 1) * S[S.length - 1];
+    let lo = 0, hi = S.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= u) lo = m; else hi = m; }
+    const f = clamp((u - S[lo]) / ((S[hi] - S[lo]) || 1), 0, 1), x = lon[lo] + (lon[hi] - lon[lo]) * f, y = ys[lo] + (ys[hi] - ys[lo]) * f;
+    return [d + Math.min(1, sec.amp) * (x - d), plain + sec.amp * (y - plain)];
   };
   const layTrack = (sectors, i0) => {
     const P = new Array(M), T = new Array(M), B = new Array(M), ds = new Array(M), cum = new Array(M + 1);
+    let off = 0;                                   // how far any sample strays round the loop from its own place, in samples
     for (let i = 0; i < M; i++) {
-      const th = TAU * (i + i0) / M, [s, d] = ownerOf(th), lon = th;
-      const lat = clamp(tilt.a * Math.sin(th + tilt.p) + offsetOf(sectors[s], d), -1.1, 1.1);
+      const th = TAU * (i + i0) / M, [s, d] = ownerOf(th), [dl, y] = placeOf(sectors[s], d), lon = th + dl - d;
+      const lat = clamp(tilt.a * Math.sin(lon + tilt.p) + y, -1.1, 1.1);
       const c = Math.cos(lat);
       P[i] = [c * Math.cos(lon), Math.sin(lat), c * Math.sin(lon)];
+      off = Math.max(off, Math.abs(dl - d) * M / TAU);
     }
     cum[0] = 0;
     for (let i = 0; i < M; i++) {
@@ -146,7 +240,7 @@ function genPlanet(seed) {
     let K = new Array(M);
     for (let i = 0; i < M; i++) K[i] = dot(sub(T[(i + 1) % M], T[(i - 1 + M) % M]), B[i]) / (ds[(i - 1 + M) % M] + ds[i]);
     K = blur(K, 3, 2);                         // signed curvature, positive turns left
-    return { P, T, B, K, ds, cum, L: cum[M] };
+    return { P, T, B, K, ds, cum, L: cum[M], off: Math.ceil(off) };
   };
   // Too tight for the road width: soften the waves of the quarter that bends there, and lay it again.
   const soften = (sectors, i0, only, limit = KMAX) => {
@@ -224,11 +318,12 @@ function genPlanet(seed) {
     if (all > 1e-6) return sum / all;
     return sectors.filter((sec) => sec.area === 'japan').length / SECTORS;     // at the poles, a share of all four
   };
-  // The nearest point of the road: how far it is, and which sample. Only samples at about the same longitude can be near.
+  // The nearest point of the road: how far it is, and which sample. Only samples at about the same longitude can be near
+  // (give or take how far any strays from its own place round the loop, where the road turns back on itself).
   const nearest = (st, p) => {
     const P = st.P, flat = Math.sqrt(p[0] * p[0] + p[2] * p[2]);
     let w = M >> 1;
-    if (flat > 0.36) w = Math.min(w, Math.ceil((0.17 + Math.asin(0.36 / flat)) * M / TAU));
+    if (flat > 0.36) w = Math.min(w, Math.ceil((0.17 + Math.asin(0.36 / flat)) * M / TAU) + st.off);
     const ic = Math.round(Math.atan2(p[2], p[0]) * M / TAU) - st.i0;
     let best = -2, bi = 0;
     for (let j = -w; j <= w; j += 4) {
@@ -254,12 +349,16 @@ function genPlanet(seed) {
     const ridge = 1 - Math.abs(detail(p, 15));                           // sharp crests, soft valleys
     const peaks = Math.pow(smooth(0.2, 0.7, lv), 1.5) * peak * (0.4 + 0.6 * ridge * ridge) * (1 + (AREA.peaks - 1) * jp);
     let h = (hills + peaks) * open, top = h;
-    const over = d < 0.2 ? st.hill[i] : 0;
+    const over = d < 0.2 ? st.hill[i] : 0, gorge = d < CANYON.back[1] ? st.gorge[i] : 0;
     if (over > 0) {                               // the hill a tunnel runs under, and the cutting down to its mouths
       const mount = TUNNEL.hill * over * (1 - smooth(0.06, 0.17, d)) * (0.84 + 0.16 * detail(p, 18.6)) * smooth(0.02, 0.2, lv);
       top = Math.max(h, mount);
       const floor = Math.min(0, st.E[i]) - 0.003;
       h = floor + (top - floor) * smooth(HW + 0.015, HW + 0.0375, d);
+    } else if (gorge > 0) {                       // a canyon: the land stands high either side, and falls sheer to the road
+      const mount = CANYON.high * gorge * (1 - smooth(CANYON.back[0], CANYON.back[1], d)) * (0.78 + 0.22 * detail(p, 16.3));
+      top = Math.max(h, mount);
+      h = -0.003 + (top + 0.003) * smooth(CANYON.wi - 0.004, CANYON.wo, d);
     }
     return { water: false, h, top, v: lv, d, i, jp };
   };
@@ -268,14 +367,47 @@ function genPlanet(seed) {
   const deckTop = (len) => clamp(0.05 + 0.06 * len, 0.055, 0.07);     // how high a bridge's deck stands: longer bridges a little higher
   const nearStart = (i, pad = 0) => i > M - 70 - pad || i < 24 + pad;     // the grid and the line stay plain
   const cellOf = (st, i) => Math.floor(wrap(i + st.i0) / PIECE);
+  // Where the road crosses itself: the two samples (one on each way, the first the earlier on the lap) and how square
+  // the crossing is (the sine of its angle). Samples are filed by place, so only near ones are compared.
+  const crossingsOf = (st) => {
+    const P = st.P, T = st.T, B = st.B, cells = new Map(), F = 20, key = (p) => (Math.floor(p[0] * F) + 64) * 16384 + (Math.floor(p[1] * F) + 64) * 128 + Math.floor(p[2] * F) + 64;
+    for (let i = 0; i < M; i++) { const k = key(P[i]), l = cells.get(k); if (l) l.push(i); else cells.set(k, [i]); }
+    const out = [];
+    for (let i = 0; i < M; i++) {
+      const p = P[i], cx = Math.floor(p[0] * F), cy = Math.floor(p[1] * F), cz = Math.floor(p[2] * F);
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+        const l = cells.get((cx + x + 64) * 16384 + (cy + y + 64) * 128 + cz + z + 64);
+        if (l) for (const j of l) {
+          if (j <= i || j - i < 40 || M - (j - i) < 40) continue;
+          const q = P[j];
+          if (Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) + Math.abs(q[2] - p[2]) > 0.03) continue;
+          // the two short stretches from i and from j, flat on the ground at i: do they cross?
+          const at = (v) => [dot(sub(v, p), T[i]), dot(sub(v, p), B[i])];
+          const [ax, ay] = at(P[(i + 1) % M]), [bx, by] = at(q), [cx2, cy2] = at(P[(j + 1) % M]), vx = cx2 - bx, vy = cy2 - by;
+          const den = ax * vy - ay * vx;
+          if (!den) continue;
+          const sA = (bx * vy - by * vx) / den, sB = (bx * ay - by * ax) / den;
+          if (sA < 0 || sA >= 1 || sB < 0 || sB >= 1) continue;
+          if (out.some((c) => Math.abs(c.i - i) < 20 && Math.abs(c.j - j) < 20)) continue;
+          out.push({ i, j, sin: Math.abs(den) / Math.hypot(ax, ay) / Math.hypot(vx, vy) });
+        }
+      }
+    }
+    return out;
+  };
+  // A crossing can be bridged only if one of its ways is clear of the grid.
+  const clearOfStart = (tr) => crossingsOf(tr).every(({ i, j }) => [i, j].some((x) => {
+    for (let d = -50; d <= 50; d++) if (nearStart(wrap(x + d))) return false;
+    return true;
+  }));
   const masks = (st) => {
-    const E = new Float32Array(M), bank = new Float32Array(M).fill(1), tun = new Float32Array(M), hill = new Float32Array(M);
+    const E = new Float32Array(M), bank = new Float32Array(M).fill(1), tun = new Float32Array(M), hill = new Float32Array(M), gorge = new Float32Array(M);
     for (const cell of st.cells) {
       if (!cell) continue;
-      for (const br of cell.bridges) {             // a ramp up from the land, a level deck over the water, a ramp down
-        const ramp = BRIDGE_RAMP, total = br.n + ramp * 2;
-        for (let j = 0; j <= total; j++) { const i = wrap(br.a - ramp + j); E[i] = Math.max(E[i], deckTop(br.len) * smooth(0, ramp, j) * smooth(0, ramp, total - j)); }
-        for (let j = -3; j < br.n + 3; j++) { const i = wrap(br.a + j); bank[i] = Math.min(bank[i], 1 - smooth(0, 3, Math.min(j + 3, br.n + 2 - j))); }
+      for (const br of cell.bridges) {             // a ramp up from the land, a level deck over the water (or the road), a ramp down
+        const ramp = br.ramp || BRIDGE_RAMP, total = br.n + ramp * 2, top = br.over ? br.top : deckTop(br.len);
+        for (let j = 0; j <= total; j++) { const i = wrap(br.a - ramp + j); E[i] = Math.max(E[i], top * smooth(0, ramp, j) * smooth(0, ramp, total - j)); }
+        if (!br.over) for (let j = -3; j < br.n + 3; j++) { const i = wrap(br.a + j); bank[i] = Math.min(bank[i], 1 - smooth(0, 3, Math.min(j + 3, br.n + 2 - j))); }
       }
       if (cell.tunnel) {                           // the road sinks into a cutting, runs under a hill, and climbs out again
         const { a, n } = cell.tunnel, cut = TUNNEL.cut;
@@ -286,8 +418,12 @@ function genPlanet(seed) {
           if (j >= -4 && j <= n + 4) tun[i] = Math.max(tun[i], smooth(0, 4, Math.min(j + 4, n + 4 - j)));
         }
       }
+      if (cell.canyon) {                           // rock walls rise beside the road, and fall back at its ends
+        const { a, n } = cell.canyon, ramp = CANYON.ramp;
+        for (let j = -ramp; j <= n + ramp; j++) { const i = wrap(a + j); gorge[i] = Math.max(gorge[i], smooth(-ramp, 0, j) * smooth(-ramp, 0, n - j)); }
+      }
     }
-    st.E = E; st.bank = bank; st.tun = tun; st.hill = hill;
+    st.E = E; st.bank = bank; st.tun = tun; st.hill = hill; st.gorge = gorge;
   };
   const features = (st, cells, r) => {
     const { P, B, K } = st, doing = new Set(cells);
@@ -308,11 +444,13 @@ function genPlanet(seed) {
     // A tunnel never crosses from one block of two pieces into the next: a far-side rebuild remakes whole blocks,
     // so the road under a kept tunnel never moves. A bridge may reach over: it is laid again with the new road.
     const blockAt = (c) => wrap((c >> 1) * 2 * PIECE - st.i0), BLOCK = 2 * PIECE;
-    const reach = (x) => ({ a: wrap(x.a - BRIDGE_RAMP), n: x.n + BRIDGE_RAMP * 2 });       // a bridge with its ramps
+    const reach = (x) => ({ a: wrap(x.a - (x.ramp || BRIDGE_RAMP)), n: x.n + (x.ramp || BRIDGE_RAMP) * 2 });       // a bridge with its ramps
     const overlaps = (x, y) => wrap(y.a - x.a) <= x.n || wrap(x.a - y.a) <= y.n;
     const kept = [];
     st.cells.forEach((cell, c) => { if (cell && !doing.has(c)) kept.push(...cell.bridges.map(reach)); });
-    for (const c of cells) st.cells[c] = { bridges: [], tunnel: null, pad: -1, signs: [], o: r() };
+    // and no new causeway climbs under an overpass that is kept: the road under it stays at the height it was built for
+    st.cells.forEach((cell, c) => { if (cell && !doing.has(c)) for (const br of cell.bridges) if (br.over) kept.push({ a: wrap(br.under - OVER.keep), n: 2 * OVER.keep }); });
+    for (const c of cells) st.cells[c] = { bridges: [], tunnel: null, canyon: null, pad: -1, signs: [], o: r() };
     // stretches of sea close together make one bridge, over the island between them
     const joined = [];
     for (const run of runs) {
@@ -328,8 +466,58 @@ function genPlanet(seed) {
       if (plain) { st.cells[c].bridges.push(run); kept.push(all); }
     }
     masks(st);
+    // Where the road crosses itself, one way goes over the other on a bridge: the way that bends least round the
+    // crossing, but never on the grid. A crossing in a piece kept keeps its bridge.
+    const busy = new Uint8Array(M);
+    for (const { i, j, sin } of crossingsOf(st)) {
+      for (const x of [i, j]) for (let d = -OVER.keep; d <= OVER.keep; d++) busy[wrap(x + d)] = 1;
+      const span = (x, ds) => Math.ceil((2 * HW + OVER.margin) / sin / ds);
+      const ways = [[j, i], [i, j]].map(([up, low]) => {
+        const n = span(up, st.ds[up]), from = wrap(up - (n >> 1) - OVER.ramp);
+        let bend = 0, plain = true;
+        for (let d = 0; d <= n + 2 * OVER.ramp; d++) { const x = wrap(from + d); bend = Math.max(bend, Math.abs(K[x])); if (nearStart(x)) plain = false; }
+        return { up, low, n, bend, plain };
+      }).filter((w) => w.plain).sort((x, y) => x.bend - y.bend);
+      if (!ways.length) continue;
+      const { up, low, n } = ways[0], c = cellOf(st, up);
+      if (!doing.has(c)) continue;
+      const a = wrap(up - (n >> 1));
+      let under = 0;                                   // the road below at its highest under the deck (it may be climbing a causeway)
+      for (let d = -(n >> 1) - 4; d <= (n >> 1) + 4; d++) under = Math.max(under, st.E[wrap(low + d)]);
+      st.cells[c].bridges.push({ a, n, len: arcLen(st, a, n), over: true, ramp: OVER.ramp, up, under: low, top: under + OVER.clear });
+    }
+    masks(st);
+    st.busy = busy;
+    // In Japan, a canyon in most blocks: rock walls each side of the bendiest stretch of dry road there, for drifting.
+    // It keeps inside its block, like a tunnel, and clear of crossings and bridges.
+    const banks = (i) => [-1, 1].every((side) => levelOf(st.sectors, norm(add(P[i], scale(B[i], side * CANYON.back[0])))) > 0.04);
+    const firm = (i) => st.nat[i] > 0.04 && st.bank[i] === 1 && st.E[i] === 0 && !busy[i] && !nearStart(i, 10) && banks(i);   // land on both sides
+    for (const c0 of cells) {
+      if (c0 % 2 || r() > CANYON.odds) continue;
+      const a = blockAt(c0), mid = wrap(a + (BLOCK >> 1));
+      if (areaOf(st.sectors, st.P[mid]) < AREA.japan) continue;
+      const foot = CANYON.ramp + 2, want = rint(CANYON.n[0], CANYON.n[1], r);
+      let best = null;
+      for (let j = foot; j < BLOCK - foot;) {
+        const i = wrap(a + j);
+        if (!firm(i)) { j++; continue; }
+        let n = 0;
+        while (j + n < BLOCK - foot && firm(wrap(a + j + n))) n++;
+        if (n >= CANYON.n[0]) {
+          const len = Math.min(n, want);
+          for (let s0 = 0; s0 + len <= n; s0 += 4) {               // the bendiest stretch of the run
+            let bend = 0;
+            for (let d = 0; d < len; d++) bend += Math.abs(K[wrap(i + s0 + d)]);
+            if (!best || bend > best.bend) best = { a: wrap(i + s0), n: len, bend };
+          }
+        }
+        j += n;
+      }
+      if (best) st.cells[cellOf(st, best.a + (best.n >> 1))].canyon = { a: best.a, n: best.n };
+    }
+    masks(st);
     // At most one tunnel in each block, through the longest stretch of dry, inland road there.
-    const dry = (i) => st.nat[i] > 0.1 && st.bank[i] === 1 && st.E[i] === 0 && Math.abs(K[i]) < 12 && !nearStart(i, 6);
+    const dry = (i) => st.nat[i] > 0.1 && st.bank[i] === 1 && st.E[i] === 0 && !busy[i] && !st.gorge[i] && Math.abs(K[i]) < 12 && !nearStart(i, 6);
     const foot = 8, room = TUNNEL.cut + 1;       // the hill's foot stays inside the block; the cuttings need dry land too
     for (const c0 of cells) {
       if (c0 % 2 || r() > 0.9) continue;
@@ -361,7 +549,7 @@ function genPlanet(seed) {
         }
         cell.pad = bi;
       }
-      const sharp = st.cornerAt.filter((i) => cellOf(st, i) === c && Math.abs(K[i]) >= 6.4 && !st.hill[i] && Math.abs(st.E[i]) < 0.004 && !nearStart(i))
+      const sharp = st.cornerAt.filter((i) => cellOf(st, i) === c && Math.abs(K[i]) >= 6.4 && !st.hill[i] && !st.gorge[i] && Math.abs(st.E[i]) < 0.004 && !nearStart(i))
         .sort((x, y) => Math.abs(K[y]) - Math.abs(K[x])).slice(0, 2);
       for (const i of sharp) {
         const p = norm(add(P[i], scale(B[i], (K[i] > 0 ? -1 : 1) * (HW + 0.03))));      // on the outside of the bend
@@ -850,12 +1038,22 @@ function genPlanet(seed) {
   const growAll = (...args) => grow(...args).forEach((stage) => stage());
 
   /* the planet as first made */
-  const sectors = Array.from({ length: SECTORS }, (_, s) => makeSector(s, 0));
-  for (let s = 0; s < SECTORS; s++) soften(alone(sectors, s), 0, s, SOLO);
+  // Each quarter is drawn again until it fits on its own without its big corners softened; one of them has an O.
+  const loopAt = Math.floor(mulberry32(mixSeed(31, 0))() * SECTORS), sectors = [];
+  for (let s = 0; s < SECTORS; s++) {
+    for (let draw = 0; draw < 6; draw++) {
+      const sec = makeSector(s, 0, draw, 'forest', s === loopAt ? true : null);
+      sectors[s] = sec;
+      soften(Array.from({ length: SECTORS }, (_, t) => (t === s ? sec : { ya: levels[t], yb: levels[(t + 1) % SECTORS], amp: 0 })), 0, s, SOLO);
+      if (!sec.shape || !sec.shape.big || sec.amp > 0.999) break;
+    }
+  }
   const first = soften(sectors, 0);
-  const still = blur(first.K.map(Math.abs), 16, 1);
-  let i0 = 0;                                    // the start line goes on the straightest stretch
-  for (let i = 1; i < M; i++) if (still[i] < still[i0]) i0 = i;
+  for (const sec of sectors) if (sec.shape && sec.shape.big && sec.amp < 0.999) sec.amp = 0;   // a big corner softened is no corner
+  const still = blur(first.K.map(Math.abs), 16, 1), crossAt = crossingsOf(first).flatMap(({ i, j }) => [i, j]);
+  let i0 = -1;                                   // the start line goes on the straightest stretch, away from any crossing
+  for (let i = 0; i < M; i++) if (!crossAt.some((x) => Math.abs(wrap(i - x + M / 2) - M / 2) < 130) && (i0 < 0 || still[i] < still[i0])) i0 = i;
+  if (i0 < 0) i0 = 0;
   const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [] }, layTrack(sectors, i0));
   profile(st);
   features(st, Array.from({ length: PIECES }, (_, c) => c), mulberry32(mixSeed(60, 0)));
@@ -937,11 +1135,13 @@ function genPlanet(seed) {
       // flattened to fit is drawn again, and the liveliest of the draws is kept.
       let best = null;
       const draw = (n) => () => {
-        if (best && best.amp >= 0.6) return;
+        if (best && best.amp >= (best.shape && best.shape.big ? 0.999 : 0.6)) return;
         const sec = makeSector(q, gen, n, area);
         next[q] = sec;
         soften(alone(next, q), cur.i0, q, SOLO);
         soften(next, cur.i0, q);
+        if (sec.shape && sec.shape.big && sec.amp < 0.999) sec.amp = 0;   // a big corner softened is no corner
+        if (sec.amp && sec.shape && sec.shape.crossings && !clearOfStart(layTrack(next, cur.i0))) sec.amp = 0;   // nor one that crosses itself on the grid
         if (!best || sec.amp > best.amp) best = sec;
       };
       return {
@@ -954,6 +1154,7 @@ function genPlanet(seed) {
             // the lap stays about as long as the planet's first one, so lap times can be compared
             // (a quarter that swings toward a pole is shorter as it bends more, so a change is kept only if it helps)
             let t = lay();
+            if (best.shape && best.shape.big) return;          // big corners keep their shape; the lap is as long as they make it
             for (let it = 0; it < 10 && t > lapTime * 1.07; it++) {
               const was = best.amp;
               best.amp = was * 0.93;
@@ -974,7 +1175,8 @@ function genPlanet(seed) {
             features(made, pieces, mulberry32(mixSeed(60 + q, gen)));
             // a kept bridge that reaches onto the new road is laid again, on the road as it is now
             const doing = new Set(pieces), reaches = (br) => {
-              for (let j = -BRIDGE_RAMP; j <= br.n + BRIDGE_RAMP; j++) if (doing.has(cellOf(made, br.a + j))) return true;
+              const ramp = br.ramp || BRIDGE_RAMP;
+              for (let j = -ramp; j <= br.n + ramp; j++) if (doing.has(cellOf(made, br.a + j))) return true;
               return false;
             };
             made.cells.forEach((cell, c) => { if (!doing.has(c) && cell.bridges.some(reaches)) made.cells[c] = Object.assign({}, cell); });
@@ -999,7 +1201,7 @@ function genPlanet(seed) {
     },
     adopt(next) {
       data.st = next;
-      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'E', 'tun', 'bank', 'hill']) data[key] = next[key];
+      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
     }
   };
   data.adopt(st);
