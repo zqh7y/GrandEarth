@@ -525,27 +525,30 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 'use strict';
 
 const TAU = Math.PI * 2;
-const R = 1;          // planet radius, scene units
-const HW = 0.07;      // half the track width
-const M = 720;        // track samples round the lap
+const R = 2;          // planet radius, scene units. Lengths over the planet's face are in planet radii (worked out on a
+                      // ball of radius 1); heights over it, and the models, are in scene units
+const HW = 0.035;     // half the track width
+const M = 1440;       // track samples round the lap
 const SECTORS = 4;    // the quarters the AI can remake, one at a time, while a race is on
-const KMAX = 8.5;     // the tightest bend the road may have (1 / radius)
+const PIECES = 16;    // the stretches what stands on the road is worked out in: a boost pad and two corner signs at most in
+                      // each, a tunnel at most in each two side by side; a quarter is remade with the stretches round it
+const KMAX = 17;      // the tightest bend the road may have (1 / radius)
 const BRIDGE_RAMP = 16;  // samples of road that climb onto a bridge, and come down from it
 const TUNNEL = { cut: 14, dip: 0.03, hill: 0.11 };   // a tunnel: samples of open cutting at each end, how far the road sinks, how high the hill over it stands
 // The characters a quarter of road can have, and how likely each is: how many corners it has, how tight they are
 // (1 / radius), how far its biggest corner turns (degrees), and the least straight between two corners (planet radii).
 const ROADS = {
-  sweeping: { odds: 0.3, n: [2, 3], k: [2.6, 4.2], turn: [60, 110], gap: 0.3 },
-  technical: { odds: 0.25, n: [3, 4], k: [4, 6], turn: [70, 125], gap: 0.22 },
-  fast: { odds: 0.2, n: [2, 3], k: [1.8, 3], turn: [35, 75], gap: 0.4 },
-  hairpin: { odds: 0.25, n: [3, 3], k: [5, 7], turn: [105, 136], gap: 0.3 }
+  sweeping: { odds: 0.3, n: [4, 6], k: [5.2, 8.4], turn: [60, 110], gap: 0.15 },
+  technical: { odds: 0.25, n: [6, 8], k: [8, 12], turn: [70, 125], gap: 0.11 },
+  fast: { odds: 0.2, n: [4, 6], k: [3.6, 6], turn: [35, 75], gap: 0.2 },
+  hairpin: { odds: 0.25, n: [6, 6], k: [10, 14], turn: [105, 136], gap: 0.15 }
 };
 // Japan's roads: a mountain pass (touge). More corners to a quarter and tighter, the straights between them allowed to
 // climb steeper (`head`, degrees) so a bend can turn back on itself; still a run-up between any two, to drift each one.
 const TOUGE = {
-  pass: { odds: 0.4, n: [4, 4], k: [4.4, 6.2], turn: [95, 150], gap: 0.22, head: 76 },
-  esses: { odds: 0.35, n: [4, 5], k: [3.6, 5.2], turn: [60, 110], gap: 0.21, head: 62 },
-  switchback: { odds: 0.25, n: [3, 4], k: [5.8, 7.2], turn: [128, 152], gap: 0.24, head: 80 }
+  pass: { odds: 0.4, n: [8, 8], k: [8.8, 12.4], turn: [95, 150], gap: 0.11, head: 76 },
+  esses: { odds: 0.35, n: [8, 10], k: [7.2, 10.4], turn: [60, 110], gap: 0.105, head: 62 },
+  switchback: { odds: 0.25, n: [6, 8], k: [11.6, 14.4], turn: [128, 152], gap: 0.12, head: 80 }
 };
 // The two kinds of country the AI grows, and the roads of each. Every quarter is of one kind; between two quarters the
 // land is a little of each, more sharply the higher `sharp`. While you drive, the kind the AI grows changes every `every`
@@ -555,86 +558,90 @@ const COUNTRY = { forest: ROADS, japan: TOUGE };
 const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
 // Cherry petals in Japan, round your car in a race: the chance of one each puff of the trail, how far ahead and to each
 // side, how high, how fast the wind carries them across, their size, life, and how fast they fall.
-const PETALS = { chance: 0.55, ahead: 0.3, wide: 0.12, high: [0.03, 0.09], drift: 0.025, size: 0.007, life: 2.4, fall: 0.03 };
+const PETALS = { chance: 0.55, ahead: 0.15, wide: 0.06, high: [0.03, 0.09], drift: 0.025, size: 0.007, life: 2.4, fall: 0.03 };
 // How a quarter is laid: the steepest a straight may run (degrees off along the loop), the least any corner turns
 // (degrees), the least straight at each end of a quarter, how far the levels where quarters meet go off the loop's lean,
 // the furthest any of it goes toward a pole (radians of latitude), the tightest a corner may be drawn to fit, and the
 // most a remade quarter's corners may be stretched to keep the lap as long as the first.
-const ROAD_SHAPE = { head: 68, least: 25, lead: 0.1, level: 0.3, reach: 0.75, tightest: 7.2, stretch: 1.4 };
-const LANE = 0.036;   // each car's offset from the middle of the track
+const ROAD_SHAPE = { head: 68, least: 25, lead: 0.05, level: 0.3, reach: 0.75, tightest: 14.4, stretch: 1.4 };
+const LANE = 0.018;   // each car's offset from the middle of the track
 // How the cars drive. Speeds are in planet radii a second, pulls in radii a second squared.
 const DRIVE = {
-  grip: 1.0,          // the most sideways pull the tyres give while they grip
-  slide: 1.42,        // the most they give in a drift, with the tail out
-  power: 0.44,        // the engine's pull from standstill; it fades toward top speed
-  aiGrip: 0.8, aiPower: 0.3, aiBrake: 0.5,  // the AI drivers: a little more careful in the bends
-  // a drift held this long (s) gives a boost when it ends, and held for `big` a bigger one: extra top speed, for how long
+  grip: 0.5,          // the most sideways pull the tyres give while they grip (the AI cars' bodies; your car has its own, below)
+  slide: 0.71,        // the most they give in a drift, with the tail out
+  power: 0.22,        // the engine's pull from standstill; it fades toward top speed
+  aiGrip: 0.36, aiPower: 0.15, aiBrake: 0.25,  // the AI drivers: a little more careful in the bends, on the same slick road
+  // a drift held this long (s) gives a boost when it ends, and held for `big` a bigger one: extra top speed (a share of
+  // it), for how long
   charge: 0.45, big: 1.0, boost: { small: [0.12, 0.7], big: [0.22, 1.0] },
-  pad: { lift: 0.2, time: 0.9 },   // a boost pad: extra top speed, for how long
+  pad: { lift: 0.2, time: 0.9 },   // a boost pad: extra top speed (a share of it), for how long
   rough: 0.5,         // off the road the top speed drops to this share
   // The AI drivers' cars, and both cars on the first screen: the road picks where each travels, and its body turns over
   // its tyres (per unit of mass): its front and rear axles' distance from its middle, how hard it is to
   // turn (its radius of gyration, squared), the tyres' grip curve (how stiff, and how it falls away past its peak), how
   // much load goes to the front under braking, and the most the body may turn off its travel before it is held.
-  body: { a: 0.032, b: 0.034, gyr: 0.0011, stiff: 9, shape: 1.45, transfer: 0.18, most: 1.15,
+  body: { a: 0.016, b: 0.017, gyr: 0.0003, stiff: 6, shape: 1.45, transfer: 0.36, most: 1.15,
     // in a drift the rear keeps this share of its grip, less for a moment as it breaks loose; how fast it lets go, and
     // how fast it comes back (each a second)
-    rear: { slide: 0.62, kick: 0.45, kickTime: 0.12, drop: 40, back: 5 },
+    rear: { slide: 0.6, kick: 0.45, kickTime: 0.14, drop: 40, back: 2.5 },
     // the countersteer assist: how fast it closes on the angle, and on the turn that needs (each a second; in a drift, and
     // gripping), the steering's lock and how fast it turns (radians, radians a second), and how long the driver takes to react (s)
     assist: { drift: [6, 18], grip: [9, 22], lock: 0.8, rate: 8, react: 0.05,
       // and the arcade's steadying hand on the turn (a second; in a drift, and gripping), so no slide whips the tail round
-      steady: [1.5, 6] },
+      steady: [1.2, 4.5] },
     // the angle a drift aims for, at the least and at the most the tyres pull; and a gripping car's, for each unit of pull
-    angle: [0.3, 0.68], grip: 0.05, slow: 0.15 },
+    angle: [0.36, 0.78], grip: 0.16, slow: 0.075 },
   // Your car, which you steer: a body on its tyres that goes where their grip pushes it. Its axles' distance from its
   // middle and how hard it is to turn (as the AI's body above); half its length and width, wheels and all, for what it hits.
-  car: { a: 0.032, b: 0.034, gyr: 0.0011, half: [0.055, 0.024],
+  car: { a: 0.016, b: 0.017, gyr: 0.0003, half: [0.0275, 0.012],
+    // the road is slick, like oil: the most sideways pull its tyres give; their grip curve, soft (a wide slip angle before
+    // the peak) and falling well away past it, so a slide, once begun, wants to go on
+    grip: 0.42, tyre: { stiff: 5, shape: 1.45 },
     // the steering: how fast it goes over (a second) standing, and from `ramp[3]` speed on, so a tap at speed only nudges
     // the car; how fast it comes back to the middle; the front wheels' most angle (radians) and how fast they turn (radians
     // a second); the tightest a slow car turns (1 / radius); and at speed, how much of the tyres' grip full steering asks
     // for: a little more than they have, so a bend taken too fast runs wide
-    ramp: [5, 2.6, 8, 0.45], lock: 0.62, rate: 9, klow: 8.5, over: 1.12,
+    ramp: [5, 2.6, 8, 0.225], lock: 0.62, rate: 9, klow: 17, over: 1.12,
     // how fast the wheels close on the turn the steering asks (a second; gripping, then in a drift), and below what speed
     // the tyres' angles are reckoned as at that speed
-    yaw: [18, 12], floor: 0.08,
+    yaw: [14, 12], floor: 0.04,
     // load to the front for each unit of braking; how much of the rear's grip the engine's pull uses up; the throttle a
     // driver leaves on when the front tyres cannot hold the turn; the drag with the throttle shut
-    transfer: 0.18, circle: 0.7, lift: 0.35, roll: 0.08,
+    transfer: 0.36, circle: 0.7, lift: 0.35, roll: 0.06,
     // the brakes' pull, as a share of the grip, and how much of it the front wheels take
-    brake: 0.85, front: 0.65,
+    brake: 0.6, front: 0.65,
     // the rear tyres' share of their grip: in a drift, for a moment as it breaks loose, as it straightens up, under the
     // handbrake; how fast they let go and how fast they bite again (a second); and the handbrake's pull, a share of their grip
-    rear: { slide: 0.6, kick: 0.42, kickTime: 0.14, exit: 0.8, hand: 0.35, drop: 30, back: 5, pull: 0.75 },
+    rear: { slide: 0.6, kick: 0.42, kickTime: 0.14, exit: 0.9, hand: 0.3, drop: 30, back: 2.5, pull: 0.75 },
     // a drift: it starts once the car is this fast, the steering has been full this long (s) and the tyres pull this share
     // of their grip, or when the tail has gone this far by itself (radians) and the last drift ended `calm` seconds ago;
-    // it ends below `least` speed, or, once it has lasted 2.5 times `least` seconds, when the steering no longer holds it and
+    // it ends below `least` speed, or, once it has lasted `stay` seconds, when the steering no longer holds it and
     // the angle is under `out`. Steered into, it holds an angle from the first to the second of `angle` (radians) as the
     // steering goes from none to full, closing on it at `k` a second but turning at most `swing` faster than the travel,
     // with the throttle at `throttle`, so the slide rubs off speed and the line tightens; never more than `most` sideways
-    drift: { speed: 0.26, hard: 0.15, pull: 0.72, loose: 0.32, calm: 0.3, least: 0.1, out: 0.12, angle: [0.38, 0.7], k: 3.5, swing: 2.4, throttle: 0.6, most: 1.15 },
+    drift: { speed: 0.13, hard: 0.15, pull: 0.72, loose: 0.32, calm: 0.3, least: 0.05, stay: 0.25, out: 0.12, angle: [0.38, 0.7], catch: 0.15, line: 0.15, k: 3.5, swing: 2.4, throttle: 0.6, most: 1.15 },
     // the grip left on the grass; a wall's and another car's bounce and rub, and the other cars' weight against yours
-    grass: 0.72, wall: { give: 0.25, rub: 0.35 }, hit: { give: 0.3, rub: 0.3, mass: 1.2 },
+    grass: 0.65, wall: { give: 0.25, rub: 0.35 }, hit: { give: 0.3, rub: 0.3, mass: 1.2 },
     // how far from the road's middle a tunnel's walls stand at the car's height, and a bridge's parapets or a cutting's walls
-    walls: { tube: 0.074, side: 0.088 },
+    walls: { tube: 0.037, side: 0.044 },
     // steps of the car a second; below what speed, for how long (s), a car counts as stuck and is put back on the road
-    steps: 240, stuck: [0.05, 1.2],
+    steps: 240, stuck: [0.025, 1.2],
     // the body on its springs: it rolls out of a bend by `roll` for its pull, at most `most` (radians), on a spring this
     // stiff and damped; it dips its nose by `pitch` for its braking, at most `dip`, taking it up at `rate` a second
-    sway: { roll: 0.055, most: 0.085, spring: 150, damp: 9, pitch: 0.09, dip: 0.045, rate: 9 } }
+    sway: { roll: 0.13, most: 0.1, spring: 90, damp: 5, pitch: 0.2, dip: 0.05, rate: 6 } }
 };
 // The AI drivers' drifts: the least speed for one, how much of their grip a bend must ask before the tail goes, how much
 // sooner (and further) the drift artist goes, and their angle for the pull, as a share of a drift's widest.
 // hold: a slide, once begun, lasts until the pull falls below this share of where it began. turnIn: how fast (a second)
 // an AI car's body takes up the bend's turn; quicker, and a sharp bend spins it.
 // roll: the body leans out of a bend by `lean` for its pull, at most `most` (radians), taking it up at `rate` a second.
-const AI_DRIFT = { least: 0.2, from: 0.7, artist: 1.5, angle: 1.4, hold: 0.6, turnIn: 4, roll: { lean: 0.055, most: 0.085, rate: 8 } };
+const AI_DRIFT = { least: 0.1, from: 0.6, artist: 1.5, angle: 1.4, hold: 0.5, turnIn: 4, roll: { lean: 0.11, most: 0.085, rate: 8 } };
 // The first screen's tandem: the two cars `gap` apart along the road, the lead changing hands every pi/`swap` seconds.
-// The one that should be further on drives up to `most` faster for each `pull` of the gap it is out, the one that should
-// be behind as much slower; within `pass` of each other they come out side by side, fully by `close` of it. They drift
+// The one that should be further on drives faster by `pull` for each planet radius of the gap it is out, at most `most`
+// faster (shares of its speed), the one that should be behind as much slower; within `pass` of each other they come out side by side, fully by `close` of it. They drift
 // sooner (`from` of the grip) and wider (`angle`) than in a race, for the show; smoke and marks past `smoke` of slide.
 // Driven in steps of `step` seconds, a puff every `puff`, and they find their line at `lane` a second.
-const TANDEM = { gap: 0.14, swap: 0.15, pull: 0.6, most: 0.1, pass: 0.16, close: 0.7, from: 0.5, angle: 1.9, smoke: 0.17, step: 1 / 120, puff: 0.05, lane: 3 };
+const TANDEM = { gap: 0.07, swap: 0.15, pull: 1.2, most: 0.1, pass: 0.08, close: 0.7, from: 0.5, angle: 1.9, smoke: 0.17, step: 1 / 120, puff: 0.05, lane: 3 };
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
@@ -650,57 +657,58 @@ const RUN = {
   least: 0.9,         // ... down to this share
   low: 5              // seconds left when the clock turns urgent
 };
-// The living world: how thickly the land is filled in, and the sizes and speeds of what lives on it (planet radii, seconds).
+// The living world: how thickly the land is filled in, and the sizes and speeds of what lives on it: lengths over the land
+// and speeds in planet radii (and seconds), heights and the models' sizes in scene units.
 const LIFE = {
-  lattice: 4600,        // places looked at over the whole planet when the land is filled in, about 0.05 apart
+  lattice: 18400,       // places looked at over the whole planet when the land is filled in, about 0.026 apart
   woods: 0.1,           // where the forest noise is above this, there is forest
   farms: 0.14,          // where the farm noise is above this (and no forest), farmland
   // Japan's own: how many of each a quarter grows ([least, most]), how much room each takes, its size, and how far it
   // keeps (`out`) from the road; a gate over the road needs a stretch no bendier than `bend`, `clear` samples from a
   // checkpoint, and `room` round it. Bamboo grows where the woods are `deep` past their edge. The farmhouse's size.
   japan: {
-    volcano: { n: [1, 1], rad: 0.07, s: [0.85, 1.15], out: 0.2 },
-    pagoda: { n: [1, 2], rad: 0.02, s: [0.9, 1.15], square: 0.55, out: 0.06 },
-    koi: { n: [2, 4], rad: 0.014, out: 0.05 },
-    gate: { n: [2, 3], rad: 0.02, room: 0.05, bend: 2.5, clear: 24 },
-    sakura: { rad: 0.018, s: [0.5, 0.8] },
-    bamboo: { rad: 0.012, s: [0.38, 0.52], deep: 0.12 },
+    volcano: { n: [1, 1], rad: 0.035, s: [0.85, 1.15], out: 0.1 },
+    pagoda: { n: [1, 2], rad: 0.01, s: [0.9, 1.15], square: 0.55, out: 0.03 },
+    koi: { n: [2, 4], rad: 0.007, out: 0.025 },
+    gate: { n: [2, 3], rad: 0.01, room: 0.025, bend: 5, clear: 24 },
+    sakura: { rad: 0.009, s: [0.5, 0.8] },
+    bamboo: { rad: 0.006, s: [0.38, 0.52], deep: 0.12 },
     deer: [2, 3],
     farmhouse: { w: 0.026, h: 0.013, d: 0.02 }
   },
   // a street: half its width, each pavement, the spacing of its points, how far it stands off the ground, the kerb's step;
   // the round paved square where streets cross (its radius, how far it stands over the pavements, its border of kerbstones),
   // the shade tree in a second square, and the room a chapel takes beyond a street's end
-  street: { w: 0.017, walk: 0.0105, step: 0.018, lift: 0.0016, curb: 0.0016, plaza: 0.046, plazaLift: 0.0004, border: 0.86, shade: 0.55, chapel: 0.034,
+  street: { w: 0.0085, walk: 0.00525, step: 0.009, lift: 0.0016, curb: 0.0016, plaza: 0.023, plazaLift: 0.0004, border: 0.86, shade: 0.55, chapel: 0.017,
     // the lane on to the race road: its most steps, the most it turns in one, where it stops past the road's edge (just
     // outside the kerb), how far off square it may meet the road, how many road samples round the join must be plain,
     // how far the road may move from its end before the village is made again, and the highest ground it crosses
-    lane: { most: 26, turn: 0.3, join: 0.018, slant: 0.5, calm: 5, miss: 0.006, high: 0.045 } },
+    lane: { most: 26, turn: 0.3, join: 0.009, slant: 0.5, calm: 5, miss: 0.003, high: 0.045 } },
   // villages: how many on a planet; the main street's length (and the least worth building); cross streets' lengths,
   // the least, and how often one is left out
-  village: { n: [3, 5], main: [0.14, 0.24], least: 0.13, side: [0.09, 0.16], sideLeast: 0.08, skip: 0.15 },
+  village: { n: [3, 5], main: [0.07, 0.12], least: 0.065, side: [0.045, 0.08], sideLeast: 0.04, skip: 0.15 },
   // along a street: where the first house stands, the gap to the next, how often a garden comes first (and its width); a house's width, depth and height
-  house: { first: [0.012, 0.032], gap: [0.005, 0.013], garden: 0.03, gardens: 0.14, w: [0.032, 0.048], d: [0.03, 0.044], h: [0.028, 0.052] },
-  lampGap: 0.07,        // and the street lamps
+  house: { first: [0.006, 0.016], gap: [0.0025, 0.0065], garden: 0.015, gardens: 0.14, w: [0.016, 0.024], d: [0.015, 0.022], h: [0.028, 0.052] },
+  lampGap: 0.035,       // and the street lamps
   field: { lift: 0.0013, rows: 9 },
   herd: {               // how many in a herd, how far they roam from home, how fast they walk and run
-    sheep: { n: [4, 8], roam: 0.065, walk: 0.012, run: 0.06, size: 1.15, rest: [1.5, 6.5] },   // and how big each is drawn, and how long it stands between walks
-    cow: { n: [3, 5], roam: 0.075, walk: 0.009, run: 0.045, size: 1.15, rest: [1.5, 6.5] },
-    deer: { n: [2, 4], roam: 0.14, walk: 0.02, run: 0.11, size: 1.15, rest: [1.5, 6.5] },
-    rabbit: { n: [2, 5], roam: 0.05, walk: 0.016, run: 0.08, size: 1.25, rest: [0.4, 1.9] }
+    sheep: { n: [4, 8], roam: 0.0325, walk: 0.006, run: 0.03, size: 1.15, rest: [1.5, 6.5] },   // and how big each is drawn, and how long it stands between walks
+    cow: { n: [3, 5], roam: 0.0375, walk: 0.0045, run: 0.0225, size: 1.15, rest: [1.5, 6.5] },
+    deer: { n: [2, 4], roam: 0.07, walk: 0.01, run: 0.055, size: 1.15, rest: [1.5, 6.5] },
+    rabbit: { n: [2, 5], roam: 0.025, walk: 0.008, run: 0.04, size: 1.25, rest: [0.4, 1.9] }
   },
-  spread: 0.012,        // how far from a grazing spot (or a spot it runs to) an animal stops
-  flee: 0.17,           // a car this close sends animals running
-  boat: { sail: 0.013, motor: 0.032 },   // speed round a boat's course
-  wake: { stern: 0.032, every: { sail: 0.16, motor: 0.07 }, size: { sail: 0.011, motor: 0.016 } },   // the foam behind a boat: how far back, how often, how big
-  walker: { speed: 0.011, stride: 0.0045, bob: 0.0004 },   // people strolling along a pavement: speed, the length of a step, the lift of each step
+  spread: 0.006,        // how far from a grazing spot (or a spot it runs to) an animal stops
+  flee: 0.085,          // a car this close sends animals running
+  boat: { sail: 0.0065, motor: 0.016 },   // speed round a boat's course
+  wake: { stern: 0.016, every: { sail: 0.16, motor: 0.07 }, size: { sail: 0.011, motor: 0.016 } },   // the foam behind a boat: how far back, how often, how big
+  walker: { speed: 0.0055, stride: 0.00225, bob: 0.0004 },   // people strolling along a pavement: speed, the length of a step, the lift of each step
   tractor: { size: 1.1, dust: 0.5, dustAt: 0.022 },        // drawn this big; a puff of dust this often, this high
   smoke: { house: { every: 3.2, size: 0.026 }, factory: { every: 0.45, size: 0.034 }, camp: { every: 0.7, size: 0.014 }, volcano: { every: 1.1, size: 0.05 } },
   // now and then a wave rolls out over the sea from a point far out: how often (the first after `first` s, then every
   // `every` s give or take `jitter` of it), how fast and wide and high, how soon it is up, and over what distance it dies away
-  surge: { every: 14, first: 6, jitter: 0.3, speed: 0.11, width: 0.03, height: 0.006, rise: 0.06, fade: [0.6, 1.4] }
+  surge: { every: 14, first: 6, jitter: 0.3, speed: 0.055, width: 0.015, height: 0.006, rise: 0.03, fade: [0.3, 0.7] }
 };
-const SEA = -0.016;    // the sea's surface, measured from the planet's radius
+const SEA = -0.016;    // the sea's surface, measured from the planet's radius (scene units)
 const FOAM = 0.018;    // how deep the seabed is where the shore foam ends
 const DEFAULT_SEED = 2607;
 const PLACES = ['1st', '2nd', '3rd', '4th'];
@@ -865,10 +873,10 @@ function genPlanet(seed) {
   const biome = pick(BIOMES);
 
   const tilt = { a: 0.1 + rnd() * 0.22, p: rnd() * TAU };
-  const freq = 1.5 + rnd() * 0.9, sea = -0.2 + rnd() * 0.18, peak = 0.1 + rnd() * 0.07, vmax = 0.46 + rnd() * 0.06;
+  const freq = 1.5 + rnd() * 0.9, sea = -0.2 + rnd() * 0.18, peak = 0.1 + rnd() * 0.07, vmax = 0.23 + rnd() * 0.03;
   const treeStyle = pick(['pine', 'round', 'mixed']);
   const detail = makeNoise((seed * 7919 + 13) | 0), polar = makeNoise(mixSeed(40, 0)), woodsN = makeNoise(mixSeed(41, 0)), farmN = makeNoise(mixSeed(42, 0));
-  const span = TAU / SECTORS, EIGHTH = M / 8;
+  const span = TAU / SECTORS, PIECE = M / PIECES;
   const centres = Array.from({ length: SECTORS }, (_, s) => [Math.cos(s * span), 0, Math.sin(s * span)]);
 
   /* the road */
@@ -886,9 +894,9 @@ function genPlanet(seed) {
   const drawCorners = (C, r, ya, yb, X) => {
     const within = ([lo, hi]) => lo + r() * (hi - lo), c = rint(C.n[0], C.n[1], r), segs = c - 1, head = (C.head || ROAD_SHAPE.head) * DEG;
     // how far along the loop each straight between corners runs, and the lead in and out
-    const lead = [ROAD_SHAPE.lead + r() * 0.2, ROAD_SHAPE.lead + r() * 0.2], wt = Array.from({ length: segs }, () => 0.6 + r());
+    const lead = [ROAD_SHAPE.lead + r() * 0.1, ROAD_SHAPE.lead + r() * 0.1], wt = Array.from({ length: segs }, () => 0.6 + r());
     const room = X - lead[0] - lead[1], sum = wt.reduce((x, y) => x + y, 0);
-    if (room < 0.3 * segs) return null;
+    if (room < 0.15 * segs) return null;
     const dx = wt.map((w) => room * w / sum);
     // the straights' headings: each turns the other way from the last as often as not; the last makes the quarter end at its level
     const psi = [];
@@ -911,7 +919,7 @@ function genPlanet(seed) {
     for (let it = 0; it < 12 && !fits(); it++) for (let j = 0; j < c; j++) k[j] = Math.min(ROAD_SHAPE.tightest, k[j] * 1.12);
     if (!fits()) return null;
     // walk it: straight, arc, straight, ... sampled finely along the way
-    const xs = [], ys = [], step = 0.004;
+    const xs = [], ys = [], step = 0.002;
     let px = -X / 2, py = ya, dir = 0;
     const go = (len) => { const n = Math.max(1, Math.ceil(len / step)); for (let i = 1; i <= n; i++) { xs.push(px + Math.cos(dir) * len * i / n); ys.push(py + Math.sin(dir) * len * i / n); } px += Math.cos(dir) * len; py += Math.sin(dir) * len; };
     const bend = (t, kk) => {
@@ -927,7 +935,7 @@ function genPlanet(seed) {
       bend(turns[j], k[j]);
     }
     go(X / 2 - px);
-    if (Math.abs(py - yb) > 0.01) return null;
+    if (Math.abs(py - yb) > 0.005) return null;
     return { xs, ys, top: Math.max(...ys), low: Math.min(...ys), corners: c, k };
   };
   // One quarter's own corners and its own land, in a character of its own (ROADS, or TOUGE in Japan). `gen` counts how
@@ -1012,7 +1020,7 @@ function genPlanet(seed) {
     const at = [];
     for (let i = 0; i < M; i++) {
       const a = Math.abs(K[i]);
-      if (a < 1.2) continue;
+      if (a < 2.4) continue;
       let top = Math.abs(K[(i - 1 + M) % M]) < a;
       for (let d = -8; d <= 8 && top; d++) if (d && Math.abs(K[(i + d + M) % M]) > a) top = false;
       if (top) at.push(i);
@@ -1022,7 +1030,7 @@ function genPlanet(seed) {
   // How the fastest AI drives it: as fast as its tyres allow in each bend, braking before it and
   // accelerating out of it as hard as its car can.
   const profile = (st) => {
-    const v = st.K.map((k) => Math.min(vmax, Math.sqrt(DRIVE.aiGrip / Math.max(Math.abs(k), 0.05))));
+    const v = st.K.map((k) => Math.min(vmax, Math.sqrt(DRIVE.aiGrip / Math.max(Math.abs(k), 0.1))));
     for (let j = 2 * M - 1; j >= 0; j--) { const i = j % M, nx = v[(i + 1) % M]; v[i] = Math.min(v[i], Math.sqrt(nx * nx + 2 * DRIVE.aiBrake * st.ds[i])); }
     for (let j = 0; j < 2 * M; j++) { const i = j % M, pv = (i + M - 1) % M; v[i] = Math.min(v[i], Math.sqrt(v[pv] * v[pv] + 2 * DRIVE.aiPower * st.ds[pv])); }
     st.v = blur(v, 2, 1);
@@ -1068,11 +1076,11 @@ function genPlanet(seed) {
     if (flat > 0.36) w = Math.min(w, Math.ceil((0.17 + Math.asin(0.36 / flat)) * M / TAU));
     const ic = Math.round(Math.atan2(p[2], p[0]) * M / TAU) - st.i0;
     let best = -2, bi = 0;
-    for (let j = -w; j <= w; j += 2) {
+    for (let j = -w; j <= w; j += 4) {
       const i = wrap(ic + j), q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
       if (d > best) { best = d; bi = i; }
     }
-    for (const j of [bi + M - 1, bi + 1]) {
+    for (const j of [bi + M - 3, bi + M - 2, bi + M - 1, bi + 1, bi + 2, bi + 3]) {
       const i = j % M, q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
       if (d > best) { best = d; bi = i; }
     }
@@ -1082,29 +1090,29 @@ function genPlanet(seed) {
   };
   const terrainOf = (st, p) => {
     const near = nearest(st, p), d = near.d, i = near.i;
-    let bank = 0.12 - 2.5 * Math.max(0, d - (HW + 0.04));                 // the road's own strip of land, falling away gently on both sides
-    if (d < 0.2) bank -= (1 - st.bank[i]) * 0.7;                          // no strip of land under a bridge
+    let bank = 0.12 - 5 * Math.max(0, d - (HW + 0.02));                 // the road's own strip of land, falling away gently on both sides
+    if (d < 0.1) bank -= (1 - st.bank[i]) * 0.7;                          // no strip of land under a bridge
     const lv = Math.max(levelOf(st.sectors, p), bank), jp = areaOf(st.sectors, p);
     if (lv < 0) return { water: true, h: -0.05 * Math.sqrt(Math.min(1, -lv / 0.4)), v: lv, d, i, jp };   // a short beach, then the seabed falls away
-    const open = smooth(HW + 0.05, HW + 0.26, d);                         // 0 beside the road, 1 in open country
-    const hills = 0.012 * smooth(0.05, 0.3, lv) * (0.6 + 0.4 * detail(p, 6.1));
-    const ridge = 1 - Math.abs(detail(p, 7.5));                           // sharp crests, soft valleys
+    const open = smooth(HW + 0.025, HW + 0.13, d);                         // 0 beside the road, 1 in open country
+    const hills = 0.012 * smooth(0.05, 0.3, lv) * (0.6 + 0.4 * detail(p, 12.2));
+    const ridge = 1 - Math.abs(detail(p, 15));                           // sharp crests, soft valleys
     const peaks = Math.pow(smooth(0.2, 0.7, lv), 1.5) * peak * (0.4 + 0.6 * ridge * ridge) * (1 + (AREA.peaks - 1) * jp);
     let h = (hills + peaks) * open, top = h;
-    const over = d < 0.4 ? st.hill[i] : 0;
+    const over = d < 0.2 ? st.hill[i] : 0;
     if (over > 0) {                               // the hill a tunnel runs under, and the cutting down to its mouths
-      const mount = TUNNEL.hill * over * (1 - smooth(0.12, 0.34, d)) * (0.84 + 0.16 * detail(p, 9.3)) * smooth(0.02, 0.2, lv);
+      const mount = TUNNEL.hill * over * (1 - smooth(0.06, 0.17, d)) * (0.84 + 0.16 * detail(p, 18.6)) * smooth(0.02, 0.2, lv);
       top = Math.max(h, mount);
       const floor = Math.min(0, st.E[i]) - 0.003;
-      h = floor + (top - floor) * smooth(HW + 0.03, HW + 0.075, d);
+      h = floor + (top - floor) * smooth(HW + 0.015, HW + 0.0375, d);
     }
     return { water: false, h, top, v: lv, d, i, jp };
   };
 
-  /* what stands on the road: bridges over water, a tunnel, a boost pad and corner signs, worked out eighth by eighth */
-  const deckTop = (len) => clamp(0.05 + 0.03 * len, 0.055, 0.07);     // how high a bridge's deck stands: longer bridges a little higher
+  /* what stands on the road: bridges over water, a tunnel, a boost pad and corner signs, worked out piece by piece */
+  const deckTop = (len) => clamp(0.05 + 0.06 * len, 0.055, 0.07);     // how high a bridge's deck stands: longer bridges a little higher
   const nearStart = (i, pad = 0) => i > M - 70 - pad || i < 24 + pad;     // the grid and the line stay plain
-  const cellOf = (st, i) => Math.floor(wrap(i + st.i0) / EIGHTH);
+  const cellOf = (st, i) => Math.floor(wrap(i + st.i0) / PIECE);
   const masks = (st) => {
     const E = new Float32Array(M), bank = new Float32Array(M).fill(1), tun = new Float32Array(M), hill = new Float32Array(M);
     for (const cell of st.cells) {
@@ -1142,9 +1150,9 @@ function genPlanet(seed) {
       runs.push({ a: i, n, len: arcLen(st, i, n) });
       j += n;
     }
-    // A tunnel never crosses from one block of two eighths into the next: a far-side rebuild remakes whole blocks,
+    // A tunnel never crosses from one block of two pieces into the next: a far-side rebuild remakes whole blocks,
     // so the road under a kept tunnel never moves. A bridge may reach over: it is laid again with the new road.
-    const blockAt = (c) => wrap((c >> 1) * 2 * EIGHTH - st.i0), BLOCK = 2 * EIGHTH;
+    const blockAt = (c) => wrap((c >> 1) * 2 * PIECE - st.i0), BLOCK = 2 * PIECE;
     const reach = (x) => ({ a: wrap(x.a - BRIDGE_RAMP), n: x.n + BRIDGE_RAMP * 2 });       // a bridge with its ramps
     const overlaps = (x, y) => wrap(y.a - x.a) <= x.n || wrap(x.a - y.a) <= y.n;
     const kept = [];
@@ -1159,14 +1167,14 @@ function genPlanet(seed) {
     }
     for (const run of joined) {
       const c = cellOf(st, run.a + (run.n >> 1)), all = reach(run);
-      if (!doing.has(c) || run.len < 0.1 || run.len > 1.2 || kept.some((k) => overlaps(k, all))) continue;   // a puddle needs no bridge; a sea gets a causeway
+      if (!doing.has(c) || run.len < 0.05 || run.len > 0.6 || kept.some((k) => overlaps(k, all))) continue;   // a puddle needs no bridge; a sea gets a causeway
       let plain = true;
       for (let j = 0; j <= all.n && plain; j++) if (nearStart(wrap(all.a + j))) plain = false;
       if (plain) { st.cells[c].bridges.push(run); kept.push(all); }
     }
     masks(st);
     // At most one tunnel in each block, through the longest stretch of dry, inland road there.
-    const dry = (i) => st.nat[i] > 0.1 && st.bank[i] === 1 && st.E[i] === 0 && Math.abs(K[i]) < 6 && !nearStart(i, 6);
+    const dry = (i) => st.nat[i] > 0.1 && st.bank[i] === 1 && st.E[i] === 0 && Math.abs(K[i]) < 12 && !nearStart(i, 6);
     const foot = 8, room = TUNNEL.cut + 1;       // the hill's foot stays inside the block; the cuttings need dry land too
     for (const c0 of cells) {
       if (c0 % 2 || r() > 0.9) continue;
@@ -1182,26 +1190,26 @@ function genPlanet(seed) {
       }
       if (!best || best.n < room * 2 + 16) continue;
       const most = best.n - room * 2, perUnit = best.n / arcLen(st, best.a, best.n);
-      const n = Math.max(16, Math.min(most, Math.round(perUnit * (0.18 + r() * 0.16))));
+      const n = Math.max(16, Math.min(most, Math.round(perUnit * (0.09 + r() * 0.08))));
       const at = wrap(best.a + room + Math.floor(r() * (most - n + 1)));
       st.cells[cellOf(st, at + (n >> 1))].tunnel = { a: at, n };
     }
     masks(st);
     for (const c of cells) {
-      const cell = st.cells[c], a = wrap(c * EIGHTH - st.i0);
+      const cell = st.cells[c], a = wrap(c * PIECE - st.i0);
       if (r() < 0.5) {
         let bi = -1;
-        for (let j = 4; j < EIGHTH - 4; j++) {
+        for (let j = 4; j < PIECE - 4; j++) {
           const i = wrap(a + j);
-          if (st.tun[i] > 0 || nearStart(i, 4) || st.calm[i] > 1) continue;
+          if (st.tun[i] > 0 || nearStart(i, 4) || st.calm[i] > 2) continue;
           if (bi < 0 || st.calm[i] < st.calm[bi]) bi = i;
         }
         cell.pad = bi;
       }
-      const sharp = st.cornerAt.filter((i) => cellOf(st, i) === c && Math.abs(K[i]) >= 3.2 && !st.hill[i] && Math.abs(st.E[i]) < 0.004 && !nearStart(i))
+      const sharp = st.cornerAt.filter((i) => cellOf(st, i) === c && Math.abs(K[i]) >= 6.4 && !st.hill[i] && Math.abs(st.E[i]) < 0.004 && !nearStart(i))
         .sort((x, y) => Math.abs(K[y]) - Math.abs(K[x])).slice(0, 2);
       for (const i of sharp) {
-        const p = norm(add(P[i], scale(B[i], (K[i] > 0 ? -1 : 1) * (HW + 0.06))));      // on the outside of the bend
+        const p = norm(add(P[i], scale(B[i], (K[i] > 0 ? -1 : 1) * (HW + 0.03))));      // on the outside of the bend
         if (!terrainOf(st, p).water) cell.signs.push({ i, p });
       }
     }
@@ -1218,9 +1226,9 @@ function genPlanet(seed) {
   const offset = (p, f, x, y) => norm(add(p, add(scale(f, x), scale(across(p, f), y))));  // x ahead, y to the left
   const turnTo = (p, f) => norm(sub(f, scale(p, dot(f, p))));                             // a heading made to lie along the ground at p
   const grow = (st, inside, part, r, holes = new Set()) => {
-    const decor = st.decor, CELL = 0.08, SMALL = 0.04, small = new Map(), wide = [];
+    const decor = st.decor, CELL = 0.04, SMALL = 0.02, small = new Map(), wide = [];
     // What already stands where: small things in a hash of cells, big ones in a list.
-    const cellKey = (x, y, z) => (x + 20) * 1600 + (y + 20) * 40 + (z + 20);
+    const cellKey = (x, y, z) => (x + 32) * 4096 + (y + 32) * 64 + (z + 32);
     const hold = (p, rad) => {
       if (rad > SMALL) { wide.push({ p, c: rad }); return; }
       const k = cellKey(Math.floor(p[0] / CELL), Math.floor(p[1] / CELL), Math.floor(p[2] / CELL)), list = small.get(k);
@@ -1236,18 +1244,19 @@ function genPlanet(seed) {
       return true;
     };
     for (const d of decor) hold(d.p, d.rad);
-    for (const cell of st.cells) for (const sg of cell.signs) hold(sg.p, 0.03);
+    for (const cell of st.cells) for (const sg of cell.signs) hold(sg.p, 0.015);
     for (const w of st.ways) { for (const p of w.pts) hold(p, w.w + w.walk); if (w.square) hold(w.square, LIFE.street.plaza); }
     for (const f of st.fields) for (const p of f.cover) hold(p, f.cr);
-    for (const h of st.herds) for (const p of h.spots) hold(p, 0.012);
+    for (const h of st.herds) for (const p of h.spots) hold(p, 0.006);
     const holeList = [...holes];
     const fillable = (p) => inside(p) || holeList.some((g) => dot(p, g.at) > Math.cos(g.ext));
     const somewhere = () => { for (let t = 0; t < 30; t++) { const p = unit(r); if (inside(p)) return p; } return null; };
     const ground = (p) => terrainOf(st, p);
-    const offRoad = (g, rad) => g.d >= HW + rad + 0.025 && !(g.d < HW + 0.14 && st.hill[g.i] > 0);
+    const offRoad = (g, rad) => g.d >= HW + rad + 0.0125 && !(g.d < HW + 0.07 && st.hill[g.i] > 0);
     const plain = (g) => g.h < 0.02 && g.v > 0.09, flat = (g) => g.h < 0.03 && g.v > 0.07;
     const rockLine = peak * 0.22;
-    const many = (a, b) => Math.max(1, Math.round(rint(a, b, r) * part));
+    const many = (a, b) => Math.max(1, Math.round(rint(a, b, r) * part * R * R));   // the land's room grows as the square of the radius
+    const byRoad = (a, b) => Math.max(1, Math.round(rint(a, b, r) * part * R));     // and the road's length as the radius
     const between = ([lo, hi]) => lo + r() * (hi - lo);           // somewhere in a [least, most] range from LIFE
     // The height a building stands at: a little above the lowest ground under it, so it never floats. Null on water.
     const baseOf = (p, rad) => {
@@ -1261,12 +1270,12 @@ function genPlanet(seed) {
       return { e: lo + (hi - lo) * 0.3, steep: hi - lo };
     };
     // A place for one thing: clear of the rest, on dry land off the road, and as `ok` wants it.
-    const site = (rad, ok, around, spread, keepOut = 0.025) => {
+    const site = (rad, ok, around, spread, keepOut = 0.0125) => {
       for (let t = 0; t < 30; t++) {
         const p = around ? norm(add(around, scale(unit(r), spread * (0.25 + r())))) : somewhere();
         if (!p || !inside(p) || !clear(p, rad)) continue;
         const g = ground(p);
-        if (g.water || g.d < HW + rad + keepOut || (g.d < HW + 0.14 && st.hill[g.i] > 0) || !ok(g, p)) continue;
+        if (g.water || g.d < HW + rad + keepOut || (g.d < HW + 0.07 && st.hill[g.i] > 0) || !ok(g, p)) continue;
         return { p, g };
       }
       return null;
@@ -1294,7 +1303,7 @@ function genPlanet(seed) {
     const layStreet = (c, f, half) => {                      // the street's points, trimmed where the ground stops being good
       const good = (s) => {
         const p = along(c, f, s), g = ground(p);
-        return !g.water && g.v > 0.06 && g.h < 0.034 && g.d > HW + ST.w + ST.walk + 0.05 && !(st.hill[g.i] > 0 && g.d < HW + 0.22) && inside(p) && clear(p, ST.w + ST.walk) ? p : null;
+        return !g.water && g.v > 0.06 && g.h < 0.034 && g.d > HW + ST.w + ST.walk + 0.025 && !(st.hill[g.i] > 0 && g.d < HW + 0.11) && inside(p) && clear(p, ST.w + ST.walk) ? p : null;
       };
       const ahead = [], behind = [];
       for (let s = 0; s <= half; s += ST.step) { const p = good(s); if (!p) break; ahead.push(p); }
@@ -1323,7 +1332,7 @@ function genPlanet(seed) {
           out.push(end);
           return out;
         }
-        if (g.water || g.h > ST.lane.high || (st.hill[g.i] > 0 && g.d < HW + 0.22) || !inside(q)) return null;
+        if (g.water || g.h > ST.lane.high || (st.hill[g.i] > 0 && g.d < HW + 0.11) || !inside(q)) return null;
         if (!clear(q, ST.w + ST.walk) || others.some((o) => dot(q, o) > Math.cos(room))) return null;
         out.push(q); p = q; gp = g; h = turnTo(q, h);
       }
@@ -1338,7 +1347,7 @@ function genPlanet(seed) {
       for (let n = many(...JP.pagoda.n); n > 0; n--) raise('pagoda', JP.pagoda.rad, (g, p) => jpAt(p) && flat(g), () => ({ s: between(JP.pagoda.s) }), null, 0, JP.pagoda.out);
       for (let n = many(...JP.koi.n); n > 0; n--) raise('koi', JP.koi.rad, (g, p) => jpAt(p) && plain(g), {}, null, 0, JP.koi.out);
       const gates = gatesOf(st);
-      for (let n = many(...JP.gate.n), tries = 0; n > 0 && tries < 80; tries++) {
+      for (let n = byRoad(...JP.gate.n), tries = 0; n > 0 && tries < 80 * R; tries++) {
         const i = Math.floor(r() * M), p = st.P[i];
         if (nearStart(i, 20) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || st.bank[i] !== 1 || Math.abs(st.K[i]) > JP.gate.bend) continue;
         if (!inside(p) || !jpAt(p) || !clear(p, JP.gate.room) || gates.some((gi) => Math.abs(wrap(i - gi + M / 2) - M / 2) < JP.gate.clear)) continue;
@@ -1347,13 +1356,13 @@ function genPlanet(seed) {
         n--;
       }
     });
-    stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0; t > 0 && tries < 40; tries++) {
-      const c = site(0.06, plain, null, 0, 0.16);
+    stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0; t > 0 && tries < 40 * R * R; tries++) {
+      const c = site(0.03, plain, null, 0, 0.08);
       if (!c) continue;
       const f0 = turnTo(c.p, unit(r)), J = jpAt(c.p);           // a Japanese village: machiya, stone lanterns, a shrine
       let main = layStreet(c.p, f0, between(LIFE.village.main));
       if (main.length * ST.step < LIFE.village.least) continue;
-      const mid = main[Math.floor(main.length / 2)], g = group(mid, main.length * ST.step * 0.5 + 0.08, 'village');
+      const mid = main[Math.floor(main.length / 2)], g = group(mid, main.length * ST.step * 0.5 + 0.04, 'village');
       const sides = [], squares = [];
       const crossAt = main.length > 22 ? [0.3, 0.72] : main.length > 10 ? [0.4 + r() * 0.2] : [];
       for (const f of crossAt) {                             // cross streets, each meeting the main street at a square
@@ -1379,8 +1388,8 @@ function genPlanet(seed) {
       for (const w of ways) { for (const p of w.pts) hold(p, ST.w + ST.walk); st.ways.push(w); }
       squares.forEach((q, k) => {                           // the first square has a fountain, the next a shade tree, standing on its paving
         const e = ground(q).h + ST.lift + ST.curb + ST.plazaLift;
-        if (k === 0) decor.push(J ? { type: 'pagoda', p: q, e, rad: 0.016, yaw: r() * TAU, o: r(), s: JP.pagoda.square, g } : { type: 'fountain', p: q, e, rad: 0.016, yaw: r() * TAU, o: r(), s: 1, g });
-        else decor.push({ type: J ? 'sakura' : 'round', p: q, e, rad: 0.012, yaw: r() * TAU, o: r(), s: ST.shade, c: rint(0, 2, r), g });
+        if (k === 0) decor.push(J ? { type: 'pagoda', p: q, e, rad: 0.008, yaw: r() * TAU, o: r(), s: JP.pagoda.square, g } : { type: 'fountain', p: q, e, rad: 0.008, yaw: r() * TAU, o: r(), s: 1, g });
+        else decor.push({ type: J ? 'sakura' : 'round', p: q, e, rad: 0.006, yaw: r() * TAU, o: r(), s: ST.shade, c: rint(0, 2, r), g });
         hold(q, ST.plaza);
       });
       // houses in a row on both sides, facing the street, now and then a garden between; lamps on the pavements
@@ -1390,23 +1399,23 @@ function genPlanet(seed) {
           const x = clamp(sArc / ST.step, 0, n - 1.001), k = Math.floor(x), q = norm(lerp(w.pts[k], w.pts[k + 1], x - k));
           return { q, fw: turnTo(q, norm(sub(w.pts[k + 1], w.pts[k]))) };
         };
-        const onSquare = (q) => squares.some((sq) => dot(q, sq) > Math.cos(ST.plaza + 0.004));
+        const onSquare = (q) => squares.some((sq) => dot(q, sq) > Math.cos(ST.plaza + 0.002));
         for (let sArc = ST.step, side = 1; sArc < len - ST.step; sArc += LIFE.lampGap, side = -side) {
           const { q, fw } = frame(sArc), left = across(q, fw), p = norm(add(q, scale(left, side * (w.w + w.walk * 0.62)))), lg = ground(p);
-          if (!lg.water && inside(p) && !onSquare(p) && lg.d > HW + ST.lane.join + 0.01) decor.push({ type: J ? 'lantern' : 'lamp', p, e: lg.h, rad: 0.004, yaw: yawOf(p, scale(left, -side)), o: r(), s: 1, g });
+          if (!lg.water && inside(p) && !onSquare(p) && lg.d > HW + ST.lane.join + 0.005) decor.push({ type: J ? 'lantern' : 'lamp', p, e: lg.h, rad: 0.002, yaw: yawOf(p, scale(left, -side)), o: r(), s: 1, g });
         }
         for (const side of [1, -1]) {
           for (let sArc = between(LIFE.house.first); sArc < len - LIFE.house.first[0];) {
             const hw = between(LIFE.house.w), hd = between(LIFE.house.d), hh = between(LIFE.house.h);
-            const at = frame(sArc + hw / 2), left = across(at.q, at.fw), off = w.w + w.walk + 0.005 + hd / 2 + r() * 0.004;
+            const at = frame(sArc + hw / 2), left = across(at.q, at.fw), off = w.w + w.walk + 0.0025 + hd / 2 + r() * 0.002;
             const p = norm(add(at.q, scale(left, side * off))), rad = Math.min(hw, hd) * 0.5;
             sArc += hw + between(LIFE.house.gap) + (r() < LIFE.house.gardens ? LIFE.house.garden : 0);   // the next house, or a garden first
-            if (sArc > len + 0.01 || !inside(p) || !clear(p, rad)) continue;
+            if (sArc > len + 0.005 || !inside(p) || !clear(p, rad)) continue;
             const hg = ground(p);
             if (hg.water || !offRoad(hg, rad) || hg.v < 0.05) continue;
             const b = baseOf(p, rad * 1.3);
             if (!b || b.steep > 0.016) continue;
-            decor.push({ type: J ? 'jhouse' : 'house', p, e: b.e, rad, yaw: yawOf(p, scale(left, -side)), o: r(), w: hw, hh, d: hd, c: rint(0, 2, r), wc: rint(0, 2, r), lit: r() < 0.8, g });
+            decor.push({ type: J ? 'jhouse' : 'house', p, e: b.e, rad, yaw: yawOf(p, scale(left, -side)), o: r(), w: hw * R, hh, d: hd * R, c: rint(0, 2, r), wc: rint(0, 2, r), lit: r() < 0.8, g });
             hold(p, rad);
           }
         }
@@ -1417,35 +1426,35 @@ function genPlanet(seed) {
       const mw = ways[0], mp = mw.pts, end = mw.ends[0] === 'cap' ? 0 : mw.ends[1] === 'cap' ? mp.length - 1 : -1;
       if (end >= 0 && mp.length > 2) {
         const inward = norm(sub(mp[end === 0 ? 2 : end - 2], mp[end])), cp = norm(add(mp[end], scale(inward, -(ST.w + ST.walk + ST.chapel))));
-        if (inside(cp) && clear(cp, 0.03)) {
-          const cg = ground(cp), b = baseOf(cp, 0.03);
-          if (!cg.water && offRoad(cg, 0.03) && b && b.steep < 0.016) {
-            decor.push({ type: J ? 'shrine' : 'chapel', p: cp, e: b.e, rad: 0.03, yaw: yawOf(cp, inward), o: r(), s: 1, g }); hold(cp, 0.03);
+        if (inside(cp) && clear(cp, 0.015)) {
+          const cg = ground(cp), b = baseOf(cp, 0.015);
+          if (!cg.water && offRoad(cg, 0.015) && b && b.steep < 0.016) {
+            decor.push({ type: J ? 'shrine' : 'chapel', p: cp, e: b.e, rad: 0.015, yaw: yawOf(cp, inward), o: r(), s: 1, g }); hold(cp, 0.015);
             if (J) {                                         // and a gate over the street's end, before the shrine
               const tp = mp[end === 0 ? 1 : end - 1];
-              decor.push({ type: 'streetTorii', p: tp, e: ground(tp).h + ST.lift, rad: 0.004, yaw: yawOf(tp, inward), o: r(), s: 1, g });
+              decor.push({ type: 'streetTorii', p: tp, e: ground(tp).h + ST.lift, rad: 0.002, yaw: yawOf(tp, inward), o: r(), s: 1, g });
             }
           }
         }
       }
-      if (r() < 0.6 && !J) { const wt = raise('waterTower', 0.018, flat, { g }, mid, 0.14); if (wt) wt.s = 0.9 + r() * 0.2; }
+      if (r() < 0.6 && !J) { const wt = raise('waterTower', 0.009, flat, { g }, mid, 0.07); if (wt) wt.s = 0.9 + r() * 0.2; }
       villages.push({ at: mid, size: main.length, g, J });
       t--;
     }
     if (villages.length && r() < 0.85 * Math.min(1, part * 1.6)) {   // a fair by the biggest village: the Ferris wheel
       const big = villages.reduce((a, b) => (b.size > a.size ? b : a));
-      if (!big.J) raise('ferris', 0.038, plain, { g: big.g }, big.at, 0.17);
+      if (!big.J) raise('ferris', 0.019, plain, { g: big.g }, big.at, 0.085);
     }
     });
 
     /* farms: a patchwork of fields with crops in rows, a barn and a silo, hay bales on the wheat, sometimes a tractor */
     const crops = biome.crops.length;
-    stages.push(() => { for (let t = many(4, 7), tries = 0; t > 0 && tries < 60; tries++) {
-      const c = site(0.05, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 25), null, 0, 0.1);
+    stages.push(() => { for (let t = many(4, 7), tries = 0; t > 0 && tries < 60 * R * R; tries++) {
+      const c = site(0.025, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 25 * R * R), null, 0, 0.05);
       if (!c) continue;
       const J = jpAt(c.p);                                     // in Japan: rice paddies and a farmhouse
-      const f0 = turnTo(c.p, unit(r)), ni = rint(2, 4, r), nj = rint(2, 3, r), a = 0.04 + r() * 0.025, b = 0.028 + r() * 0.016, gap = 0.01;
-      const g = group(c.p, Math.hypot(ni * (a + gap), nj * (b + gap)) + 0.05, 'farm'), made = [];
+      const f0 = turnTo(c.p, unit(r)), ni = rint(2, 4, r), nj = rint(2, 3, r), a = 0.02 + r() * 0.0125, b = 0.014 + r() * 0.008, gap = 0.005;
+      const g = group(c.p, Math.hypot(ni * (a + gap), nj * (b + gap)) + 0.025, 'farm'), made = [];
       for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) {
         const x = (i - (ni - 1) / 2) * (2 * a + gap), y = (j - (nj - 1) / 2) * (2 * b + gap), p = offset(c.p, f0, x, y);
         const fa = a * (0.85 + r() * 0.15), fb = b * (0.85 + r() * 0.15), fwd = turnTo(p, f0);
@@ -1456,7 +1465,7 @@ function genPlanet(seed) {
         for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]]) {
           if (!ok) break;
           const q = offset(p, fwd, u * fa, v * fb), qg = ground(q);
-          if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.012)) ok = false;
+          if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.006)) ok = false;
         }
         if (ok) for (const q of cover) if (!clear(q, cr * 0.85)) { ok = false; break; }
         if (!ok) continue;
@@ -1470,15 +1479,15 @@ function genPlanet(seed) {
       for (const fl of made) {
         if (fl.crop === 0 && !fl.paddy && r() < 0.7) for (let n = rint(2, 5, r); n > 0; n--) {
           const p = offset(fl.p, fl.f, (r() - 0.5) * fl.a * 1.6, (r() - 0.5) * fl.b * 1.6), hg = ground(p);
-          decor.push({ type: 'hay', p, e: hg.h, rad: 0.006, yaw: r() * TAU, o: r(), s: 0.85 + r() * 0.3, g });
+          decor.push({ type: 'hay', p, e: hg.h, rad: 0.003, yaw: r() * TAU, o: r(), s: 0.85 + r() * 0.3, g });
         }
       }
       const worked = made.filter((fl) => fl.crop !== 0 && !fl.paddy);
-      if (worked.length && r() < 0.75) worked[0].tractor = { speed: 0.012 + r() * 0.006, phase: r() * 100 };
-      if (J) { raise('jhouse', 0.016, flat, () => ({ g, w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true }), c.p, 0.15); continue; }
-      raise('barn', 0.03, flat, { g }, c.p, 0.16);
-      raise('silo', 0.012, flat, (p) => ({ g, s: 0.9 + r() * 0.25 }), c.p, 0.16);
-      if (r() < 0.5) raise('greenhouse', 0.022, flat, { g }, c.p, 0.17);
+      if (worked.length && r() < 0.75) worked[0].tractor = { speed: 0.006 + r() * 0.003, phase: r() * 100 };
+      if (J) { raise('jhouse', 0.008, flat, () => ({ g, w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true }), c.p, 0.075); continue; }
+      raise('barn', 0.015, flat, { g }, c.p, 0.08);
+      raise('silo', 0.006, flat, (p) => ({ g, s: 0.9 + r() * 0.25 }), c.p, 0.08);
+      if (r() < 0.5) raise('greenhouse', 0.011, flat, { g }, c.p, 0.085);
     } });
 
     /* landmarks, each where it belongs */
@@ -1491,29 +1500,29 @@ function genPlanet(seed) {
       }
       return wet >= 2 && wet <= 5 ? turnTo(p, norm(dir)) : null;
     };
-    const coast = (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && nearSea(p, 0.07);
+    const coast = (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && nearSea(p, 0.035);
     stages.push(() => {
-    for (let n = many(1, 2); n > 0; n--) raise('lighthouse', 0.016, coast, (p) => ({ yaw: yawOf(p, nearSea(p, 0.07)), s: 0.95 + r() * 0.2 }), null, 0, 0.12);
+    for (let n = many(1, 2); n > 0; n--) raise('lighthouse', 0.008, coast, (p) => ({ yaw: yawOf(p, nearSea(p, 0.035)), s: 0.95 + r() * 0.2 }), null, 0, 0.06);
     for (let n = many(1, 2); n > 0; n--) {                   // a jetty out over the water, with a crane at its end
-      raise('dock', 0.02, (g, p) => {
+      raise('dock', 0.01, (g, p) => {
         const sea = coast(g, p);
         if (!sea) return false;
-        for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.022 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.08) return false; }
+        for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.011 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.04) return false; }
         return true;
-      }, (p) => ({ yaw: yawOf(p, nearSea(p, 0.07)) }), null, 0, 0.12);
+      }, (p) => ({ yaw: yawOf(p, nearSea(p, 0.035)) }), null, 0, 0.06);
     }
     {                                                         // the highest ground: a radio mast, an observatory, a castle
       let best = [];
-      for (let k = 0; k < 160; k++) {
+      for (let k = 0; k < 160 * R * R; k++) {
         const p = somewhere();
         if (!p) continue;
         const g = ground(p);
-        if (!g.water && offRoad(g, 0.05) && g.d > HW + 0.12) best.push({ p, h: g.h });
+        if (!g.water && offRoad(g, 0.025) && g.d > HW + 0.06) best.push({ p, h: g.h });
       }
       best.sort((x, y) => y.h - x.h);
       const top = (type, rad, extra, here = (p) => !jpAt(p)) => {
         for (const c of best) {
-          if (!here(c.p) || !clear(c.p, rad + 0.05)) continue;
+          if (!here(c.p) || !clear(c.p, rad + 0.025)) continue;
           const b = baseOf(c.p, rad);
           if (!b || b.steep > (type === 'castle' || type === 'jcastle' ? 0.03 : 0.02)) continue;
           const d = Object.assign({ type, p: c.p, e: b.e, rad, yaw: r() * TAU, o: r(), s: 1 }, extra);
@@ -1522,62 +1531,62 @@ function genPlanet(seed) {
         }
         return null;
       };
-      if (r() < 0.9) top('radioMast', 0.014, {});
-      if (r() < 0.7 * part + 0.3) top('observatory', 0.026, {});
-      if (r() < 0.8) top('castle', 0.05, {});
-      if (r() < 0.8) top('jcastle', 0.05, {}, jpAt);
+      if (r() < 0.9) top('radioMast', 0.007, {});
+      if (r() < 0.7 * part + 0.3) top('observatory', 0.013, {});
+      if (r() < 0.8) top('castle', 0.025, {});
+      if (r() < 0.8) top('jcastle', 0.025, {}, jpAt);
     }
     for (let n = many(1, 2); n > 0; n--) {                   // wind turbines along a ridge
-      const c = site(0.016, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p), null, 0, 0.1);
+      const c = site(0.008, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p), null, 0, 0.05);
       if (!c) continue;
-      const g = group(c.p, 0.16, 'turbines'), f0 = turnTo(c.p, unit(r));
+      const g = group(c.p, 0.08, 'turbines'), f0 = turnTo(c.p, unit(r));
       for (let k = 0, made = 0; k < 5 && made < 4; k++) {
-        const p = offset(c.p, f0, (k - 2) * 0.05, (r() - 0.5) * 0.02);
-        if (!inside(p) || !clear(p, 0.016)) continue;
-        const tg = ground(p), b = baseOf(p, 0.012);
-        if (tg.water || !offRoad(tg, 0.03) || !b) continue;
-        decor.push({ type: 'turbine', p, e: b.e, rad: 0.016, yaw: yawOf(p, f0) + Math.PI / 2, o: r(), s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5, g });
-        hold(p, 0.016); made++;
+        const p = offset(c.p, f0, (k - 2) * 0.025, (r() - 0.5) * 0.01);
+        if (!inside(p) || !clear(p, 0.008)) continue;
+        const tg = ground(p), b = baseOf(p, 0.006);
+        if (tg.water || !offRoad(tg, 0.015) || !b) continue;
+        decor.push({ type: 'turbine', p, e: b.e, rad: 0.008, yaw: yawOf(p, f0) + Math.PI / 2, o: r(), s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5, g });
+        hold(p, 0.008); made++;
       }
     }
-    for (let n = many(1, 2); n > 0; n--) {                   // a filling station by the road, facing it
+    for (let n = byRoad(1, 2); n > 0; n--) {                  // a filling station by the road, facing it
       for (let t = 0; t < 40; t++) {
         const i = Math.floor(r() * M);
-        if (nearStart(i, 10) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || Math.abs(st.K[i]) > 3) continue;
-        const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.062)))), g = ground(p);
-        if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.05 || !clear(p, 0.034)) continue;
-        const b = baseOf(p, 0.03);
+        if (nearStart(i, 10) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || Math.abs(st.K[i]) > 6) continue;
+        const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.031)))), g = ground(p);
+        if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.025 || !clear(p, 0.017)) continue;
+        const b = baseOf(p, 0.015);
         if (!b || b.steep > 0.014) continue;
-        decor.push({ type: 'station', p, e: b.e, rad: 0.034, yaw: yawOf(p, scale(st.B[i], -side)), o: r(), s: 1 });
-        hold(p, 0.034);
+        decor.push({ type: 'station', p, e: b.e, rad: 0.017, yaw: yawOf(p, scale(st.B[i], -side)), o: r(), s: 1 });
+        hold(p, 0.017);
         break;
       }
     }
-    if (r() < 0.8) raise('factory', 0.04, (g, p) => plain(g) && !jpAt(p), {}, null, 0, 0.08);
+    if (r() < 0.8) raise('factory', 0.02, (g, p) => plain(g) && !jpAt(p), {}, null, 0, 0.04);
     for (let n = many(1, 2); n > 0; n--) {                   // a campsite: tents round a fire, at the edge of a wood
-      const c = site(0.03, (g, p) => plain(g) && zoneOf(p).woods > LIFE.woods - 0.12 && zoneOf(p).woods < LIFE.woods, null, 0, 0.08) || site(0.03, plain, null, 0, 0.08);
+      const c = site(0.015, (g, p) => plain(g) && zoneOf(p).woods > LIFE.woods - 0.12 && zoneOf(p).woods < LIFE.woods, null, 0, 0.04) || site(0.015, plain, null, 0, 0.04);
       if (!c) continue;
-      const g = group(c.p, 0.06, 'camp');
-      decor.push({ type: 'campfire', p: c.p, e: c.g.h, rad: 0.008, yaw: r() * TAU, o: r(), s: 1, g });
-      hold(c.p, 0.012);
+      const g = group(c.p, 0.03, 'camp');
+      decor.push({ type: 'campfire', p: c.p, e: c.g.h, rad: 0.004, yaw: r() * TAU, o: r(), s: 1, g });
+      hold(c.p, 0.006);
       const tents = rint(2, 3, r), a0 = r() * TAU;
       for (let k = 0; k < tents; k++) {
         const a = a0 + k * TAU / tents + (r() - 0.5) * 0.6, [t1, s1] = frameAt(c.p), dir = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
-        const p = norm(add(c.p, scale(dir, 0.03 + r() * 0.008))), tg = ground(p);
-        if (!inside(p) || tg.water || !offRoad(tg, 0.012) || !clear(p, 0.011)) continue;
-        decor.push({ type: 'tent', p, e: tg.h, rad: 0.011, yaw: yawOf(p, scale(dir, -1)), o: r(), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r), g });
-        hold(p, 0.011);
+        const p = norm(add(c.p, scale(dir, 0.015 + r() * 0.004))), tg = ground(p);
+        if (!inside(p) || tg.water || !offRoad(tg, 0.006) || !clear(p, 0.0055)) continue;
+        decor.push({ type: 'tent', p, e: tg.h, rad: 0.0055, yaw: yawOf(p, scale(dir, -1)), o: r(), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r), g });
+        hold(p, 0.0055);
       }
     }
-    if (r() < 0.75) raise('stones', 0.03, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p), {}, null, 0, 0.1);
+    if (r() < 0.75) raise('stones', 0.015, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p), {}, null, 0, 0.05);
     for (let n = many(2, 4); n > 0; n--) {                   // sunshades on a beach
-      const c = site(0.008, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004, null, 0, 0.05);
+      const c = site(0.004, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004, null, 0, 0.025);
       if (!c) continue;
       for (let k = rint(2, 4, r); k > 0; k--) {
-        const p = norm(add(c.p, scale(unit(r), 0.025))), tg = ground(p);
-        if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.01) || !clear(p, 0.008)) continue;
-        decor.push({ type: 'parasol', p, e: tg.h, rad: 0.008, yaw: r() * TAU, o: r(), s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
-        hold(p, 0.008);
+        const p = norm(add(c.p, scale(unit(r), 0.0125))), tg = ground(p);
+        if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.005) || !clear(p, 0.004)) continue;
+        decor.push({ type: 'parasol', p, e: tg.h, rad: 0.004, yaw: r() * TAU, o: r(), s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
+        hold(p, 0.004);
       }
     }
     });
@@ -1585,18 +1594,18 @@ function genPlanet(seed) {
     /* herds: a few places each herd likes to stand, out in the open; the animals walk between them, and run from cars */
     const herds = st.herds;
     const herdAt = (kind, where) => {
-      const H = LIFE.herd[kind], c = site(0.02, where, null, 0, 0.06);
+      const H = LIFE.herd[kind], c = site(0.01, where, null, 0, 0.03);
       if (!c) return;
       const spots = [c.p];
       for (let k = 0; k < 40 && spots.length < 10; k++) {
         const p = norm(add(c.p, scale(unit(r), H.roam))), g = ground(p);
-        if (inside(p) && !g.water && g.v > 0.04 && offRoad(g, 0.02) && clear(p, 0.01)) spots.push(p);
+        if (inside(p) && !g.water && g.v > 0.04 && offRoad(g, 0.01) && clear(p, 0.005)) spots.push(p);
       }
       if (spots.length < 4) return;
       const h = { kind, home: c.p, spots, n: rint(H.n[0], H.n[1], r), o: r(), g: null, seed: Math.floor(r() * 1e9) };
-      h.g = group(c.p, H.roam + 0.03, 'herd');
+      h.g = group(c.p, H.roam + 0.015, 'herd');
       herds.push(h);
-      for (const p of spots) hold(p, 0.012);
+      for (const p of spots) hold(p, 0.006);
     };
     const open = (g, p) => g.v > 0.08 && g.h < 0.03 && zoneOf(p).woods < LIFE.woods;
     stages.push(() => {
@@ -1610,7 +1619,7 @@ function genPlanet(seed) {
 
     /* the rest of the land, place by place: forest where the woods are, a patchwork of bushes, flowers and grass on the
        meadows, rocks and pines up high */
-    const N = LIFE.lattice, GOLD = Math.PI * (3 - Math.sqrt(5));
+    const N = LIFE.lattice, GOLD = Math.PI * (3 - Math.sqrt(5)), FILLS = 24;   // the lattice is filled in this many steps, one a frame in a race
     const plant = (type, p, g, rad, s, extra) => { decor.push(Object.assign({ type, p, e: g.h, rad, yaw: r() * TAU, o: r(), s, c: rint(0, 2, r) }, extra)); hold(p, rad); };
     const tryAt = (p0, jit, rad) => {
       const p = jit ? norm(add(p0, scale(unit(r), jit))) : p0;
@@ -1622,57 +1631,57 @@ function genPlanet(seed) {
     const style = () => (treeStyle === 'mixed' ? (r() < 0.5 ? 'pine' : 'round') : treeStyle);
     const fill = (from, to) => { for (let i = from; i < to; i++) {
       const y = 1 - 2 * (i + 0.5) / N, rr = Math.sqrt(1 - y * y), ph = i * GOLD;
-      const p0 = norm(add([rr * Math.cos(ph), y, rr * Math.sin(ph)], scale(unit(r), 0.018)));
+      const p0 = norm(add([rr * Math.cos(ph), y, rr * Math.sin(ph)], scale(unit(r), 0.009)));
       if (!fillable(p0)) continue;
       const g0 = ground(p0);
-      if (g0.water || g0.v < 0.055 || g0.d < HW + 0.035) continue;
+      if (g0.water || g0.v < 0.055 || g0.d < HW + 0.0175) continue;
       const z = zoneOf(p0), high = g0.h > rockLine, J = jpAt(p0);
       if (high) {                                            // up high: rocks and a few pines
         const roll = r();
-        if (roll < 0.45) { const s = 0.5 + r() * 0.8, at = tryAt(p0, 0.01, 0.03 * s); if (at) plant('rock', at.p, at.g, 0.03 * s, s); }
-        else if (roll < 0.75) { const s = 0.4 + r() * 0.25, at = tryAt(p0, 0.012, 0.016); if (at) plant('pine', at.p, at.g, 0.016, s); }
+        if (roll < 0.45) { const s = 0.5 + r() * 0.8, at = tryAt(p0, 0.005, 0.015 * s); if (at) plant('rock', at.p, at.g, 0.015 * s, s); }
+        else if (roll < 0.75) { const s = 0.4 + r() * 0.25, at = tryAt(p0, 0.006, 0.008); if (at) plant('pine', at.p, at.g, 0.008, s); }
       } else if (z.woods > LIFE.woods && J) {                // Japan's woods: cherry groves, bamboo where they are thickest
         const deep = z.woods > LIFE.woods + JP.bamboo.deep;
         for (let k = 0, n = deep ? 2 : 2 + Math.round(smooth(LIFE.woods, LIFE.woods + 0.2, z.woods)); k < n; k++) {
-          const s = deep ? between(JP.bamboo.s) : between(JP.sakura.s), rad = deep ? JP.bamboo.rad : JP.sakura.rad, at = tryAt(p0, 0.03, rad);
+          const s = deep ? between(JP.bamboo.s) : between(JP.sakura.s), rad = deep ? JP.bamboo.rad : JP.sakura.rad, at = tryAt(p0, 0.015, rad);
           if (at) plant(deep ? 'bamboo' : 'sakura', at.p, at.g, rad, s);
         }
       } else if (z.woods > LIFE.woods) {                     // forest: trees close together, a darker floor between them
         const thick = smooth(LIFE.woods, LIFE.woods + 0.2, z.woods);
         for (let k = 0, n = 2 + Math.round(thick * 2); k < n; k++) {
-          const s = 0.48 + r() * 0.3, rad = 0.0165 + 0.004 * r(), at = tryAt(p0, 0.03, rad);
+          const s = 0.48 + r() * 0.3, rad = 0.00825 + 0.002 * r(), at = tryAt(p0, 0.015, rad);
           if (at) plant(z.woods > LIFE.woods + 0.15 && treeStyle === 'mixed' ? 'pine' : style(), at.p, at.g, rad, s);
         }
-        if (r() < 0.35) { const at = tryAt(p0, 0.03, 0.008); if (at) plant('bush', at.p, at.g, 0.008, 0.7 + r() * 0.4); }
+        if (r() < 0.35) { const at = tryAt(p0, 0.015, 0.004); if (at) plant('bush', at.p, at.g, 0.004, 0.7 + r() * 0.4); }
       } else {                                               // open country: a patchwork
         const roll = r(), farmland = z.farm > LIFE.farms;
-        if (roll < (farmland ? 0.06 : 0.16)) { const s = 0.55 + r() * 0.3, at = tryAt(p0, 0.015, 0.02); if (at) plant(J ? 'sakura' : style(), at.p, at.g, 0.02, s); }
+        if (roll < (farmland ? 0.06 : 0.16)) { const s = 0.55 + r() * 0.3, at = tryAt(p0, 0.0075, 0.01); if (at) plant(J ? 'sakura' : style(), at.p, at.g, 0.01, s); }
         else if (roll < (farmland ? 0.3 : 0.42)) {
-          for (let k = rint(1, 3, r); k > 0; k--) { const at = tryAt(p0, 0.022, 0.008); if (at) plant('bush', at.p, at.g, 0.008, 0.6 + r() * 0.6); }
-        } else if (roll < (farmland ? 0.4 : 0.62)) { const at = tryAt(p0, 0.02, 0.008); if (at) plant('flowers', at.p, at.g, 0.008, 0.8 + r() * 0.5, { c: rint(0, biome.flowers.length - 1, r) }); }
-        else if (roll < 0.66 && !farmland) { const s = 0.35 + r() * 0.4, at = tryAt(p0, 0.02, 0.025 * s); if (at) plant('rock', at.p, at.g, 0.025 * s, s); }
+          for (let k = rint(1, 3, r); k > 0; k--) { const at = tryAt(p0, 0.011, 0.004); if (at) plant('bush', at.p, at.g, 0.004, 0.6 + r() * 0.6); }
+        } else if (roll < (farmland ? 0.4 : 0.62)) { const at = tryAt(p0, 0.01, 0.004); if (at) plant('flowers', at.p, at.g, 0.004, 0.8 + r() * 0.5, { c: rint(0, biome.flowers.length - 1, r) }); }
+        else if (roll < 0.66 && !farmland) { const s = 0.35 + r() * 0.4, at = tryAt(p0, 0.01, 0.0125 * s); if (at) plant('rock', at.p, at.g, 0.0125 * s, s); }
       }
       // grass everywhere it is green
-      if (!high) for (let k = z.woods > LIFE.woods ? 1 : 2; k > 0; k--) { const at = tryAt(p0, 0.03, 0.004); if (at) plant('tuft', at.p, at.g, 0.004, 0.8 + r() * 0.6); }
+      if (!high) for (let k = z.woods > LIFE.woods ? 1 : 2; k > 0; k--) { const at = tryAt(p0, 0.015, 0.002); if (at) plant('tuft', at.p, at.g, 0.002, 0.8 + r() * 0.6); }
     } };
-    for (let k = 0; k < 6; k++) stages.push(() => fill(Math.floor(N * k / 6), Math.floor(N * (k + 1) / 6)));
+    for (let k = 0; k < FILLS; k++) stages.push(() => fill(Math.floor(N * k / FILLS), Math.floor(N * (k + 1) / FILLS)));
 
     /* boats: each sails or motors round a course of its own, in open water, clear of the road and of the other courses */
     const boats = st.boats, roundAt = (b, a) => {
       const [e1, e2] = frameAt(b.p), c = Math.cos(b.rho), s = Math.sin(b.rho);
       return norm(add(scale(b.p, c), scale(add(scale(e1, Math.cos(a)), scale(e2, Math.sin(a))), s)));
     };
-    stages.push(() => { for (let want = many(3, 6), tries = 0; want > 0 && tries < 220; tries++) {
+    stages.push(() => { for (let want = many(3, 6), tries = 0; want > 0 && tries < 220 * R * R; tries++) {
       const p = somewhere();
       if (!p) continue;
       const g = ground(p);
       if (!g.water || g.v > -0.18) continue;
-      const b = { p, rho: 0.045 + r() * 0.08, kind: r() < 0.55 ? 'sail' : 'motor', dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
-      if (boats.some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < b.rho + o.rho + 0.04)) continue;
+      const b = { p, rho: 0.0225 + r() * 0.04, kind: r() < 0.55 ? 'sail' : 'motor', dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
+      if (boats.some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < b.rho + o.rho + 0.02)) continue;
       let ok = true;
       for (let k = 0; k < 28 && ok; k++) {
         const q = roundAt(b, k * TAU / 28), qg = ground(q);
-        if (!inside(q) || !qg.water || qg.v > -0.07 || qg.d < HW + 0.11) ok = false;
+        if (!inside(q) || !qg.water || qg.v > -0.07 || qg.d < HW + 0.055) ok = false;
       }
       if (!ok) continue;
       b.s = b.kind === 'sail' ? 1.3 + r() * 0.5 : 1.1 + r() * 0.35;
@@ -1692,9 +1701,9 @@ function genPlanet(seed) {
   const still = blur(first.K.map(Math.abs), 16, 1);
   let i0 = 0;                                    // the start line goes on the straightest stretch
   for (let i = 1; i < M; i++) if (still[i] < still[i0]) i0 = i;
-  const st = Object.assign({ i0, sectors, cells: new Array(8).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [] }, layTrack(sectors, i0));
+  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [] }, layTrack(sectors, i0));
   profile(st);
-  features(st, [0, 1, 2, 3, 4, 5, 6, 7], mulberry32(mixSeed(60, 0)));
+  features(st, Array.from({ length: PIECES }, (_, c) => c), mulberry32(mixSeed(60, 0)));
   growAll(st, () => true, 1, mulberry32(mixSeed(80, 0)));
 
   const lapTime = lapOf(st);
@@ -1706,7 +1715,7 @@ function genPlanet(seed) {
   for (let c = rint(2, 5); c > 0; c--) {
     let at = unit(rnd);
     for (let t = 0; t < 12 && dot(at, st.P[0]) > 0.35; t++) at = unit(rnd);   // not parked over the start line
-    clouds.push({ at, axis: unit(rnd), speed: (0.03 + rnd() * 0.05) * (rnd() < 0.5 ? -1 : 1), alt: 1.21 + rnd() * 0.07, s: 0.7 + rnd() * 0.5 });
+    clouds.push({ at, axis: unit(rnd), speed: (0.015 + rnd() * 0.025) * (rnd() < 0.5 ? -1 : 1), alt: R + 0.21 + rnd() * 0.07, s: 0.7 + rnd() * 0.5 });
   }
   const moon = rnd() < 0.55 ? { axis: norm([rnd() - 0.5, 1.4, rnd() - 0.5]), speed: 0.16 + rnd() * 0.12, r: 0.04 + rnd() * 0.025, phase: rnd() * TAU } : null;
   // Hot-air balloons fly rounds that never cross high ground; one that finds none stays home.
@@ -1721,16 +1730,16 @@ function genPlanet(seed) {
     return true;
   };
   for (let n = rint(1, 2); n > 0; n--) {
-    const bl = { at: unit(rnd), axis: unit(rnd), speed: (0.02 + rnd() * 0.03) * (rnd() < 0.5 ? -1 : 1), alt: 1.06 + rnd() * 0.026, s: 0.8 + rnd() * 0.3, c: rint(0, 1), phase: rnd() * TAU };
+    const bl = { at: unit(rnd), axis: unit(rnd), speed: (0.01 + rnd() * 0.015) * (rnd() < 0.5 ? -1 : 1), alt: R + 0.06 + rnd() * 0.026, s: 0.8 + rnd() * 0.3, c: rint(0, 1), phase: rnd() * TAU };
     let ok = clearRound(bl);
     for (let t = 0; t < 24 && !ok; t++) { bl.at = unit(sky); bl.axis = unit(sky); ok = clearRound(bl); }
     if (ok) balloons.push(bl);
   }
-  const birds = { at: unit(rnd), axis: unit(rnd), speed: 0.2 + rnd() * 0.12, alt: 1.1 + rnd() * 0.04, n: rint(3, 5) };
+  const birds = { at: unit(rnd), axis: unit(rnd), speed: 0.1 + rnd() * 0.06, alt: R + 0.1 + rnd() * 0.04, n: rint(3, 5) };
   // More birds, and a little plane that flies a round of its own above them: a draw of their own, so the rest is as it was.
   const airRnd = mulberry32(mixSeed(95, 0));
-  const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.16 + airRnd() * 0.14) * (airRnd() < 0.5 ? -1 : 1), alt: 1.08 + airRnd() * 0.05, n: rint(3, 6, airRnd) })));
-  const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.11 + airRnd() * 0.04, alt: 1.2 + airRnd() * 0.03 };
+  const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.08 + airRnd() * 0.07) * (airRnd() < 0.5 ? -1 : 1), alt: R + 0.08 + airRnd() * 0.05, n: rint(3, 6, airRnd) })));
+  const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.055 + airRnd() * 0.02, alt: R + 0.2 + airRnd() * 0.03 };
 
   // The AI drivers of this planet.
   const names = shuffle(['KIRO', 'NOVA', 'ZETA', 'ORBI', 'LUMA', 'VEGA', 'TACT', 'ECHO', 'MIRA', 'ONYX', 'PIXL', 'RUNE', 'AXIS', 'HALO']);
@@ -1738,7 +1747,7 @@ function genPlanet(seed) {
   const gaps = [1, 1.025 + rnd() * 0.03, 1.07 + rnd() * 0.05];
   const rivals = gaps.map((g, i) => ({ name: names[i] + '-' + rint(2, 99), style: styles[i], lap: lapTime * g }));
 
-  const radiusM = rint(150, 260);
+  const radiusM = rint(300, 520);           // metres in a planet radius
   // The AI's par for the endless run: how far the fastest AI driver gets before its clock runs out, on this road.
   const par = (() => {
     const g = gatesOf(st).sort((a, b) => a - b), first = g.find((i) => i > 0) ?? g[0];
@@ -1768,7 +1777,7 @@ function genPlanet(seed) {
       let growing = null;
       const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null };
       const inside = (p) => p[0] * cq[0] + p[2] * cq[2] > -0.1;
-      const eighths = [-2, -1, 0, 1].map((k) => wrapTo(q * 2 + k, 8));
+      const per = PIECES / SECTORS, pieces = Array.from({ length: per * 2 }, (_, k) => wrapTo(q * per - per + k, PIECES));
       // A draw of the new quarter: softened on its own, then beside its neighbours. One that had to be
       // flattened to fit is drawn again, and the liveliest of the draws is kept.
       let best = null;
@@ -1807,9 +1816,9 @@ function genPlanet(seed) {
             }
           },
           () => {
-            features(made, eighths, mulberry32(mixSeed(60 + q, gen)));
+            features(made, pieces, mulberry32(mixSeed(60 + q, gen)));
             // a kept bridge that reaches onto the new road is laid again, on the road as it is now
-            const doing = new Set(eighths), reaches = (br) => {
+            const doing = new Set(pieces), reaches = (br) => {
               for (let j = -BRIDGE_RAMP; j <= br.n + BRIDGE_RAMP; j++) if (doing.has(cellOf(made, br.a + j))) return true;
               return false;
             };
@@ -1829,7 +1838,7 @@ function genPlanet(seed) {
             made.boats = cur.boats.filter((b) => !b.edge.some(inside) && !inside(b.p));
             growing = grow(made, inside, 0.55, mulberry32(mixSeed(80 + q, gen)), gone);
           },
-          ...Array.from({ length: 12 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
+          ...Array.from({ length: 30 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
         ]
       };
     },
@@ -2120,6 +2129,7 @@ function initView() {
   const scene = new T3.Scene();
   const camera = new T3.PerspectiveCamera(FOV, 9 / 16, 1, 40);
   const col = (hex) => new T3.Color(hex).convertSRGBToLinear();
+  const WHITE = new T3.Color(1, 1, 1);         // a copy coloured white looks as its model does
   const rgb = (hex) => { const c = new T3.Color(hex); return [c.r, c.g, c.b]; };
   const lin = (hex) => { const c = col(hex); return [c.r, c.g, c.b]; };
   const v3 = (a) => new T3.Vector3(a[0], a[1], a[2]);
@@ -2130,7 +2140,7 @@ function initView() {
   sun.position.set(-2.6, 3.8, 3.4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.7, near: 1, far: 12 });
+  Object.assign(sun.shadow.camera, { left: -1.7 * R, right: 1.7 * R, top: 1.7 * R, bottom: -1.7 * R, near: 1, far: 12 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.012;
   scene.add(sun);
@@ -2146,14 +2156,14 @@ function initView() {
     map.encoding = T3.sRGBEncoding;
     return map;
   };
-  const blob = new T3.Mesh(new T3.PlaneGeometry(2.3, 2.3), new T3.MeshBasicMaterial({
+  const blob = new T3.Mesh(new T3.PlaneGeometry(2.3 * R, 2.3 * R), new T3.MeshBasicMaterial({
     map: disc([[0, 'rgba(' + SCENE.floorShadow + ',0.26)'], [0.5, 'rgba(' + SCENE.floorShadow + ',0.09)'], [1, 'rgba(' + SCENE.floorShadow + ',0)']]),
     transparent: true, depthWrite: false
   }));
   blob.rotation.x = -Math.PI / 2;
-  blob.position.y = -1.2;
+  blob.position.y = -1.2 * R;
   scene.add(blob);
-  const halo = new T3.Mesh(new T3.PlaneGeometry(2.7, 2.7), new T3.MeshBasicMaterial({
+  const halo = new T3.Mesh(new T3.PlaneGeometry(2.7 * R, 2.7 * R), new T3.MeshBasicMaterial({
     map: disc([[0, 'rgba(' + SCENE.halo + ',0.6)'], [0.74, 'rgba(' + SCENE.halo + ',0.55)'], [1, 'rgba(' + SCENE.halo + ',0)']]),
     transparent: true, depthWrite: false
   }));
@@ -2191,7 +2201,7 @@ function initView() {
   const SEA_RIPPLE = 'normal = normalize(normal + 0.025 * vec3(sin(vObj.y * 150.0 + uTime * 2.1), sin(vObj.z * 138.0 - uTime * 1.8), sin(vObj.x * 144.0 + uTime * 2.3)));';
   // The swell: three trains of waves, calmer in the shallows, and now and then a surge that rolls out from a point far out
   // and washes up the beaches. The boats ride the same waves (swellAt, surgeHeight).
-  const WAVES = [[[0.6, 0.2, 0.77], 34, 1.5, 0.0016], [[-0.5, 0.8, 0.33], 49, 2.0, 0.0011], [[0.1, -0.6, 0.8], 67, 2.6, 0.0007]].map(([d, kk, w, a]) => [norm(d), kk, w, a]);
+  const WAVES = [[[0.6, 0.2, 0.77], 68, 1.5, 0.0016], [[-0.5, 0.8, 0.33], 98, 2.0, 0.0011], [[0.1, -0.6, 0.8], 134, 2.6, 0.0007]].map(([d, kk, w, a]) => [norm(d), kk, w, a]);
   const SWELL = WAVES.reduce((s, x) => s + x[3], 0);
   const surgeFrom = { value: new T3.Vector4(0, 1, 0, -1000) };          // where the surge set out from (xyz), and when (w)
   const swellAt = (p, t) => { let h = 0; for (const [d, kk, w, a] of WAVES) h += a * Math.sin(kk * (p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) - w * t); return h; };
@@ -2224,6 +2234,7 @@ function initView() {
     '  float x = (acos(c) - front) / ' + f4(LIFE.surge.width) + ';',
     '  float dh = ' + f4(LIFE.surge.height) + ' * exp(-x * x) * (-2.0 * x / ' + f4(LIFE.surge.width) + ') * ' + SURGE_UP + ';',
     '  g += uSurge.xyz * (-dh / sqrt(1.0 - c * c));',
+    '  g *= ' + f4(1 / R) + ';',                                   // height per radian, over the radius: height per unit of the surface
     '  g -= sd * dot(g, sd);',
     '  normal = normalize(normalMatrix * normalize(sd - g * step(0.0, vDepth)));',
     '}'
@@ -2347,6 +2358,7 @@ function initView() {
     water: lit(std(SCENE.base, { roughness: 0.2 }), true),
     scenery: tinted(glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-windows', SCENE.windowGlow, 1.5, true)),   // shading in the model, colour per piece; windows light up at night
     sway: tinted(blown(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-sway', SWAY)),   // the same, for trees and plants
+    rock: tinted(std(SCENE.base, { vertexColors: true, roughness: 0.9 })),   // and for rocks, which keep still (a material of their own: every copy is coloured)
     built: growing(glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-built', SCENE.windowGlow, 1.5, true)),   // buildings, baked into one model
     walker: tinted(walking(std(SCENE.base, { vertexColors: true, roughness: 0.9 })), true),
     fire: new T3.MeshBasicMaterial({ color: col(SCENE.fire), transparent: true, opacity: 0.92 }),
@@ -2422,8 +2434,8 @@ function initView() {
     puff: new T3.IcosahedronGeometry(0.06, 2),
     ball: new T3.SphereGeometry(1, 24, 16),
     post: new T3.CylinderGeometry(0.009, 0.009, 0.12, 8).translate(0, 0.06, 0),
-    beam: new T3.BoxGeometry((HW + 0.02) * 2 + 0.024, 0.028, 0.016).translate(0, 0.132, 0),
-    band: new T3.BoxGeometry((HW + 0.02) * 2 - 0.012, 0.01, 0.019).translate(0, 0.112, 0),
+    beam: new T3.BoxGeometry((HW * R + 0.02) * 2 + 0.024, 0.028, 0.016).translate(0, 0.132, 0),
+    band: new T3.BoxGeometry((HW * R + 0.02) * 2 - 0.012, 0.01, 0.019).translate(0, 0.112, 0),
     head: new T3.SphereGeometry(0.02, 14, 10),
     hull: slab([[-0.03, 0.013], [-0.022, 0], [0.02, 0], [0.036, 0.013]], 0.022, 0.003),
     sail: (() => {                                // a mainsail swung a little off the hull's line, and a jib
@@ -2448,7 +2460,7 @@ function initView() {
 
 
   {
-  /* the living world's models. Each stands on y = 0 and faces +z; sizes in planet radii. A part marked keep() keeps its
+  /* the living world's models. Each stands on y = 0 and faces +z; sizes in scene units. A part marked keep() keeps its
      own colour where the rest takes the colour given to each copy; legs and arms are marked with the height they swing from. */
   const tag = (g, key, v) => { g.setAttribute(key, new T3.BufferAttribute(new Float32Array(g.attributes.position.count).fill(v), 1)); return g; };
   const keep = (g) => tag(g, 'aKeep', 1), skin = (g) => tag(g, 'aKeep', 2), limb = (g, hip) => tag(g, 'aLeg', hip);
@@ -2474,6 +2486,9 @@ function initView() {
     // trees take their leaves' colour from each copy; the trunk keeps its own
     pine: join([shade(cone(0.058, 0.075, 0.035, 7), 0.68, 0.94), shade(cone(0.046, 0.07, 0.078, 7), 0.8, 1.02), shade(cone(0.032, 0.066, 0.12, 7), 0.9, 1.12), trunk()]),
     round: join([shade(roundBall(0.05, 1, 0, 0.088, 0, 1, 0.9, 1), 0.7, 1.12), shade(roundBall(0.034, 1, 0.034, 0.068, 0.014, 1, 0.9, 1), 0.68, 1), trunk()]),
+    // a rock, and a smaller one leaning on it, coloured by each copy
+    rock: join([shade(new T3.DodecahedronGeometry(0.011, 0).scale(1.25, 0.62, 1).translate(0, 0.0025, 0), 0.72, 1.08),
+      shade(new T3.DodecahedronGeometry(0.006, 0).scale(1.1, 0.75, 1).translate(0.011, 0.0015, 0.004), 0.7, 1)]),
     bush: join([shade(roundBall(0.012, 1, 0, 0.006, 0, 1.15, 0.75, 1), 0.7, 1.1), shade(roundBall(0.008, 0, 0.009, 0.004, 0.004, 1, 0.8, 1), 0.72, 1.02)]),
     tuft: join(ringOf(3, 0.0018, (x, z, a) => shade(new T3.ConeGeometry(0.0011, 0.009, 3, 1, true).translate(0, 0.0045, 0).rotateZ(0.25).rotateY(a).translate(x, 0, z), 0.55, 1.15))),
     flowers: join(ringOf(5, 0.005, (x, z, a, k) => shade(new T3.OctahedronGeometry(0.0021, 0).translate(x * (0.6 + (k % 2) * 0.5), 0.003 + (k % 3) * 0.0012, z), 0.95, 1.1))
@@ -2634,8 +2649,8 @@ function initView() {
       own(cyl(0.0009, 0.0011, 0.022, 6, 0, 0.089), C.gold, 0.9, 1.1),
       ...[0, 1, 2].map((k) => own(cyl(0.0022, 0.0022, 0.0008, 8, 0, 0.095 + k * 0.004), C.gold, 0.9, 1))
     ]),
-    streetTorii: torii(LIFE.street.w + LIFE.street.walk + 0.002, 0.04, 0.0018),
-    roadTorii: torii(HW + 0.014, 0.085, 0.0045),
+    streetTorii: torii((LIFE.street.w + LIFE.street.walk) * R + 0.002, 0.04, 0.0018),
+    roadTorii: torii(HW * R + 0.014, 0.085, 0.0045),
     lantern: join([
       own(cyl(0.0024, 0.003, 0.0015, 6), C.stone, 0.7, 0.85), own(cyl(0.0009, 0.0011, 0.006, 6, 0, 0.0015), C.stone, 0.8, 0.95),
       own(cyl(0.0024, 0.0018, 0.0012, 6, 0, 0.0075), C.stone, 0.85, 0.95), lights(own(box(0.0028, 0.0026, 0.0028, 0, 0.01, 0), C.lamp, 1, 1)),
@@ -2819,9 +2834,9 @@ function initView() {
   const dust = [[90, 1.16, 1.3, 3, 0.9], [70, 1.24, 1.42, 1.3, 0.6]].map(([n, r0, r1, rate, couple], s) => {
     const d = points(n, 0), rnd = mulberry32(91 + s);
     for (let i = 0; i < n; i++) {
-      const y = rnd() * 2 - 1, phi = rnd() * TAU, c = Math.sqrt(1 - y * y), r = r0 + rnd() * (r1 - r0);
+      const y = rnd() * 2 - 1, phi = rnd() * TAU, c = Math.sqrt(1 - y * y), r = (r0 + rnd() * (r1 - r0)) * R;
       d.a.pos.set([c * Math.cos(phi) * r, y * r, c * Math.sin(phi) * r], i * 3);
-      d.a.size[i] = 0.02 + rnd() * 0.035;
+      d.a.size[i] = (0.02 + rnd() * 0.035) * R;
       d.a.alpha[i] = 0.4 + rnd() * 0.6;
     }
     d.pts.visible = false;
@@ -2943,6 +2958,7 @@ function initView() {
   const playerCar = makeCar(mat.player), aiCar = makeCar(mat.rival);
   const rivalCars = [aiCar, makeCar(mat.rival), makeCar(mat.rival)];
   const head = new T3.Mesh(geo.head, new T3.MeshBasicMaterial({ color: col(SCENE.builder) }));
+  head.scale.setScalar(R);                     // the AI's builder, sized for the whole planet in view
   head.visible = rivalCars[1].visible = rivalCars[2].visible = false;
   globe.add(playerCar, rivalCars[0], rivalCars[1], rivalCars[2], head, fx.pts);
 
@@ -3006,13 +3022,13 @@ function initView() {
     return mine(g);
   }
 
-  // A ball of triangles that share their corners, so the land shades smoothly: 10,242 corners, 20,480 triangles.
+  // A ball of triangles that share their corners, so the land shades smoothly: 40,962 corners, 81,920 triangles.
   const BALL = (() => {
     const t = (1 + Math.sqrt(5)) / 2;
     const verts = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm);
     let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
       [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-    for (let level = 0; level < 5; level++) {
+    for (let level = 0; level < 6; level++) {
       const mid = new Map(), next = [];
       const half = (a, b) => {
         const key = a < b ? a * 65536 + b : b * 65536 + a;
@@ -3069,8 +3085,8 @@ function initView() {
       const p = BALL.verts[i], j = i * 3;
       up[j] = p[0]; up[j + 1] = p[1]; up[j + 2] = p[2];
       // the patches of the two greens: the darker one under the woods, the lighter over the open meadows, with some of each in both
-      ground.field[i * 4 + 2] = data.noise(p, 5.3) * 0.5 + smooth(LIFE.woods - 0.08, LIFE.woods + 0.04, data.zoneOf(p).woods) * 0.6 - 0.15;
-      ground.field[i * 4 + 3] = 0.96 + 0.08 * data.noise(p, 11.7);
+      ground.field[i * 4 + 2] = data.noise(p, 10.6) * 0.5 + smooth(LIFE.woods - 0.08, LIFE.woods + 0.04, data.zoneOf(p).woods) * 0.6 - 0.15;
+      ground.field[i * 4 + 3] = 0.96 + 0.08 * data.noise(p, 23.4);
     }
     shapeGround(data.st, 0, n);
     ballNormals(ground.land, ground.normal);
@@ -3099,7 +3115,7 @@ function initView() {
 
   // Pale kerbs along the road, striped in the corners like a race track. One block of four corners per step of road.
   function kerbs(data) {
-    const pos = [], nor = [], colours = [], idx = [], hw = HW + 0.016;
+    const pos = [], nor = [], colours = [], idx = [], hw = HW + 0.008;
     const plain = col(SCENE.kerb), stripe = col(SCENE.kerbStripe), bend = blur(data.K.map(Math.abs), 6, 1);
     const edges = (i) => {
       const p = data.P[i % M], side = data.B[i % M], rr = R + 0.003 + data.E[i % M];
@@ -3107,7 +3123,7 @@ function initView() {
     };
     for (let i = 0; i < M; i++) {
       const [l0, r0] = edges(i), [l1, r1] = edges(i + 1), base = pos.length / 3;
-      const c = bend[i] > 1.1 && Math.floor(i / 4) % 2 === 0 ? stripe : plain;
+      const c = bend[i] > 2.2 && Math.floor(i / 4) % 2 === 0 ? stripe : plain;
       for (const [q, rr] of [l0, r0, l1, r1]) { pos.push(q[0] * rr, q[1] * rr, q[2] * rr); nor.push(q[0], q[1], q[2]); colours.push(c.r, c.g, c.b); }
       idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
@@ -3128,9 +3144,9 @@ function initView() {
     return basisQuat(p, add(scale(t, Math.cos(yaw)), scale(s, Math.sin(yaw))), out);
   }
 
-  /* what stands on one eighth of the road: bridges, a tunnel, a boost pad, corner signs */
-  const TUBE = { wi: HW + 0.014, hi: 0.05, seg: 10 };            // the inside of a tunnel: half its width, its height, its steps round
-  const CUTTING = { wi: HW + 0.02, wo: HW + 0.075, roof: HW + 0.085 };   // a cutting's walls, inner and outer face; how wide the roof over a tunnel is
+  /* what stands on one piece of the road: bridges, a tunnel, a boost pad, corner signs */
+  const TUBE = { wi: HW + 0.007, hi: 0.05, seg: 10 };            // the inside of a tunnel: half its width, its height, its steps round
+  const CUTTING = { wi: HW + 0.01, wo: HW + 0.0375, roof: HW + 0.0425 };   // a cutting's walls, inner and outer face; how wide the roof over a tunnel is
   const PIER_GAP = 7;                                               // samples between a bridge's piers
   const arch = (w, h, dir) => () => Array.from({ length: TUBE.seg + 1 }, (_, s) => {
     const ang = Math.PI * s / TUBE.seg;
@@ -3140,13 +3156,13 @@ function initView() {
     const cell = st.cells[c], g = new T3.Group(), out = { group: g, bridges: [], late: [], tunnel: null, geos: [] };
     const own = (shape) => { out.geos.push(shape); return shape; };
     for (const br of cell.bridges) {
-      const a = br.a - BRIDGE_RAMP, n = br.n + BRIDGE_RAMP * 2, w = HW + 0.024;
+      const a = br.a - BRIDGE_RAMP, n = br.n + BRIDGE_RAMP * 2, w = HW + 0.012;
       // where the deck stands high, its underside springs in arches from one pier to the next
       const spring = (j, e) => 0.026 * smooth(0.032, 0.05, e) * (1 - Math.sin(Math.PI * (j % PIER_GAP) / PIER_GAP));
       // the deck as one closed outline: right wall, right parapet, the floor under the road, left parapet, left wall, underside
       const deck = own(sweep(st, a, n, (j, i) => {
         const e = st.E[i], wall = e + 0.001 + 0.011 * smooth(0, 0.008, e), under = e - (0.013 + spring(j, e)) * smooth(0, 0.01, e);
-        return [[-w, under], [-w, wall], [-w + 0.007, wall], [-w + 0.007, e + 0.001], [w - 0.007, e + 0.001], [w - 0.007, wall], [w, wall], [w, under], [-w, under]];
+        return [[-w, under], [-w, wall], [-w + 0.0035, wall], [-w + 0.0035, e + 0.001], [w - 0.0035, e + 0.001], [w - 0.0035, wall], [w, wall], [w, under], [-w, under]];
       }, true));
       const red = cur.areaOf(st, st.P[wrap(br.a + (br.n >> 1))]) > AREA.japan;        // in Japan, painted vermilion
       const objs = [shadowed(new T3.Mesh(deck, red ? mat.bridgeRed : mat.bridge))], legs = [];
@@ -3154,7 +3170,7 @@ function initView() {
         const i = wrap(a + j), e = st.E[i];
         if (e < 0.016) continue;
         const tall = e - 0.013 - spring(j, e) + 0.06, q = st.P[i];
-        legs.push(new T3.BoxGeometry(HW * 1.5, tall, 0.016).translate(0, tall / 2, 0).toNonIndexed()
+        legs.push(new T3.BoxGeometry(HW * R * 1.5, tall, 0.016).translate(0, tall / 2, 0).toNonIndexed()
           .applyMatrix4(tm.compose(v3(q).multiplyScalar(R - 0.06), basisQuat(q, st.T[i], tq), ONE)));
       }
       if (legs.length) objs.push(shadowed(new T3.Mesh(own(mine(join(legs, ['position', 'normal']))), mat.pier)));
@@ -3174,7 +3190,7 @@ function initView() {
       const pos = roofG.attributes.position, field = new Float32Array(pos.count * 4), area = new Float32Array(pos.count);
       for (let v = 0; v < pos.count; v++) {                                      // coloured as the land it continues
         const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v), l = Math.hypot(x, y, z), p = [x / l, y / l, z / l], t = cur.terrainOf(st, p);
-        field.set([clamp(t.v, -0.5, 0.5), l - R, cur.noise(p, 5.3), 0.96 + 0.08 * cur.noise(p, 11.7)], v * 4);
+        field.set([clamp(t.v, -0.5, 0.5), l - R, cur.noise(p, 10.6), 0.96 + 0.08 * cur.noise(p, 23.4)], v * 4);
         area[v] = t.jp;
       }
       roofG.setAttribute('aField', new T3.BufferAttribute(field, 4));
@@ -3216,7 +3232,7 @@ function initView() {
       const i = cell.pad, p = st.P[i], b = st.B[i], t = st.T[i], rr = R + 0.0082 + st.E[i], pos = [];
       const at = (x, s) => { const q = norm(add(add(p, scale(b, x)), scale(t, s))); return [q[0] * rr, q[1] * rr, q[2] * rr]; };
       for (let k = -1; k <= 1; k++) for (const side of [1, -1]) {                // three arrowheads pointing down the road
-        const s0 = k * 0.026, a = at(side * 0.044, s0 - 0.012), tip = at(0, s0 + 0.008), top = at(0, s0 + 0.02), d = at(side * 0.044, s0);
+        const s0 = k * 0.013, a = at(side * 0.022, s0 - 0.006), tip = at(0, s0 + 0.004), top = at(0, s0 + 0.01), d = at(side * 0.022, s0);
         pos.push(...a, ...d, ...tip, ...tip, ...d, ...top);
       }
       const padG = new T3.BufferGeometry();
@@ -3247,7 +3263,7 @@ function initView() {
 
   /* ---------- the living world: what stands on the land, what moves on it, on the sea and in the air ---------- */
   // Where the land's surface is drawn: the ball's triangles, filed by place, to find the one over a point.
-  const FACE_CELL = 0.06, faceKey = (x, y, z) => ((x + 20) * 48 + (y + 20)) * 48 + (z + 20);
+  const FACE_CELL = 0.03, faceKey = (x, y, z) => ((x + 40) * 96 + (y + 40)) * 96 + (z + 40);
   const FACES = (() => {
     const ix = BALL.index, V = BALL.verts, map = new Map();
     for (let f = 0; f < ix.length; f += 3) {
@@ -3310,15 +3326,29 @@ function initView() {
     BUILT[kind] = (d) => [[geo[kind], d.s, d.s, d.s, tone.white, 0]];
   }
   let built = null;
-  function bakeBuilt(data) {
-    if (built) { world.remove(built); drop(built.geometry); }
+  // The buildings, baked into one mesh in `parts` steps (one a frame while racing) and a last one that shows it.
+  function builtSteps(data, parts) {
+    const items = data.decor.filter((d) => BUILT[d.type]), done = [], steps = [];
+    for (let k = 0; k < parts; k++) steps.push(() => done.push(bakeSome(items.slice(Math.floor(items.length * k / parts), Math.floor(items.length * (k + 1) / parts)))));
+    steps.push(() => {
+      if (built) { world.remove(built); drop(built.geometry); }
+      const n = done.reduce((s, b) => s + b.n, 0), g = mine(new T3.BufferGeometry());
+      for (const [key, size] of [['position', 3], ['normal', 3], ['color', 3], ['aGlow', 1], ['aFoot', 3], ['aBorn', 1]]) {
+        const all = new Float32Array(n * size);
+        let at = 0;
+        for (const b of done) { all.set(b[key], at); at += b.n * size; }
+        g.setAttribute(key, new T3.BufferAttribute(all, size));
+      }
+      built = shadowed(new T3.Mesh(g, mat.built));
+      built.frustumCulled = false;
+      world.add(built);
+    });
+    return steps;
+  }
+  function bakeSome(list) {
     const pieces = [];
     let n = 0;
-    for (const d of data.decor) {
-      const make = BUILT[d.type];
-      if (!make) continue;
-      for (const [g, sx, sy, sz, tint, up] of make(d)) { pieces.push({ d, g, sx, sy, sz, tint, up }); n += g.attributes.position.count; }
-    }
+    for (const d of list) for (const [g, sx, sy, sz, tint, up] of BUILT[d.type](d)) { pieces.push({ d, g, sx, sy, sz, tint, up }); n += g.attributes.position.count; }
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), colr = new Float32Array(n * 3), glow = new Float32Array(n), foot = new Float32Array(n * 3), born = new Float32Array(n);
     const m = new T3.Matrix4(), rot = new T3.Matrix4();
     let at = 0;
@@ -3340,21 +3370,12 @@ function initView() {
         born[at] = d.o;
       }
     }
-    const g = mine(new T3.BufferGeometry());
-    g.setAttribute('position', new T3.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new T3.BufferAttribute(nor, 3));
-    g.setAttribute('color', new T3.BufferAttribute(colr, 3));
-    g.setAttribute('aGlow', new T3.BufferAttribute(glow, 1));
-    g.setAttribute('aFoot', new T3.BufferAttribute(foot, 3));
-    g.setAttribute('aBorn', new T3.BufferAttribute(born, 1));
-    built = shadowed(new T3.Mesh(g, mat.built));
-    built.frustumCulled = false;
-    world.add(built);
+    return { n, position: pos, normal: nor, color: colr, aGlow: glow, aFoot: foot, aBorn: born };
   }
 
   /* trees, bushes, grass, flowers and rocks: many copies of a few models */
   const PLANTS = { pine: 'tree', round: 'tree', bush: 'bush', tuft: 'grass', flowers: 'flowers', rock: 'rock', sakura: 'blossom', bamboo: 'bamboo' };
-  const SHADE = { pine: true, round: true, rock: true, sakura: true, bamboo: true };
+  const SHADE = { pine: true, round: true, sakura: true, bamboo: true };   // (not rocks: their own colours would clash in the shadow pass with the plain copies of boats and tractors)
   const placed = new WeakMap();                // each piece's place, worked out once
   function makePlants(data) {
     if (scenery) { world.remove(scenery); sets.forEach((s) => s.mesh.dispose()); }
@@ -3366,14 +3387,14 @@ function initView() {
       const list = lists[d.type];
       if (!list) continue;
       let m = placed.get(d);
-      if (!m) { m = frameOf(d, -0.002, new T3.Matrix4()); placed.set(d, m); }
+      if (!m) { m = frameOf(d, d.type === 'rock' ? 0.002 : -0.002, new T3.Matrix4()); placed.set(d, m); }   // a rock's model is already half sunk
       const pal = tone[PLANTS[d.type]];
       list.push({ m, c: Array.isArray(pal) ? pal[d.c % pal.length] : pal, o: d.o });
     }
     for (const key in lists) {
       const items = lists[key];
       if (!items.length) continue;
-      const mesh = shadowed(new T3.InstancedMesh(geo[key], key === 'rock' ? mat.scenery : mat.sway, items.length), !!SHADE[key], true);
+      const mesh = shadowed(new T3.InstancedMesh(geo[key], key === 'rock' ? mat.rock : mat.sway, items.length), !!SHADE[key], true);
       mesh.frustumCulled = false;
       items.forEach((it, i) => mesh.setColorAt(i, it.c));
       mesh.instanceColor.needsUpdate = true;
@@ -3460,6 +3481,9 @@ function initView() {
       if (!items.length) continue;
       const mesh = shadowed(new T3.InstancedMesh(geo[key], mat.scenery, items.length), true, false);
       mesh.frustumCulled = false;
+      // White copies look as they would uncoloured, but every copy on this material must carry a colour: three r128 keeps
+      // one program per material, and copies without colours drawn with the program built for coloured ones crash it.
+      for (let i = 0; i < items.length; i++) mesh.setColorAt(i, WHITE);
       turning.push({ mesh, items });
       works.add(mesh);
     }
@@ -3509,10 +3533,9 @@ function initView() {
     };
     return { arc, len: arc[n - 1], at };
   };
-  function layPaving(data) {
+  function layPaving(data) {                   // the streets and squares
     if (paving) { world.remove(paving); drop(paving.geometry); }
-    if (farmland) { world.remove(farmland); drop(farmland.geometry); }
-    paving = farmland = null;
+    paving = null;
     const pos = [], colr = [], idx = [], ST = LIFE.street;
     const vert = (p, h, c) => { const r = R + h; pos.push(p[0] * r, p[1] * r, p[2] * r); colr.push(c[0], c[1], c[2]); return pos.length / 3 - 1; };
     const quad = (a, b, c, d) => idx.push(a, b, c, b, d, c);
@@ -3597,7 +3620,10 @@ function initView() {
       paving.frustumCulled = false;
       world.add(paving);
     }
-    // the fields: a grid over each, its crop in rows along it, its edges a little darker
+  }
+  function layFields(data) {                   // the fields: a grid over each, its crop in rows along it, its edges a little darker
+    if (farmland) { world.remove(farmland); drop(farmland.geometry); }
+    farmland = null;
     const fp = [], fc = [], fr = [], fi = [], NU = 7, NV = 5, rows = LIFE.field.rows;
     for (const f of data.fields) {
       const left = norm(cross(f.p, f.f)), base = fp.length / 3, tint = (f.paddy ? tone.paddy : tone.crops)[f.crop], vary = 0.94 + f.o * 0.1;
@@ -3898,15 +3924,16 @@ function initView() {
   const stepCost = {};                         // for tests: what the last few rounds of each step of remaking the scenery took
   function sceneryJob(data) {
     const timed = (name, f) => () => { const t = performance.now(); f(); (stepCost[name] = stepCost[name] || []).push(+(performance.now() - t).toFixed(1)); if (stepCost[name].length > 6) stepCost[name].shift(); };
-    return [timed('tones', () => tonesOf(data.biome)), timed('built', () => bakeBuilt(data)), timed('plants', () => makePlants(data)), timed('works', () => makeWorks(data)),
-      timed('paving', () => layPaving(data)), timed('life', () => makeLife(data)), timed('show', () => setScenery(grown.value))];
+    return [timed('tones', () => tonesOf(data.biome)), ...builtSteps(data, 4).map((step, k) => timed('built' + k, step)), timed('plants', () => makePlants(data)),
+      timed('works', () => makeWorks(data)), timed('paving', () => layPaving(data)), timed('fields', () => layFields(data)), timed('life', () => makeLife(data)),
+      timed('show', () => setScenery(grown.value))];
   }
   function makeScenery(data) { sceneryJob(data).forEach((step) => step()); }
 
   function layRoad(data) {                     // the road's own meshes, made again whenever the road changes
     const dashes = [];
     for (let i = 10; i < M - 12; i += 12) dashes.push([i, i + 5]);
-    const shapes = { kerb: kerbs(data), lane: strips(data, HW, 0.005, [[0, M]]), dash: strips(data, 0.004, 0.007, dashes), check: checker(data) };
+    const shapes = { kerb: kerbs(data), lane: strips(data, HW, 0.005, [[0, M]]), dash: strips(data, 0.002, 0.007, dashes), check: checker(data) };
     if (!road) {
       road = {
         kerb: shadowed(new T3.Mesh(shapes.kerb, mat.kerb), false, true),
@@ -3917,7 +3944,7 @@ function initView() {
       world.add(road.kerb, road.lane, road.dash, road.check);
     } else for (const key in shapes) { drop(road[key].geometry); road[key].geometry = shapes[key]; }
     road.dashes = dashes;
-    if (gate) { basisQuat(data.P[0], data.T[0], gate.quaternion); gate.position.copy(v3(data.P[0])); }
+    if (gate) { basisQuat(data.P[0], data.T[0], gate.quaternion); gate.position.copy(v3(data.P[0])).multiplyScalar(R); }
   }
 
   function buildWorld(data) {
@@ -3936,7 +3963,7 @@ function initView() {
     gate = new T3.Group();
     [1, -1].forEach((side) => {
       const post = shadowed(new T3.Mesh(geo.post, mat.gate)), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
-      post.position.x = pole.position.x = flag.position.x = side * (HW + 0.02);
+      post.position.x = pole.position.x = flag.position.x = side * (HW * R + 0.02);
       pole.position.y = 0.146; flag.position.y = 0.177;
       flag.rotation.y = Math.PI / 2;           // streaming back down the road
       gate.add(post, pole, flag);
@@ -3981,7 +4008,7 @@ function initView() {
     for (const bd of data.flocks) {             // birds, circling in flocks
       const pivot = new T3.Group(), axis = v3(bd.axis), go = norm(cross(bd.axis, bd.at)), side = cross(bd.at, go);
       for (let k = 0; k < bd.n; k++) {
-        const bird = new T3.Group(), at = norm(add(add(bd.at, scale(go, -0.035 * k)), scale(side, 0.03 * ((k % 2) * 2 - 1) * Math.ceil(k / 2))));
+        const bird = new T3.Group(), at = norm(add(add(bd.at, scale(go, -0.0175 * k)), scale(side, 0.015 * ((k % 2) * 2 - 1) * Math.ceil(k / 2))));
         const wings = [1, -1].map((s) => { const w = new T3.Mesh(geo.wing, mat.bird); w.scale.x = s; bird.add(w); return w; });
         bird.position.copy(v3(at)).multiplyScalar(bd.alt);
         basisQuat(at, norm(cross(bd.axis, at)), bird.quaternion);
@@ -4119,8 +4146,8 @@ function initView() {
     poseAt(data.P[0], qStart);
     globe.quaternion.copy(qStart);
     qPrev.copy(qStart); qUser.copy(qStart);
-    car.u = back(0.6); car.lat = LANE; car.slip = 0; car.roll = 0; car.speed = data.v[Math.floor(car.u)]; car.body = newBody(); car.turn = 0; car.t = 0;
-    car.me = { u: back(0.33), lat: -LANE, speed: data.v[Math.floor(back(0.33))], slip: 0, roll: 0, body: newBody(), sliding: false, turn: 0 };   // yours starts from its place on the grid
+    car.u = back(0.3); car.lat = LANE; car.slip = 0; car.roll = 0; car.speed = data.v[Math.floor(car.u)]; car.body = newBody(); car.turn = 0; car.t = 0;
+    car.me = { u: back(0.165), lat: -LANE, speed: data.v[Math.floor(back(0.165))], slip: 0, roll: 0, body: newBody(), sliding: false, turn: 0 };   // yours starts from its place on the grid
     car.parked = car.me.u;
     placeCar(playerCar, car.parked, -LANE, 0);
     placeCar(aiCar, car.u, LANE, 0);
@@ -4175,7 +4202,7 @@ function initView() {
      `orbit` the planet only grows, and past it the view comes down behind your parked car, there at 1 */
   const ZOOM = { rest: 0.3, orbit: 0.62, most: 3.1, step: 0.14, wheel: 0.0011, pinch: 0.7 };
   const RACE_ZOOM = { least: 0.6, most: 1.6, wheel: 0.0012, step: 0.15 };   // in the race: how near and far behind the car the camera may ride, and how fast the wheel and keys move it
-  const CLOSE = { alt: 0.14, back: 0.3, fov: 55, at: 0.6 };   // the look behind your car: its height and distance behind, the lens, and where the car sits down the free space
+  const CLOSE = { alt: 0.14, back: 0.15, fov: 55, at: 0.6 };   // the look behind your car: its height, and how far behind (radians round the planet), the lens, and where the car sits down the free space
   let zoom = ZOOM.rest, zoomGoal = ZOOM.rest, tiltNow = 0, yaw = 0, yawGoal = 0, near = 0, closeOn = false, offX = 0, offY = 0;
   let raceZoom = 1, raceZoomGoal = 1;           // in the race: how far behind the car the camera rides, as a share of the usual
   const qUser = new T3.Quaternion(), qHold = new T3.Quaternion(), XA = new T3.Vector3(1, 0, 0), lm = new T3.Matrix4();
@@ -4244,12 +4271,12 @@ function initView() {
       if (focus) focus.from.premultiply(dq);
       tiltNow = a;
     }
-    const dist = H / (2 * Math.tan(FOV * Math.PI / 360) * o.rp);
+    const dist = H * R / (2 * Math.tan(FOV * Math.PI / 360) * o.rp);
     camera.up.set(0, 1, 0);
     camera.position.set(0, dist * Math.sin(EL), dist * Math.cos(EL));
     camera.lookAt(0, 0, 0);
     camera.fov = FOV;
-    camera.near = Math.max(0.5, dist - 3); camera.far = dist + 5;     // room behind the planet for the sun and the moon
+    camera.near = Math.max(0.5 * R, dist - 3 * R); camera.far = dist + 5 * R;     // room behind the planet for the sun and the moon
     offX = W / 2 - fit.cx; offY = H / 2 - o.cy;
     near = clamp((zoom - ZOOM.orbit) / (1 - ZOOM.orbit), 0, 1);
     if (near > 0.0005) {
@@ -4435,15 +4462,15 @@ function initView() {
     } else if (b.phase === 'road') {
       const p = easeInOut(clamp(b.t / 3, 0, 1)), u = Math.min(p * M, M - 0.001), at = trackAt(u);
       setRoad(u);
-      head.position.set(at.p[0], at.p[1], at.p[2]).multiplyScalar(R + 0.04 + at.e);
+      head.position.set(at.p[0], at.p[1], at.p[2]).multiplyScalar(R + 0.04 * R + at.e);
       if (dragId === null && now >= quietUntil && !closeOn) {
         globe.quaternion.slerp(poseAt(at.p, qAim), 1 - Math.exp(-dt * 9));   // keep the builder at the front
         omega.set(0, 0, 0);
       }
       for (let i = 0; i < 2; i++) {
         emit([at.p[0] * (R + 0.03), at.p[1] * (R + 0.03), at.p[2] * (R + 0.03)],
-          [at.p[0] * 0.25 + jitter(0.22), at.p[1] * 0.25 + jitter(0.22), at.p[2] * 0.25 + jitter(0.22)],
-          SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.035, 0.5, -0.6, 0.7, 1);
+          [(at.p[0] * 0.25 + jitter(0.22)) * R, (at.p[1] * 0.25 + jitter(0.22)) * R, (at.p[2] * 0.25 + jitter(0.22)) * R],
+          SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.035 * R, 0.5, -0.6, 0.7 * R, 1);
       }
       const step = Math.floor(p * 14);
       if (step !== b.step) { b.step = step; b.hooks.step(step); }
@@ -4465,8 +4492,8 @@ function initView() {
         for (let i = 0; i < 54; i++) {
           const up = 0.3 + Math.random() * 0.5;
           emit([s[0] * (R + 0.05), s[1] * (R + 0.05), s[2] * (R + 0.05)],
-            [s[0] * up + jitter(0.3), s[1] * up + jitter(0.3), s[2] * up + jitter(0.3)],
-            palette[i % palette.length], 0.045, 1.1, -0.5, 1.3, 1);
+            [(s[0] * up + jitter(0.3)) * R, (s[1] * up + jitter(0.3)) * R, (s[2] * up + jitter(0.3)) * R],
+            palette[i % palette.length], 0.045 * R, 1.1, -0.5, 1.3 * R, 1);
         }
         b.phase = 'cars'; b.t = 0; b.hooks.phase('cars');
       }
@@ -4509,7 +4536,7 @@ function initView() {
       ballNormals(ground.land, ground.normal);
       sendGround();
       job.part = 2;
-    } else if (job.part === 2) {               // the new road; its bridges and tunnels follow, one eighth a frame (all out of sight)
+    } else if (job.part === 2) {               // the new road; its bridges and tunnels follow, one piece a frame (all out of sight)
       const before = cur.st.cells;
       cur.adopt(st);
       layRoad(cur);
@@ -4635,7 +4662,7 @@ function initView() {
   }
 
   /* ---------- the race: the planet rolls under a camera that rides behind your car ---------- */
-  const VIEW = { back: 0.2, alt: 0.75, fov: 50, horizon: 0.27, lowest: 0.45 };   // how far behind and above the car the camera rides, and how far down the stage the planet's edge sits
+  const VIEW = { back: 0.1, alt: 0.75, fov: 50, horizon: 0.27, lowest: 0.45 };   // how far behind (radians round the planet) and above the car the camera rides, and how far down the stage the planet's edge sits
   const INTRO = 0.9, FLY = 1.5, BEAT = 0.8;    // seconds: the view settling in, the flight down from the first screen, and each count of 3, 2, 1
   let fly = null;                              // where the camera flies down from, when the race starts from the first screen
   // Where your car is held in the scene: on the upper front of the planet, heading away over the top, so that
@@ -4645,7 +4672,7 @@ function initView() {
   basisQuat([nW.x, nW.y, nW.z], [cW.x, cW.y, cW.z], qRace);
   let kick = 0, shake = 0;
   function raceCamera(k) {                     // k runs 0 to 1 as the view settles in from higher up
-    const alt = VIEW.alt * raceZoom * (1 + (1 - k) * 1.1), behind = VIEW.back * Math.sqrt(raceZoom) + (1 - k) * 0.12;
+    const alt = VIEW.alt * raceZoom * (1 + (1 - k) * 1.1), behind = VIEW.back * Math.sqrt(raceZoom) + (1 - k) * 0.06;
     camera.position.copy(nW).multiplyScalar(Math.cos(behind)).addScaledVector(cW, -Math.sin(behind)).multiplyScalar(R + alt);
     if (shake > 0.0005) { camera.position.x += jitter(shake); camera.position.y += jitter(shake); }
     // Look so that the planet's edge ahead sits under the readout, with room for the status line and the count, on any screen.
@@ -4665,9 +4692,9 @@ function initView() {
     for (const v of veils) Object.assign(v.mat, { transparent: racing, opacity: 1, needsUpdate: true });
   }
   function sunFor(racing) {                    // in the race the shadows only need to cover the side in view, so they get sharper
-    const s = sun.shadow.camera, reach = racing ? 0.95 : 1.7;
+    const s = sun.shadow.camera, reach = racing ? 1.2 : 1.7 * R;
     s.left = s.bottom = -reach; s.right = s.top = reach;
-    if (racing) sun.target.position.copy(nW).multiplyScalar(0.62); else sun.target.position.set(0, 0, 0);
+    if (racing) sun.target.position.copy(nW).multiplyScalar(R - 0.38); else sun.target.position.set(0, 0, 0);
     sun.target.updateMatrixWorld();
     s.updateProjectionMatrix();
   }
@@ -4693,7 +4720,7 @@ function initView() {
     mode = 'race';
     Object.assign(rs, { tally: {}, phase: 'intro', intro: fly ? FLY : INTRO, t: 0, n: 0, clock: 0, gates: 0, keys: {}, paused: false, told: false, hudAt: 0, bumpAt: -1, low: false, hooks });
     job = null; queue.length = 0;
-    const slots = [0.09, 0.17, 0.25, 0.33].map(back);
+    const slots = [0.045, 0.085, 0.125, 0.165].map(back);
     rivals.length = 0;
     cur.rivals.forEach((r, k) => {
       const lane = k % 2 ? -LANE : LANE;
@@ -4783,7 +4810,7 @@ function initView() {
   // tyres can carry into everything within braking reach.
   function lookAhead(st, i, v) {
     let bend = 0, w = 0, peak = 0, s = 0;
-    const near = 0.06 + v * 0.42;
+    const near = 0.03 + v * 0.42;
     for (let j = 0; j < 120 && s < near; j++) {
       const k = (i + j) % M, f = 1 - s / near * 0.5;
       s += st.ds[k];
@@ -4795,7 +4822,7 @@ function initView() {
   // The point the driver steers for: a little way down the road, on the inside of the bend coming up.
   function pursue(st, i, v, line, o) {
     let j = i, s = 0;
-    const reach = 0.1 + v * 0.3;
+    const reach = 0.05 + v * 0.3;
     while (s < reach) { s += st.ds[j]; j = (j + 1) % M; }
     const q = norm(add(st.P[j], scale(st.B[j], line))), p = o.p, d = o.d, left = cross(p, d);
     const w = sub(q, scale(p, dot(q, p))), len = Math.hypot(w[0], w[1], w[2]) || 1e-6;
@@ -4844,6 +4871,8 @@ function initView() {
      countersteer to hold the angle the steering asks for, as a driver would, and the slide rubs off speed. Let the
      steering go and the tail comes back. */
   const CAR = DRIVE.car;
+  const carTyre = (a) => Math.sin(CAR.tyre.shape * Math.atan(CAR.tyre.stiff * a));
+  const carTyreBack = (f) => Math.tan(Math.asin(clamp(f, -0.98, 0.98)) / CAR.tyre.shape) / CAR.tyre.stiff;
   function newCar(v = 0) { return { vx: v, vy: 0, r: 0, s: 0, delta: 0, drift: 0, driftT: 0, calm: 0, hardT: 0, rear: 1, kick: 0, th: 1, ax: 0, ay: 0, om: 0, front: 0, slip: 0, ang: 0 }; }
   // One step in the car's own frame (x ahead, y to its left). steer: -1 to 1, left positive; brake, and hand the
   // handbrake, each on or off; top: its top speed here; grip: the share of grip under it.
@@ -4853,12 +4882,12 @@ function initView() {
     const on = Math.abs(steer) > Math.abs(c.s) && Math.sign(steer) === Math.sign(c.s || steer);
     const rate = on ? C.ramp[0] + (C.ramp[1] - C.ramp[0]) * clamp(v / C.ramp[3], 0, 1) : C.ramp[2];
     c.s += clamp(steer - c.s, -rate * dt, rate * dt);
-    const ang = v > 0.03 ? Math.atan2(-c.vy, Math.abs(c.vx)) : 0;       // how far the nose points left of where the car goes
+    const ang = v > 0.015 ? Math.atan2(-c.vy, Math.abs(c.vx)) : 0;      // how far the nose points left of where the car goes
     // a drift begins, holds, and ends
     c.hardT = Math.abs(c.s) > 0.9 ? c.hardT + dt : 0;
     c.calm = Math.max(0, c.calm - dt);
     if (!c.drift) {
-      const hard = c.hardT > D.hard && v > D.speed && Math.abs(c.ay) > D.pull * DRIVE.grip * grip;
+      const hard = c.hardT > D.hard && v > D.speed && Math.abs(c.ay) > D.pull * C.grip * grip;
       if ((hand && v > D.least) || hard || (!c.calm && Math.abs(c.slip) > D.loose && v > D.speed)) {
         c.drift = Math.sign(hand || hard ? c.s || ang : ang || c.s) || 1;
         c.kick = hand || hard ? C.rear.kickTime : 0;
@@ -4868,16 +4897,18 @@ function initView() {
     if (c.drift && Math.sign(ang) === -c.drift && Math.abs(ang) > D.out * 2) c.drift = -c.drift;   // the tail swung over: now a drift the other way
     const into = c.drift !== 0 && Math.sign(c.s) === c.drift && Math.abs(c.s) > 0.2;
     if (c.drift) c.driftT += dt;
-    if (c.drift && (v < D.least || (c.driftT > D.least * 2.5 && !into && !hand && Math.abs(ang) < D.out))) { c.drift = 0; c.calm = D.calm; }
+    if (c.drift && (v < D.least || (c.driftT > D.stay && !into && !hand && Math.abs(ang) < D.out))) { c.drift = 0; c.calm = D.calm; }
     // the rear tyres let go in a drift, more for a moment as it breaks loose, and most under the handbrake
     c.kick = Math.max(0, c.kick - dt);
-    const goal = hand ? C.rear.hand : !c.drift ? 1 : c.kick > 0 ? C.rear.kick : into ? C.rear.slide : C.rear.exit;
+    // past the angle the steering holds, they bite again: on the slick road a slide runs long, but it is not a spin
+    const hold = into ? D.angle[0] + (D.angle[1] - D.angle[0]) * Math.abs(c.s) : 0, past = Math.abs(ang) > hold + D.catch;
+    const goal = hand ? C.rear.hand : !c.drift ? 1 : c.kick > 0 ? C.rear.kick : into && !past ? C.rear.slide : C.rear.exit;
     c.rear += (goal - c.rear) * (1 - Math.exp(-dt * (goal < c.rear ? C.rear.drop : C.rear.back)));
     // the throttle: full, eased while a drift is held, lifted when the front cannot hold the turn, shut for the handbrake
     const th = hand || brake ? 0 : c.drift ? (into ? D.throttle : 1) : c.front > 1.02 ? C.lift : 1;
     c.th += (th - c.th) * (1 - Math.exp(-dt * 8));
     // the load on each axle, and the pull along the car
-    const g = DRIVE.grip * grip;
+    const g = C.grip * grip;
     const nf = g * Math.max(0.1, b / L - C.transfer * c.ax), nr = g * Math.max(0.1, a / L + C.transfer * c.ax);
     let fx = c.th * DRIVE.power * Math.max(0, 1 - (c.vx / top) * (c.vx / top)) - (c.vx > top ? (c.vx - top) * 1.6 : 0) - (1 - c.th) * C.roll * c.vx;
     // the brakes on all four, the handbrake on the rear; the rear's share of the pull along the car uses up its grip
@@ -4885,20 +4916,21 @@ function initView() {
     const back = Math.max(0, fx) + (stop ? Math.abs(stopped) * ((hand ? C.rear.pull * nr : 0) + (brake ? C.brake * g * (1 - C.front) : 0)) / stop : 0);
     fx -= stopped;
     const capR = nr * c.rear, latR = Math.sqrt(Math.max(0, capR * capR - (C.circle * back) ** 2));
-    const aRear = Math.atan2(c.vy - b * c.r, fwd), fyr = -latR * tyre(aRear);
+    const aRear = Math.atan2(c.vy - b * c.r, fwd), fyr = -latR * carTyre(aRear);
     // the turn the steering asks for: gripping, its share of the tightest the tyres allow at this speed; in a drift,
     // the travel's own turn and more, to bring the angle to the one the steering holds
-    const hold = into ? D.angle[0] + (D.angle[1] - D.angle[0]) * Math.abs(c.s) : 0;
-    const want = c.drift ? c.om + clamp(D.k * (c.drift * hold - ang), -D.swing, D.swing) : c.s * Math.min(C.klow * v, C.over * g / Math.max(v, 0.05));
+    const want = c.drift ? c.om + clamp(D.k * (c.drift * hold - ang), -D.swing, D.swing) : c.s * Math.min(C.klow * v, C.over * g / Math.max(v, 0.025));
     // the front wheels: the pull they must give to make that turn, and the angle that gives it
     const thF = Math.atan2(c.vy + a * c.r, fwd);
     const need = (I * C.yaw[c.drift ? 1 : 0] * (want - c.r) + b * fyr) / a;
     c.front = Math.abs(need) / nf;   // over 1: more than the front tyres can give
-    const aim = clamp(thF - tyreBack(-need / nf), -C.lock, C.lock);
+    const aim = clamp(thF - carTyreBack(-need / nf), -C.lock, C.lock);
     c.delta += clamp(aim - c.delta, -C.rate * dt, C.rate * dt);
-    const fyf = -nf * tyre(thF - c.delta), cd = Math.cos(c.delta), sd = Math.sin(c.delta);
-    // the car answers: its spin, and its speed ahead and sideways
-    const FX = fx - fyf * sd, FY = fyr + fyf * cd, r0 = c.r;
+    const fyf = -nf * carTyre(thF - c.delta), cd = Math.cos(c.delta), sd = Math.sin(c.delta);
+    // the car answers: its spin, and its speed ahead and sideways. Steered into, a drift holds its line a little better
+    // than the bare tyres would, across the way the car goes
+    const keep = into ? c.drift * D.line * g / Math.max(v, 0.01) : 0;
+    const FX = fx - fyf * sd - keep * c.vy, FY = fyr + fyf * cd + keep * c.vx, r0 = c.r;
     c.r += dt * (a * fyf * cd - b * fyr) / I;
     if (Math.abs(ang) > D.most) c.r += (c.om - Math.sign(ang) * 2 - c.r) * (1 - Math.exp(-dt * 10));   // never right round
     const vx = c.vx;
@@ -4949,20 +4981,20 @@ function initView() {
   // drifter: it comes into the tight bends faster, throws the car in with full steering and holds the slide. It passes
   // the cars in front (others: each with u and lat) on the side away from them.
   function autopilot(o, st, drifter, others = []) {
-    const c = o.car, v = Math.hypot(c.vx, c.vy), ahead = lookAhead(st, o.i, v + 0.1);
-    let line = clamp(ahead.bend * 0.0045, -0.03, 0.03);
+    const c = o.car, v = Math.hypot(c.vx, c.vy), ahead = lookAhead(st, o.i, v + 0.05);
+    let line = clamp(ahead.bend * 0.001125, -0.015, 0.015);
     for (const x of others) {
       const gap = (wrap(x.u - o.u + M / 2) - M / 2) * st.ds[o.i];
-      if (gap > -0.15 && gap < 0.35 && Math.abs(x.lat - o.lat) < 0.075) line = x.lat > 0 ? -0.045 : 0.045;
+      if (gap > -0.075 && gap < 0.175 && Math.abs(x.lat - o.lat) < 0.0375) line = x.lat > 0 ? -0.0225 : 0.0225;
     }
     const need = pursue(st, o.i, v, line, o);
-    const cap = Math.min(CAR.klow, CAR.over * DRIVE.grip / Math.max(v * v, 0.0025)), tight = Math.abs(ahead.peak) > 3.5;
+    const cap = Math.min(CAR.klow, CAR.over * CAR.grip / Math.max(v * v, 0.000625)), tight = Math.abs(ahead.peak) > 7;
     let steer;
-    if (c.drift) steer = Math.sign(need) === c.drift && Math.abs(need) * v > Math.abs(c.om) * 0.9 ? c.drift : Math.sign(need) === -c.drift && Math.abs(need) > 1 ? -c.drift * 0.5 : 0;
+    if (c.drift) steer = Math.sign(need) === c.drift && Math.abs(need) * v > Math.abs(c.om) * 0.9 ? c.drift : Math.sign(need) === -c.drift && Math.abs(need) > 2 ? -c.drift * 0.5 : 0;
     else if (drifter && tight && Math.abs(need) > cap * 0.45) steer = Math.sign(need);
     else steer = clamp(need / cap * 1.1, -1, 1);
-    const margin = drifter && tight ? 0.09 : 0.03;
-    return [steer, v > Math.sqrt(DRIVE.grip * 0.92 / Math.max(Math.abs(ahead.peak), 0.5)) + margin, false];
+    const margin = drifter && tight ? 0.045 : 0.015;
+    return [steer, v > Math.sqrt(CAR.grip * 0.92 / Math.max(Math.abs(ahead.peak), 1)) + margin, false];
   }
   // What steers the car: a finger on the left or right half of the picture, or the keys. Both halves at once brake.
   function controls() {
@@ -4990,9 +5022,9 @@ function initView() {
     if (pl.auto) [steer, brake, hand] = autopilot(pl, st, DEV.bot === 'drift', rivals);
     pl.held = steer !== 0 || brake || hand;
     // the road under the car: grass off it, walls in a tunnel, on a bridge over land and in a cutting
-    const over = Math.abs(pl.lat) - (HW + 0.012), tube = st.tun[i] > 0.6, deck = st.E[i] > 0.008, wet = deck && st.bank[i] < 1;
+    const over = Math.abs(pl.lat) - (HW + 0.006), tube = st.tun[i] > 0.6, deck = st.E[i] > 0.008, wet = deck && st.bank[i] < 1;
     const wall = tube ? CAR.walls.tube : (deck && !wet) || st.E[i] < -0.006 ? CAR.walls.side : 0;
-    let top = rs.phase === 'done' ? 0.02 : cur.vmax * 1.04;          // the clock ran out: the car rolls to a stop
+    let top = rs.phase === 'done' ? 0.01 : cur.vmax * 1.04;          // the clock ran out: the car rolls to a stop
     if (pl.boostFor > 0) { pl.boostFor -= h; top *= 1 + pl.boost; }
     if (pl.padFor > 0) { pl.padFor -= h; top *= 1 + DRIVE.pad.lift; }
     if (over > 0) { top *= DRIVE.rough; if (!pl.off) tell('off'); pl.off += h; } else pl.off = 0;
@@ -5001,10 +5033,10 @@ function initView() {
     locate();
     if (wall) {
       const blow = carWalls(pl, st.B[pl.i], wall);
-      if (blow > 0.06) { shake = Math.max(shake, Math.min(0.008, blow * 0.02)); if (rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); } }
+      if (blow > 0.03) { shake = Math.max(shake, Math.min(0.008, blow * 0.04)); if (rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); } }
     }
     pl.v = Math.hypot(c.vx, c.vy);
-    pl.d = pl.v > 0.01 ? norm(add(scale(pl.h, c.vx), scale(cross(pl.p, pl.h), c.vy))) : pl.h.slice();
+    pl.d = pl.v > 0.005 ? norm(add(scale(pl.h, c.vx), scale(cross(pl.p, pl.h), c.vy))) : pl.h.slice();
     pl.beta = c.ang; pl.steer = c.delta;
     if (rs.phase === 'go') gateAt.forEach((g, s) => { if (passed(uWas, pl.u, g)) { queue.push((s + 2) % SECTORS); checkpoint(g); } });
     pl.dist += (wrap(pl.u - uWas + M / 2) - M / 2) * st.ds[pl.i];
@@ -5027,9 +5059,9 @@ function initView() {
     // over the side of a bridge into the water; too far off the road, facing back the way it came, or stuck: back on the road
     pl.wrong = dot(pl.d, st.T[pl.i]) < -0.2 ? pl.wrong + h : 0;
     pl.stuck = pl.v < CAR.stuck[0] && rs.phase === 'go' ? pl.stuck + h : 0;
-    const out = Math.abs(pl.lat) - (HW + 0.012);
-    if (wet && Math.abs(pl.lat) > HW + 0.03) { putBack(0.9, 'splash'); return; }
-    if (out > 0.094 || pl.wrong > 0.8 || pl.stuck > CAR.stuck[1]) { putBack(0.4, 'back'); return; }
+    const out = Math.abs(pl.lat) - (HW + 0.006);
+    if (wet && Math.abs(pl.lat) > HW + 0.015) { putBack(0.9, 'splash'); return; }
+    if (out > 0.047 || pl.wrong > 0.8 || pl.stuck > CAR.stuck[1]) { putBack(0.4, 'back'); return; }
 
     // the body on its springs: it rolls out of the bend and dips its nose under braking
     const S = CAR.sway;
@@ -5041,7 +5073,7 @@ function initView() {
       if (cell.pad >= 0 && Math.abs(wrap(pl.u - cell.pad + M / 2) - M / 2) < 2.2 && Math.abs(pl.lat) < HW) { pl.padFor = DRIVE.pad.time; tell('pad'); }
     }
   }
-  const raceLine = (i) => clamp(cur.K[(i + 6) % M] * 0.004, -0.016, 0.016);   // a little inside, on the bend coming up
+  const raceLine = (i) => clamp(cur.K[(i + 6) % M] * 0.001, -0.008, 0.008);   // a little inside, on the bend coming up
   function runRival(r, h) {
     if (r.wait > 0) { r.wait -= h; return; }
     const i = wrap(Math.floor(r.u)), gap = progress(r) - progress(pl);
@@ -5052,13 +5084,13 @@ function initView() {
     for (const o of rivals.concat(pl.down > 0 ? [] : [pl])) {   // not through the car in front, yours included
       if (o === r) continue;
       const d = (wrap(o.u - r.u + M / 2) - M / 2) * cur.ds[i];
-      if (d > 0 && d < 0.22 && Math.abs(o.lat - r.lat) < 0.045) want = o.lat > 0 ? -LANE : LANE;
-      if (d > 0 && d < 0.125 && Math.abs(o.lat - r.lat) < 0.04) r.v = Math.min(r.v, o.v);
-      if (o === pl && Math.abs(d) < 0.14 && Math.abs(o.lat - r.lat) < 0.055) want = o.lat > r.lat ? -LANE * 1.2 : LANE * 1.2;   // alongside yours: room to race
+      if (d > 0 && d < 0.11 && Math.abs(o.lat - r.lat) < 0.0225) want = o.lat > 0 ? -LANE : LANE;
+      if (d > 0 && d < 0.0625 && Math.abs(o.lat - r.lat) < 0.02) r.v = Math.min(r.v, o.v);
+      if (o === pl && Math.abs(d) < 0.07 && Math.abs(o.lat - r.lat) < 0.0275) want = o.lat > r.lat ? -LANE * 1.2 : LANE * 1.2;   // alongside yours: room to race
     }
-    r.lat += (clamp(want, -HW + 0.016, HW - 0.016) - r.lat) * (1 - Math.exp(-h * 2.2)) + r.latV * h;   // and a knock carries it sideways
+    r.lat += (clamp(want, -HW + 0.008, HW - 0.008) - r.lat) * (1 - Math.exp(-h * 2.2)) + r.latV * h;   // and a knock carries it sideways
     r.latV *= Math.exp(-h * HIT_SETTLE);
-    r.lat = clamp(r.lat, -HW - 0.01, HW + 0.01);
+    r.lat = clamp(r.lat, -HW - 0.005, HW + 0.005);
     r.u += r.v / cur.ds[i] * h;
     r.dist += r.v * h;
     if (r.u >= M) { r.u -= M; r.lap++; }
@@ -5076,7 +5108,7 @@ function initView() {
   const HIT_SETTLE = 4;                        // how fast a knocked rival's sideways drift dies away (a second)
   function carHit(r) {
     const at = trackAt(r.u), p = pl.p, lt0 = cross(at.p, at.t), rp = norm(add(at.p, scale(lt0, r.lat))), d0 = sub(rp, p);
-    if (dot(d0, d0) > 0.0225) return;           // too far apart for the two boxes to touch
+    if (dot(d0, d0) > 0.005625) return;         // too far apart for the two boxes to touch
     const [HL, HWc] = CAR.half, d = sub(d0, scale(p, dot(d0, p)));
     const ha = pl.h, la = cross(p, ha), ht = norm(sub(at.t, scale(p, dot(at.t, p)))), lt = cross(p, ht);
     const hb = add(scale(ht, Math.cos(r.slip)), scale(lt, Math.sin(r.slip))), lb = cross(p, hb);
@@ -5090,7 +5122,7 @@ function initView() {
     const n = best.n, sg = (x) => (x < 0 ? -1 : 1);
     // where they touch: their corner deepest into yours, if it is inside yours, else yours deepest into theirs
     const theirs = sub(d, add(scale(hb, HL * sg(dot(hb, n))), scale(lb, HWc * sg(dot(lb, n)))));
-    const inside = Math.abs(dot(theirs, ha)) <= HL + 0.002 && Math.abs(dot(theirs, la)) <= HWc + 0.002;
+    const inside = Math.abs(dot(theirs, ha)) <= HL + 0.001 && Math.abs(dot(theirs, la)) <= HWc + 0.001;
     const cp = inside ? theirs : add(scale(ha, HL * sg(dot(ha, n))), scale(la, HWc * sg(dot(la, n))));
     pl.p = norm(add(p, scale(n, -best.deep * 0.5)));
     pl.h = norm(sub(pl.h, scale(pl.p, dot(pl.h, pl.p))));
@@ -5107,8 +5139,8 @@ function initView() {
     r.v = Math.max(0, r.v + dot(J, ht) / H.mass);
     r.latV += dot(J, lt) / H.mass;
     r.body.r += clamp(dot(cross(sub(cp, d), J), p) / CAR.gyr / H.mass, -3, 3);
-    shake = Math.max(shake, Math.min(0.006, vn * 0.02));
-    if (vn > 0.04 && rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); }
+    shake = Math.max(shake, Math.min(0.006, vn * 0.04));
+    if (vn > 0.02 && rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); }
   }
   function standings() {
     const rows = rivals.map((r) => ({ name: r.name, style: r.style, ai: true, dist: Math.max(0, r.dist) }));
@@ -5146,7 +5178,7 @@ function initView() {
   }
 
   /* skid marks: dark streaks the rear tyres leave on the road in a slide; they fade in a few seconds */
-  const REAR = { back: 0.0335, wide: 0.0205, lift: 0.0058 };   // the rear tyres: behind the car's middle, out to each side, and the marks' height over the road
+  const REAR = { back: 0.01675, wide: 0.01025, lift: 0.0058 };   // the rear tyres: behind the car's middle and out to each side (planet radii), and the marks' height over the road
   const skids = (() => {
     // N: the most pieces of mark kept, the oldest overwritten; SPAN: seconds a mark takes to fade; MARK: half a mark's width
     const N = 1200, SPAN = 6, MARK = 0.0042, pos = new Float32Array(N * 12), born = new Float32Array(N * 4).fill(-99), idx = new Uint16Array(N * 6);
@@ -5193,7 +5225,7 @@ function initView() {
       const gg = new T3.Group();
       [1, -1].forEach((side) => {
         const post = shadowed(new T3.Mesh(geo.post, mat.gate)), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
-        post.position.x = pole.position.x = flag.position.x = side * (HW + 0.02);
+        post.position.x = pole.position.x = flag.position.x = side * (HW * R + 0.02);
         pole.position.y = 0.146; flag.position.y = 0.177;
         flag.rotation.y = Math.PI / 2;
         gg.add(post, pole, flag);
@@ -5261,7 +5293,7 @@ function initView() {
 
     for (const v of veils) {                    // a cloud thins to nothing as it comes over the car, and still casts its shadow
       v.obj.getWorldPosition(wp);
-      v.mat.opacity = 1 - smooth(0.62, 0.8, wp.normalize().dot(nW));
+      v.mat.opacity = 1 - smooth(Math.cos(0.9 / R), Math.cos(0.64 / R), wp.normalize().dot(nW));
     }
     for (const cl of cells) {                   // the hill over a tunnel, and its mouths, turn to glass while you are inside it
       if (!cl.tunnel) continue;
@@ -5273,7 +5305,7 @@ function initView() {
     const lft = cross(pl.p, pl.h);
     if (!rs.paused) {
       skids.now.value = rs.clock;
-      const sliding = pl.down <= 0 && Math.abs(pl.lat) < HW && (Math.abs(pl.beta) > 0.17 || (pl.alon < -0.25 && pl.v > 0.2));
+      const sliding = pl.down <= 0 && Math.abs(pl.lat) < HW && (Math.abs(pl.beta) > 0.17 || (pl.alon < -0.125 && pl.v > 0.1));
       if (sliding) [1, -1].forEach((s, k) => {
         const q = add(add(pl.p, scale(pl.h, -REAR.back)), scale(lft, s * REAR.wide)), e = R + REAR.lift + here.e;
         skids.mark(k, scale(norm(q), e), lft);
@@ -5288,7 +5320,7 @@ function initView() {
       if (pl.off > 0) emit(rear, up(0.06), SAND.c, 0.04, 0.6, 1.4, 0.3, 0.8);
       else if (pl.charge >= 0.45) emit(rear, up(0.12), SPARKS[pl.charge >= 1 ? 2 : 0], 0.02, 0.35, -0.5, 0.6, 1);
       if (pl.off <= 0 && Math.abs(pl.beta) > 0.2) for (const s of [1, -1]) {
-        const q = add(rear, scale(lft, s * REAR.wide * 1.1));
+        const q = add(rear, scale(lft, s * REAR.wide * R * 1.1));
         emit(q, up(0.04 + Math.abs(pl.beta) * 0.05), SMOKE, 0.04 + Math.abs(pl.beta) * 0.03, 0.8, 1.8, 0, 0.5);
       }
       if (pl.boostFor > 0 || pl.padFor > 0) emit(rear, [-pl.h[0] * 0.12 + jitter(0.03), -pl.h[1] * 0.12 + jitter(0.03), -pl.h[2] * 0.12 + jitter(0.03)], SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.024, 0.3, -0.6, 0, 1);
@@ -5430,8 +5462,8 @@ function initView() {
     for (const [c, obj] of [[car, aiCar], [me, playerCar]]) {          // a puff off one rear tyre; thinner off yours when the view is behind it
       if (Math.abs(c.slip) < T.smoke) continue;
       tv.set(0, 0, 1).applyQuaternion(obj.quaternion); fb.set(1, 0, 0).applyQuaternion(obj.quaternion);
-      const at = obj.position, nn = nrm.copy(at).normalize(), sx = (Math.random() < 0.5 ? -1 : 1) * REAR.wide;
-      emit([at.x - tv.x * REAR.back + fb.x * sx + nn.x * 0.008, at.y - tv.y * REAR.back + fb.y * sx + nn.y * 0.008, at.z - tv.z * REAR.back + fb.z * sx + nn.z * 0.008],
+      const at = obj.position, nn = nrm.copy(at).normalize(), sx = (Math.random() < 0.5 ? -1 : 1) * REAR.wide * R, bk = REAR.back * R;
+      emit([at.x - tv.x * bk + fb.x * sx + nn.x * 0.008, at.y - tv.y * bk + fb.y * sx + nn.y * 0.008, at.z - tv.z * bk + fb.z * sx + nn.z * 0.008],
         [nn.x * 0.04 + jitter(0.025), nn.y * 0.04 + jitter(0.025), nn.z * 0.04 + jitter(0.025)], SMOKE, 0.03 + Math.abs(c.slip) * 0.02, 0.8, 1.8, 0, 0.45 * (c === me ? 1 - near * 0.6 : 1));
     }
   }

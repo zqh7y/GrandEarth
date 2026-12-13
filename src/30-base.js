@@ -1,26 +1,29 @@
 
 const TAU = Math.PI * 2;
-const R = 1;          // planet radius, scene units
-const HW = 0.07;      // half the track width
-const M = 720;        // track samples round the lap
+const R = 2;          // planet radius, scene units. Lengths over the planet's face are in planet radii (worked out on a
+                      // ball of radius 1); heights over it, and the models, are in scene units
+const HW = 0.035;     // half the track width
+const M = 1440;       // track samples round the lap
 const SECTORS = 4;    // the quarters the AI can remake, one at a time, while a race is on
-const KMAX = 8.5;     // the tightest bend the road may have (1 / radius)
+const PIECES = 16;    // the stretches what stands on the road is worked out in: a boost pad and two corner signs at most in
+                      // each, a tunnel at most in each two side by side; a quarter is remade with the stretches round it
+const KMAX = 17;      // the tightest bend the road may have (1 / radius)
 const BRIDGE_RAMP = 16;  // samples of road that climb onto a bridge, and come down from it
 const TUNNEL = { cut: 14, dip: 0.03, hill: 0.11 };   // a tunnel: samples of open cutting at each end, how far the road sinks, how high the hill over it stands
 // The characters a quarter of road can have, and how likely each is: how many corners it has, how tight they are
 // (1 / radius), how far its biggest corner turns (degrees), and the least straight between two corners (planet radii).
 const ROADS = {
-  sweeping: { odds: 0.3, n: [2, 3], k: [2.6, 4.2], turn: [60, 110], gap: 0.3 },
-  technical: { odds: 0.25, n: [3, 4], k: [4, 6], turn: [70, 125], gap: 0.22 },
-  fast: { odds: 0.2, n: [2, 3], k: [1.8, 3], turn: [35, 75], gap: 0.4 },
-  hairpin: { odds: 0.25, n: [3, 3], k: [5, 7], turn: [105, 136], gap: 0.3 }
+  sweeping: { odds: 0.3, n: [4, 6], k: [5.2, 8.4], turn: [60, 110], gap: 0.15 },
+  technical: { odds: 0.25, n: [6, 8], k: [8, 12], turn: [70, 125], gap: 0.11 },
+  fast: { odds: 0.2, n: [4, 6], k: [3.6, 6], turn: [35, 75], gap: 0.2 },
+  hairpin: { odds: 0.25, n: [6, 6], k: [10, 14], turn: [105, 136], gap: 0.15 }
 };
 // Japan's roads: a mountain pass (touge). More corners to a quarter and tighter, the straights between them allowed to
 // climb steeper (`head`, degrees) so a bend can turn back on itself; still a run-up between any two, to drift each one.
 const TOUGE = {
-  pass: { odds: 0.4, n: [4, 4], k: [4.4, 6.2], turn: [95, 150], gap: 0.22, head: 76 },
-  esses: { odds: 0.35, n: [4, 5], k: [3.6, 5.2], turn: [60, 110], gap: 0.21, head: 62 },
-  switchback: { odds: 0.25, n: [3, 4], k: [5.8, 7.2], turn: [128, 152], gap: 0.24, head: 80 }
+  pass: { odds: 0.4, n: [8, 8], k: [8.8, 12.4], turn: [95, 150], gap: 0.11, head: 76 },
+  esses: { odds: 0.35, n: [8, 10], k: [7.2, 10.4], turn: [60, 110], gap: 0.105, head: 62 },
+  switchback: { odds: 0.25, n: [6, 8], k: [11.6, 14.4], turn: [128, 152], gap: 0.12, head: 80 }
 };
 // The two kinds of country the AI grows, and the roads of each. Every quarter is of one kind; between two quarters the
 // land is a little of each, more sharply the higher `sharp`. While you drive, the kind the AI grows changes every `every`
@@ -30,86 +33,90 @@ const COUNTRY = { forest: ROADS, japan: TOUGE };
 const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
 // Cherry petals in Japan, round your car in a race: the chance of one each puff of the trail, how far ahead and to each
 // side, how high, how fast the wind carries them across, their size, life, and how fast they fall.
-const PETALS = { chance: 0.55, ahead: 0.3, wide: 0.12, high: [0.03, 0.09], drift: 0.025, size: 0.007, life: 2.4, fall: 0.03 };
+const PETALS = { chance: 0.55, ahead: 0.15, wide: 0.06, high: [0.03, 0.09], drift: 0.025, size: 0.007, life: 2.4, fall: 0.03 };
 // How a quarter is laid: the steepest a straight may run (degrees off along the loop), the least any corner turns
 // (degrees), the least straight at each end of a quarter, how far the levels where quarters meet go off the loop's lean,
 // the furthest any of it goes toward a pole (radians of latitude), the tightest a corner may be drawn to fit, and the
 // most a remade quarter's corners may be stretched to keep the lap as long as the first.
-const ROAD_SHAPE = { head: 68, least: 25, lead: 0.1, level: 0.3, reach: 0.75, tightest: 7.2, stretch: 1.4 };
-const LANE = 0.036;   // each car's offset from the middle of the track
+const ROAD_SHAPE = { head: 68, least: 25, lead: 0.05, level: 0.3, reach: 0.75, tightest: 14.4, stretch: 1.4 };
+const LANE = 0.018;   // each car's offset from the middle of the track
 // How the cars drive. Speeds are in planet radii a second, pulls in radii a second squared.
 const DRIVE = {
-  grip: 1.0,          // the most sideways pull the tyres give while they grip
-  slide: 1.42,        // the most they give in a drift, with the tail out
-  power: 0.44,        // the engine's pull from standstill; it fades toward top speed
-  aiGrip: 0.8, aiPower: 0.3, aiBrake: 0.5,  // the AI drivers: a little more careful in the bends
-  // a drift held this long (s) gives a boost when it ends, and held for `big` a bigger one: extra top speed, for how long
+  grip: 0.5,          // the most sideways pull the tyres give while they grip (the AI cars' bodies; your car has its own, below)
+  slide: 0.71,        // the most they give in a drift, with the tail out
+  power: 0.22,        // the engine's pull from standstill; it fades toward top speed
+  aiGrip: 0.36, aiPower: 0.15, aiBrake: 0.25,  // the AI drivers: a little more careful in the bends, on the same slick road
+  // a drift held this long (s) gives a boost when it ends, and held for `big` a bigger one: extra top speed (a share of
+  // it), for how long
   charge: 0.45, big: 1.0, boost: { small: [0.12, 0.7], big: [0.22, 1.0] },
-  pad: { lift: 0.2, time: 0.9 },   // a boost pad: extra top speed, for how long
+  pad: { lift: 0.2, time: 0.9 },   // a boost pad: extra top speed (a share of it), for how long
   rough: 0.5,         // off the road the top speed drops to this share
   // The AI drivers' cars, and both cars on the first screen: the road picks where each travels, and its body turns over
   // its tyres (per unit of mass): its front and rear axles' distance from its middle, how hard it is to
   // turn (its radius of gyration, squared), the tyres' grip curve (how stiff, and how it falls away past its peak), how
   // much load goes to the front under braking, and the most the body may turn off its travel before it is held.
-  body: { a: 0.032, b: 0.034, gyr: 0.0011, stiff: 9, shape: 1.45, transfer: 0.18, most: 1.15,
+  body: { a: 0.016, b: 0.017, gyr: 0.0003, stiff: 6, shape: 1.45, transfer: 0.36, most: 1.15,
     // in a drift the rear keeps this share of its grip, less for a moment as it breaks loose; how fast it lets go, and
     // how fast it comes back (each a second)
-    rear: { slide: 0.62, kick: 0.45, kickTime: 0.12, drop: 40, back: 5 },
+    rear: { slide: 0.6, kick: 0.45, kickTime: 0.14, drop: 40, back: 2.5 },
     // the countersteer assist: how fast it closes on the angle, and on the turn that needs (each a second; in a drift, and
     // gripping), the steering's lock and how fast it turns (radians, radians a second), and how long the driver takes to react (s)
     assist: { drift: [6, 18], grip: [9, 22], lock: 0.8, rate: 8, react: 0.05,
       // and the arcade's steadying hand on the turn (a second; in a drift, and gripping), so no slide whips the tail round
-      steady: [1.5, 6] },
+      steady: [1.2, 4.5] },
     // the angle a drift aims for, at the least and at the most the tyres pull; and a gripping car's, for each unit of pull
-    angle: [0.3, 0.68], grip: 0.05, slow: 0.15 },
+    angle: [0.36, 0.78], grip: 0.16, slow: 0.075 },
   // Your car, which you steer: a body on its tyres that goes where their grip pushes it. Its axles' distance from its
   // middle and how hard it is to turn (as the AI's body above); half its length and width, wheels and all, for what it hits.
-  car: { a: 0.032, b: 0.034, gyr: 0.0011, half: [0.055, 0.024],
+  car: { a: 0.016, b: 0.017, gyr: 0.0003, half: [0.0275, 0.012],
+    // the road is slick, like oil: the most sideways pull its tyres give; their grip curve, soft (a wide slip angle before
+    // the peak) and falling well away past it, so a slide, once begun, wants to go on
+    grip: 0.42, tyre: { stiff: 5, shape: 1.45 },
     // the steering: how fast it goes over (a second) standing, and from `ramp[3]` speed on, so a tap at speed only nudges
     // the car; how fast it comes back to the middle; the front wheels' most angle (radians) and how fast they turn (radians
     // a second); the tightest a slow car turns (1 / radius); and at speed, how much of the tyres' grip full steering asks
     // for: a little more than they have, so a bend taken too fast runs wide
-    ramp: [5, 2.6, 8, 0.45], lock: 0.62, rate: 9, klow: 8.5, over: 1.12,
+    ramp: [5, 2.6, 8, 0.225], lock: 0.62, rate: 9, klow: 17, over: 1.12,
     // how fast the wheels close on the turn the steering asks (a second; gripping, then in a drift), and below what speed
     // the tyres' angles are reckoned as at that speed
-    yaw: [18, 12], floor: 0.08,
+    yaw: [14, 12], floor: 0.04,
     // load to the front for each unit of braking; how much of the rear's grip the engine's pull uses up; the throttle a
     // driver leaves on when the front tyres cannot hold the turn; the drag with the throttle shut
-    transfer: 0.18, circle: 0.7, lift: 0.35, roll: 0.08,
+    transfer: 0.36, circle: 0.7, lift: 0.35, roll: 0.06,
     // the brakes' pull, as a share of the grip, and how much of it the front wheels take
-    brake: 0.85, front: 0.65,
+    brake: 0.6, front: 0.65,
     // the rear tyres' share of their grip: in a drift, for a moment as it breaks loose, as it straightens up, under the
     // handbrake; how fast they let go and how fast they bite again (a second); and the handbrake's pull, a share of their grip
-    rear: { slide: 0.6, kick: 0.42, kickTime: 0.14, exit: 0.8, hand: 0.35, drop: 30, back: 5, pull: 0.75 },
+    rear: { slide: 0.6, kick: 0.42, kickTime: 0.14, exit: 0.9, hand: 0.3, drop: 30, back: 2.5, pull: 0.75 },
     // a drift: it starts once the car is this fast, the steering has been full this long (s) and the tyres pull this share
     // of their grip, or when the tail has gone this far by itself (radians) and the last drift ended `calm` seconds ago;
-    // it ends below `least` speed, or, once it has lasted 2.5 times `least` seconds, when the steering no longer holds it and
+    // it ends below `least` speed, or, once it has lasted `stay` seconds, when the steering no longer holds it and
     // the angle is under `out`. Steered into, it holds an angle from the first to the second of `angle` (radians) as the
     // steering goes from none to full, closing on it at `k` a second but turning at most `swing` faster than the travel,
     // with the throttle at `throttle`, so the slide rubs off speed and the line tightens; never more than `most` sideways
-    drift: { speed: 0.26, hard: 0.15, pull: 0.72, loose: 0.32, calm: 0.3, least: 0.1, out: 0.12, angle: [0.38, 0.7], k: 3.5, swing: 2.4, throttle: 0.6, most: 1.15 },
+    drift: { speed: 0.13, hard: 0.15, pull: 0.72, loose: 0.32, calm: 0.3, least: 0.05, stay: 0.25, out: 0.12, angle: [0.38, 0.7], catch: 0.15, line: 0.15, k: 3.5, swing: 2.4, throttle: 0.6, most: 1.15 },
     // the grip left on the grass; a wall's and another car's bounce and rub, and the other cars' weight against yours
-    grass: 0.72, wall: { give: 0.25, rub: 0.35 }, hit: { give: 0.3, rub: 0.3, mass: 1.2 },
+    grass: 0.65, wall: { give: 0.25, rub: 0.35 }, hit: { give: 0.3, rub: 0.3, mass: 1.2 },
     // how far from the road's middle a tunnel's walls stand at the car's height, and a bridge's parapets or a cutting's walls
-    walls: { tube: 0.074, side: 0.088 },
+    walls: { tube: 0.037, side: 0.044 },
     // steps of the car a second; below what speed, for how long (s), a car counts as stuck and is put back on the road
-    steps: 240, stuck: [0.05, 1.2],
+    steps: 240, stuck: [0.025, 1.2],
     // the body on its springs: it rolls out of a bend by `roll` for its pull, at most `most` (radians), on a spring this
     // stiff and damped; it dips its nose by `pitch` for its braking, at most `dip`, taking it up at `rate` a second
-    sway: { roll: 0.055, most: 0.085, spring: 150, damp: 9, pitch: 0.09, dip: 0.045, rate: 9 } }
+    sway: { roll: 0.13, most: 0.1, spring: 90, damp: 5, pitch: 0.2, dip: 0.05, rate: 6 } }
 };
 // The AI drivers' drifts: the least speed for one, how much of their grip a bend must ask before the tail goes, how much
 // sooner (and further) the drift artist goes, and their angle for the pull, as a share of a drift's widest.
 // hold: a slide, once begun, lasts until the pull falls below this share of where it began. turnIn: how fast (a second)
 // an AI car's body takes up the bend's turn; quicker, and a sharp bend spins it.
 // roll: the body leans out of a bend by `lean` for its pull, at most `most` (radians), taking it up at `rate` a second.
-const AI_DRIFT = { least: 0.2, from: 0.7, artist: 1.5, angle: 1.4, hold: 0.6, turnIn: 4, roll: { lean: 0.055, most: 0.085, rate: 8 } };
+const AI_DRIFT = { least: 0.1, from: 0.6, artist: 1.5, angle: 1.4, hold: 0.5, turnIn: 4, roll: { lean: 0.11, most: 0.085, rate: 8 } };
 // The first screen's tandem: the two cars `gap` apart along the road, the lead changing hands every pi/`swap` seconds.
-// The one that should be further on drives up to `most` faster for each `pull` of the gap it is out, the one that should
-// be behind as much slower; within `pass` of each other they come out side by side, fully by `close` of it. They drift
+// The one that should be further on drives faster by `pull` for each planet radius of the gap it is out, at most `most`
+// faster (shares of its speed), the one that should be behind as much slower; within `pass` of each other they come out side by side, fully by `close` of it. They drift
 // sooner (`from` of the grip) and wider (`angle`) than in a race, for the show; smoke and marks past `smoke` of slide.
 // Driven in steps of `step` seconds, a puff every `puff`, and they find their line at `lane` a second.
-const TANDEM = { gap: 0.14, swap: 0.15, pull: 0.6, most: 0.1, pass: 0.16, close: 0.7, from: 0.5, angle: 1.9, smoke: 0.17, step: 1 / 120, puff: 0.05, lane: 3 };
+const TANDEM = { gap: 0.07, swap: 0.15, pull: 1.2, most: 0.1, pass: 0.08, close: 0.7, from: 0.5, angle: 1.9, smoke: 0.17, step: 1 / 120, puff: 0.05, lane: 3 };
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
@@ -125,57 +132,58 @@ const RUN = {
   least: 0.9,         // ... down to this share
   low: 5              // seconds left when the clock turns urgent
 };
-// The living world: how thickly the land is filled in, and the sizes and speeds of what lives on it (planet radii, seconds).
+// The living world: how thickly the land is filled in, and the sizes and speeds of what lives on it: lengths over the land
+// and speeds in planet radii (and seconds), heights and the models' sizes in scene units.
 const LIFE = {
-  lattice: 4600,        // places looked at over the whole planet when the land is filled in, about 0.05 apart
+  lattice: 18400,       // places looked at over the whole planet when the land is filled in, about 0.026 apart
   woods: 0.1,           // where the forest noise is above this, there is forest
   farms: 0.14,          // where the farm noise is above this (and no forest), farmland
   // Japan's own: how many of each a quarter grows ([least, most]), how much room each takes, its size, and how far it
   // keeps (`out`) from the road; a gate over the road needs a stretch no bendier than `bend`, `clear` samples from a
   // checkpoint, and `room` round it. Bamboo grows where the woods are `deep` past their edge. The farmhouse's size.
   japan: {
-    volcano: { n: [1, 1], rad: 0.07, s: [0.85, 1.15], out: 0.2 },
-    pagoda: { n: [1, 2], rad: 0.02, s: [0.9, 1.15], square: 0.55, out: 0.06 },
-    koi: { n: [2, 4], rad: 0.014, out: 0.05 },
-    gate: { n: [2, 3], rad: 0.02, room: 0.05, bend: 2.5, clear: 24 },
-    sakura: { rad: 0.018, s: [0.5, 0.8] },
-    bamboo: { rad: 0.012, s: [0.38, 0.52], deep: 0.12 },
+    volcano: { n: [1, 1], rad: 0.035, s: [0.85, 1.15], out: 0.1 },
+    pagoda: { n: [1, 2], rad: 0.01, s: [0.9, 1.15], square: 0.55, out: 0.03 },
+    koi: { n: [2, 4], rad: 0.007, out: 0.025 },
+    gate: { n: [2, 3], rad: 0.01, room: 0.025, bend: 5, clear: 24 },
+    sakura: { rad: 0.009, s: [0.5, 0.8] },
+    bamboo: { rad: 0.006, s: [0.38, 0.52], deep: 0.12 },
     deer: [2, 3],
     farmhouse: { w: 0.026, h: 0.013, d: 0.02 }
   },
   // a street: half its width, each pavement, the spacing of its points, how far it stands off the ground, the kerb's step;
   // the round paved square where streets cross (its radius, how far it stands over the pavements, its border of kerbstones),
   // the shade tree in a second square, and the room a chapel takes beyond a street's end
-  street: { w: 0.017, walk: 0.0105, step: 0.018, lift: 0.0016, curb: 0.0016, plaza: 0.046, plazaLift: 0.0004, border: 0.86, shade: 0.55, chapel: 0.034,
+  street: { w: 0.0085, walk: 0.00525, step: 0.009, lift: 0.0016, curb: 0.0016, plaza: 0.023, plazaLift: 0.0004, border: 0.86, shade: 0.55, chapel: 0.017,
     // the lane on to the race road: its most steps, the most it turns in one, where it stops past the road's edge (just
     // outside the kerb), how far off square it may meet the road, how many road samples round the join must be plain,
     // how far the road may move from its end before the village is made again, and the highest ground it crosses
-    lane: { most: 26, turn: 0.3, join: 0.018, slant: 0.5, calm: 5, miss: 0.006, high: 0.045 } },
+    lane: { most: 26, turn: 0.3, join: 0.009, slant: 0.5, calm: 5, miss: 0.003, high: 0.045 } },
   // villages: how many on a planet; the main street's length (and the least worth building); cross streets' lengths,
   // the least, and how often one is left out
-  village: { n: [3, 5], main: [0.14, 0.24], least: 0.13, side: [0.09, 0.16], sideLeast: 0.08, skip: 0.15 },
+  village: { n: [3, 5], main: [0.07, 0.12], least: 0.065, side: [0.045, 0.08], sideLeast: 0.04, skip: 0.15 },
   // along a street: where the first house stands, the gap to the next, how often a garden comes first (and its width); a house's width, depth and height
-  house: { first: [0.012, 0.032], gap: [0.005, 0.013], garden: 0.03, gardens: 0.14, w: [0.032, 0.048], d: [0.03, 0.044], h: [0.028, 0.052] },
-  lampGap: 0.07,        // and the street lamps
+  house: { first: [0.006, 0.016], gap: [0.0025, 0.0065], garden: 0.015, gardens: 0.14, w: [0.016, 0.024], d: [0.015, 0.022], h: [0.028, 0.052] },
+  lampGap: 0.035,       // and the street lamps
   field: { lift: 0.0013, rows: 9 },
   herd: {               // how many in a herd, how far they roam from home, how fast they walk and run
-    sheep: { n: [4, 8], roam: 0.065, walk: 0.012, run: 0.06, size: 1.15, rest: [1.5, 6.5] },   // and how big each is drawn, and how long it stands between walks
-    cow: { n: [3, 5], roam: 0.075, walk: 0.009, run: 0.045, size: 1.15, rest: [1.5, 6.5] },
-    deer: { n: [2, 4], roam: 0.14, walk: 0.02, run: 0.11, size: 1.15, rest: [1.5, 6.5] },
-    rabbit: { n: [2, 5], roam: 0.05, walk: 0.016, run: 0.08, size: 1.25, rest: [0.4, 1.9] }
+    sheep: { n: [4, 8], roam: 0.0325, walk: 0.006, run: 0.03, size: 1.15, rest: [1.5, 6.5] },   // and how big each is drawn, and how long it stands between walks
+    cow: { n: [3, 5], roam: 0.0375, walk: 0.0045, run: 0.0225, size: 1.15, rest: [1.5, 6.5] },
+    deer: { n: [2, 4], roam: 0.07, walk: 0.01, run: 0.055, size: 1.15, rest: [1.5, 6.5] },
+    rabbit: { n: [2, 5], roam: 0.025, walk: 0.008, run: 0.04, size: 1.25, rest: [0.4, 1.9] }
   },
-  spread: 0.012,        // how far from a grazing spot (or a spot it runs to) an animal stops
-  flee: 0.17,           // a car this close sends animals running
-  boat: { sail: 0.013, motor: 0.032 },   // speed round a boat's course
-  wake: { stern: 0.032, every: { sail: 0.16, motor: 0.07 }, size: { sail: 0.011, motor: 0.016 } },   // the foam behind a boat: how far back, how often, how big
-  walker: { speed: 0.011, stride: 0.0045, bob: 0.0004 },   // people strolling along a pavement: speed, the length of a step, the lift of each step
+  spread: 0.006,        // how far from a grazing spot (or a spot it runs to) an animal stops
+  flee: 0.085,          // a car this close sends animals running
+  boat: { sail: 0.0065, motor: 0.016 },   // speed round a boat's course
+  wake: { stern: 0.016, every: { sail: 0.16, motor: 0.07 }, size: { sail: 0.011, motor: 0.016 } },   // the foam behind a boat: how far back, how often, how big
+  walker: { speed: 0.0055, stride: 0.00225, bob: 0.0004 },   // people strolling along a pavement: speed, the length of a step, the lift of each step
   tractor: { size: 1.1, dust: 0.5, dustAt: 0.022 },        // drawn this big; a puff of dust this often, this high
   smoke: { house: { every: 3.2, size: 0.026 }, factory: { every: 0.45, size: 0.034 }, camp: { every: 0.7, size: 0.014 }, volcano: { every: 1.1, size: 0.05 } },
   // now and then a wave rolls out over the sea from a point far out: how often (the first after `first` s, then every
   // `every` s give or take `jitter` of it), how fast and wide and high, how soon it is up, and over what distance it dies away
-  surge: { every: 14, first: 6, jitter: 0.3, speed: 0.11, width: 0.03, height: 0.006, rise: 0.06, fade: [0.6, 1.4] }
+  surge: { every: 14, first: 6, jitter: 0.3, speed: 0.055, width: 0.015, height: 0.006, rise: 0.03, fade: [0.3, 0.7] }
 };
-const SEA = -0.016;    // the sea's surface, measured from the planet's radius
+const SEA = -0.016;    // the sea's surface, measured from the planet's radius (scene units)
 const FOAM = 0.018;    // how deep the seabed is where the shore foam ends
 const DEFAULT_SEED = 2607;
 const PLACES = ['1st', '2nd', '3rd', '4th'];

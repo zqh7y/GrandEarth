@@ -28,10 +28,10 @@ function genPlanet(seed) {
   const biome = pick(BIOMES);
 
   const tilt = { a: 0.1 + rnd() * 0.22, p: rnd() * TAU };
-  const freq = 1.5 + rnd() * 0.9, sea = -0.2 + rnd() * 0.18, peak = 0.1 + rnd() * 0.07, vmax = 0.46 + rnd() * 0.06;
+  const freq = 1.5 + rnd() * 0.9, sea = -0.2 + rnd() * 0.18, peak = 0.1 + rnd() * 0.07, vmax = 0.23 + rnd() * 0.03;
   const treeStyle = pick(['pine', 'round', 'mixed']);
   const detail = makeNoise((seed * 7919 + 13) | 0), polar = makeNoise(mixSeed(40, 0)), woodsN = makeNoise(mixSeed(41, 0)), farmN = makeNoise(mixSeed(42, 0));
-  const span = TAU / SECTORS, EIGHTH = M / 8;
+  const span = TAU / SECTORS, PIECE = M / PIECES;
   const centres = Array.from({ length: SECTORS }, (_, s) => [Math.cos(s * span), 0, Math.sin(s * span)]);
 
   /* the road */
@@ -49,9 +49,9 @@ function genPlanet(seed) {
   const drawCorners = (C, r, ya, yb, X) => {
     const within = ([lo, hi]) => lo + r() * (hi - lo), c = rint(C.n[0], C.n[1], r), segs = c - 1, head = (C.head || ROAD_SHAPE.head) * DEG;
     // how far along the loop each straight between corners runs, and the lead in and out
-    const lead = [ROAD_SHAPE.lead + r() * 0.2, ROAD_SHAPE.lead + r() * 0.2], wt = Array.from({ length: segs }, () => 0.6 + r());
+    const lead = [ROAD_SHAPE.lead + r() * 0.1, ROAD_SHAPE.lead + r() * 0.1], wt = Array.from({ length: segs }, () => 0.6 + r());
     const room = X - lead[0] - lead[1], sum = wt.reduce((x, y) => x + y, 0);
-    if (room < 0.3 * segs) return null;
+    if (room < 0.15 * segs) return null;
     const dx = wt.map((w) => room * w / sum);
     // the straights' headings: each turns the other way from the last as often as not; the last makes the quarter end at its level
     const psi = [];
@@ -74,7 +74,7 @@ function genPlanet(seed) {
     for (let it = 0; it < 12 && !fits(); it++) for (let j = 0; j < c; j++) k[j] = Math.min(ROAD_SHAPE.tightest, k[j] * 1.12);
     if (!fits()) return null;
     // walk it: straight, arc, straight, ... sampled finely along the way
-    const xs = [], ys = [], step = 0.004;
+    const xs = [], ys = [], step = 0.002;
     let px = -X / 2, py = ya, dir = 0;
     const go = (len) => { const n = Math.max(1, Math.ceil(len / step)); for (let i = 1; i <= n; i++) { xs.push(px + Math.cos(dir) * len * i / n); ys.push(py + Math.sin(dir) * len * i / n); } px += Math.cos(dir) * len; py += Math.sin(dir) * len; };
     const bend = (t, kk) => {
@@ -90,7 +90,7 @@ function genPlanet(seed) {
       bend(turns[j], k[j]);
     }
     go(X / 2 - px);
-    if (Math.abs(py - yb) > 0.01) return null;
+    if (Math.abs(py - yb) > 0.005) return null;
     return { xs, ys, top: Math.max(...ys), low: Math.min(...ys), corners: c, k };
   };
   // One quarter's own corners and its own land, in a character of its own (ROADS, or TOUGE in Japan). `gen` counts how
@@ -175,7 +175,7 @@ function genPlanet(seed) {
     const at = [];
     for (let i = 0; i < M; i++) {
       const a = Math.abs(K[i]);
-      if (a < 1.2) continue;
+      if (a < 2.4) continue;
       let top = Math.abs(K[(i - 1 + M) % M]) < a;
       for (let d = -8; d <= 8 && top; d++) if (d && Math.abs(K[(i + d + M) % M]) > a) top = false;
       if (top) at.push(i);
@@ -185,7 +185,7 @@ function genPlanet(seed) {
   // How the fastest AI drives it: as fast as its tyres allow in each bend, braking before it and
   // accelerating out of it as hard as its car can.
   const profile = (st) => {
-    const v = st.K.map((k) => Math.min(vmax, Math.sqrt(DRIVE.aiGrip / Math.max(Math.abs(k), 0.05))));
+    const v = st.K.map((k) => Math.min(vmax, Math.sqrt(DRIVE.aiGrip / Math.max(Math.abs(k), 0.1))));
     for (let j = 2 * M - 1; j >= 0; j--) { const i = j % M, nx = v[(i + 1) % M]; v[i] = Math.min(v[i], Math.sqrt(nx * nx + 2 * DRIVE.aiBrake * st.ds[i])); }
     for (let j = 0; j < 2 * M; j++) { const i = j % M, pv = (i + M - 1) % M; v[i] = Math.min(v[i], Math.sqrt(v[pv] * v[pv] + 2 * DRIVE.aiPower * st.ds[pv])); }
     st.v = blur(v, 2, 1);
@@ -231,11 +231,11 @@ function genPlanet(seed) {
     if (flat > 0.36) w = Math.min(w, Math.ceil((0.17 + Math.asin(0.36 / flat)) * M / TAU));
     const ic = Math.round(Math.atan2(p[2], p[0]) * M / TAU) - st.i0;
     let best = -2, bi = 0;
-    for (let j = -w; j <= w; j += 2) {
+    for (let j = -w; j <= w; j += 4) {
       const i = wrap(ic + j), q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
       if (d > best) { best = d; bi = i; }
     }
-    for (const j of [bi + M - 1, bi + 1]) {
+    for (const j of [bi + M - 3, bi + M - 2, bi + M - 1, bi + 1, bi + 2, bi + 3]) {
       const i = j % M, q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
       if (d > best) { best = d; bi = i; }
     }
@@ -245,29 +245,29 @@ function genPlanet(seed) {
   };
   const terrainOf = (st, p) => {
     const near = nearest(st, p), d = near.d, i = near.i;
-    let bank = 0.12 - 2.5 * Math.max(0, d - (HW + 0.04));                 // the road's own strip of land, falling away gently on both sides
-    if (d < 0.2) bank -= (1 - st.bank[i]) * 0.7;                          // no strip of land under a bridge
+    let bank = 0.12 - 5 * Math.max(0, d - (HW + 0.02));                 // the road's own strip of land, falling away gently on both sides
+    if (d < 0.1) bank -= (1 - st.bank[i]) * 0.7;                          // no strip of land under a bridge
     const lv = Math.max(levelOf(st.sectors, p), bank), jp = areaOf(st.sectors, p);
     if (lv < 0) return { water: true, h: -0.05 * Math.sqrt(Math.min(1, -lv / 0.4)), v: lv, d, i, jp };   // a short beach, then the seabed falls away
-    const open = smooth(HW + 0.05, HW + 0.26, d);                         // 0 beside the road, 1 in open country
-    const hills = 0.012 * smooth(0.05, 0.3, lv) * (0.6 + 0.4 * detail(p, 6.1));
-    const ridge = 1 - Math.abs(detail(p, 7.5));                           // sharp crests, soft valleys
+    const open = smooth(HW + 0.025, HW + 0.13, d);                         // 0 beside the road, 1 in open country
+    const hills = 0.012 * smooth(0.05, 0.3, lv) * (0.6 + 0.4 * detail(p, 12.2));
+    const ridge = 1 - Math.abs(detail(p, 15));                           // sharp crests, soft valleys
     const peaks = Math.pow(smooth(0.2, 0.7, lv), 1.5) * peak * (0.4 + 0.6 * ridge * ridge) * (1 + (AREA.peaks - 1) * jp);
     let h = (hills + peaks) * open, top = h;
-    const over = d < 0.4 ? st.hill[i] : 0;
+    const over = d < 0.2 ? st.hill[i] : 0;
     if (over > 0) {                               // the hill a tunnel runs under, and the cutting down to its mouths
-      const mount = TUNNEL.hill * over * (1 - smooth(0.12, 0.34, d)) * (0.84 + 0.16 * detail(p, 9.3)) * smooth(0.02, 0.2, lv);
+      const mount = TUNNEL.hill * over * (1 - smooth(0.06, 0.17, d)) * (0.84 + 0.16 * detail(p, 18.6)) * smooth(0.02, 0.2, lv);
       top = Math.max(h, mount);
       const floor = Math.min(0, st.E[i]) - 0.003;
-      h = floor + (top - floor) * smooth(HW + 0.03, HW + 0.075, d);
+      h = floor + (top - floor) * smooth(HW + 0.015, HW + 0.0375, d);
     }
     return { water: false, h, top, v: lv, d, i, jp };
   };
 
-  /* what stands on the road: bridges over water, a tunnel, a boost pad and corner signs, worked out eighth by eighth */
-  const deckTop = (len) => clamp(0.05 + 0.03 * len, 0.055, 0.07);     // how high a bridge's deck stands: longer bridges a little higher
+  /* what stands on the road: bridges over water, a tunnel, a boost pad and corner signs, worked out piece by piece */
+  const deckTop = (len) => clamp(0.05 + 0.06 * len, 0.055, 0.07);     // how high a bridge's deck stands: longer bridges a little higher
   const nearStart = (i, pad = 0) => i > M - 70 - pad || i < 24 + pad;     // the grid and the line stay plain
-  const cellOf = (st, i) => Math.floor(wrap(i + st.i0) / EIGHTH);
+  const cellOf = (st, i) => Math.floor(wrap(i + st.i0) / PIECE);
   const masks = (st) => {
     const E = new Float32Array(M), bank = new Float32Array(M).fill(1), tun = new Float32Array(M), hill = new Float32Array(M);
     for (const cell of st.cells) {
@@ -305,9 +305,9 @@ function genPlanet(seed) {
       runs.push({ a: i, n, len: arcLen(st, i, n) });
       j += n;
     }
-    // A tunnel never crosses from one block of two eighths into the next: a far-side rebuild remakes whole blocks,
+    // A tunnel never crosses from one block of two pieces into the next: a far-side rebuild remakes whole blocks,
     // so the road under a kept tunnel never moves. A bridge may reach over: it is laid again with the new road.
-    const blockAt = (c) => wrap((c >> 1) * 2 * EIGHTH - st.i0), BLOCK = 2 * EIGHTH;
+    const blockAt = (c) => wrap((c >> 1) * 2 * PIECE - st.i0), BLOCK = 2 * PIECE;
     const reach = (x) => ({ a: wrap(x.a - BRIDGE_RAMP), n: x.n + BRIDGE_RAMP * 2 });       // a bridge with its ramps
     const overlaps = (x, y) => wrap(y.a - x.a) <= x.n || wrap(x.a - y.a) <= y.n;
     const kept = [];
@@ -322,14 +322,14 @@ function genPlanet(seed) {
     }
     for (const run of joined) {
       const c = cellOf(st, run.a + (run.n >> 1)), all = reach(run);
-      if (!doing.has(c) || run.len < 0.1 || run.len > 1.2 || kept.some((k) => overlaps(k, all))) continue;   // a puddle needs no bridge; a sea gets a causeway
+      if (!doing.has(c) || run.len < 0.05 || run.len > 0.6 || kept.some((k) => overlaps(k, all))) continue;   // a puddle needs no bridge; a sea gets a causeway
       let plain = true;
       for (let j = 0; j <= all.n && plain; j++) if (nearStart(wrap(all.a + j))) plain = false;
       if (plain) { st.cells[c].bridges.push(run); kept.push(all); }
     }
     masks(st);
     // At most one tunnel in each block, through the longest stretch of dry, inland road there.
-    const dry = (i) => st.nat[i] > 0.1 && st.bank[i] === 1 && st.E[i] === 0 && Math.abs(K[i]) < 6 && !nearStart(i, 6);
+    const dry = (i) => st.nat[i] > 0.1 && st.bank[i] === 1 && st.E[i] === 0 && Math.abs(K[i]) < 12 && !nearStart(i, 6);
     const foot = 8, room = TUNNEL.cut + 1;       // the hill's foot stays inside the block; the cuttings need dry land too
     for (const c0 of cells) {
       if (c0 % 2 || r() > 0.9) continue;
@@ -345,26 +345,26 @@ function genPlanet(seed) {
       }
       if (!best || best.n < room * 2 + 16) continue;
       const most = best.n - room * 2, perUnit = best.n / arcLen(st, best.a, best.n);
-      const n = Math.max(16, Math.min(most, Math.round(perUnit * (0.18 + r() * 0.16))));
+      const n = Math.max(16, Math.min(most, Math.round(perUnit * (0.09 + r() * 0.08))));
       const at = wrap(best.a + room + Math.floor(r() * (most - n + 1)));
       st.cells[cellOf(st, at + (n >> 1))].tunnel = { a: at, n };
     }
     masks(st);
     for (const c of cells) {
-      const cell = st.cells[c], a = wrap(c * EIGHTH - st.i0);
+      const cell = st.cells[c], a = wrap(c * PIECE - st.i0);
       if (r() < 0.5) {
         let bi = -1;
-        for (let j = 4; j < EIGHTH - 4; j++) {
+        for (let j = 4; j < PIECE - 4; j++) {
           const i = wrap(a + j);
-          if (st.tun[i] > 0 || nearStart(i, 4) || st.calm[i] > 1) continue;
+          if (st.tun[i] > 0 || nearStart(i, 4) || st.calm[i] > 2) continue;
           if (bi < 0 || st.calm[i] < st.calm[bi]) bi = i;
         }
         cell.pad = bi;
       }
-      const sharp = st.cornerAt.filter((i) => cellOf(st, i) === c && Math.abs(K[i]) >= 3.2 && !st.hill[i] && Math.abs(st.E[i]) < 0.004 && !nearStart(i))
+      const sharp = st.cornerAt.filter((i) => cellOf(st, i) === c && Math.abs(K[i]) >= 6.4 && !st.hill[i] && Math.abs(st.E[i]) < 0.004 && !nearStart(i))
         .sort((x, y) => Math.abs(K[y]) - Math.abs(K[x])).slice(0, 2);
       for (const i of sharp) {
-        const p = norm(add(P[i], scale(B[i], (K[i] > 0 ? -1 : 1) * (HW + 0.06))));      // on the outside of the bend
+        const p = norm(add(P[i], scale(B[i], (K[i] > 0 ? -1 : 1) * (HW + 0.03))));      // on the outside of the bend
         if (!terrainOf(st, p).water) cell.signs.push({ i, p });
       }
     }
@@ -381,9 +381,9 @@ function genPlanet(seed) {
   const offset = (p, f, x, y) => norm(add(p, add(scale(f, x), scale(across(p, f), y))));  // x ahead, y to the left
   const turnTo = (p, f) => norm(sub(f, scale(p, dot(f, p))));                             // a heading made to lie along the ground at p
   const grow = (st, inside, part, r, holes = new Set()) => {
-    const decor = st.decor, CELL = 0.08, SMALL = 0.04, small = new Map(), wide = [];
+    const decor = st.decor, CELL = 0.04, SMALL = 0.02, small = new Map(), wide = [];
     // What already stands where: small things in a hash of cells, big ones in a list.
-    const cellKey = (x, y, z) => (x + 20) * 1600 + (y + 20) * 40 + (z + 20);
+    const cellKey = (x, y, z) => (x + 32) * 4096 + (y + 32) * 64 + (z + 32);
     const hold = (p, rad) => {
       if (rad > SMALL) { wide.push({ p, c: rad }); return; }
       const k = cellKey(Math.floor(p[0] / CELL), Math.floor(p[1] / CELL), Math.floor(p[2] / CELL)), list = small.get(k);
@@ -399,18 +399,19 @@ function genPlanet(seed) {
       return true;
     };
     for (const d of decor) hold(d.p, d.rad);
-    for (const cell of st.cells) for (const sg of cell.signs) hold(sg.p, 0.03);
+    for (const cell of st.cells) for (const sg of cell.signs) hold(sg.p, 0.015);
     for (const w of st.ways) { for (const p of w.pts) hold(p, w.w + w.walk); if (w.square) hold(w.square, LIFE.street.plaza); }
     for (const f of st.fields) for (const p of f.cover) hold(p, f.cr);
-    for (const h of st.herds) for (const p of h.spots) hold(p, 0.012);
+    for (const h of st.herds) for (const p of h.spots) hold(p, 0.006);
     const holeList = [...holes];
     const fillable = (p) => inside(p) || holeList.some((g) => dot(p, g.at) > Math.cos(g.ext));
     const somewhere = () => { for (let t = 0; t < 30; t++) { const p = unit(r); if (inside(p)) return p; } return null; };
     const ground = (p) => terrainOf(st, p);
-    const offRoad = (g, rad) => g.d >= HW + rad + 0.025 && !(g.d < HW + 0.14 && st.hill[g.i] > 0);
+    const offRoad = (g, rad) => g.d >= HW + rad + 0.0125 && !(g.d < HW + 0.07 && st.hill[g.i] > 0);
     const plain = (g) => g.h < 0.02 && g.v > 0.09, flat = (g) => g.h < 0.03 && g.v > 0.07;
     const rockLine = peak * 0.22;
-    const many = (a, b) => Math.max(1, Math.round(rint(a, b, r) * part));
+    const many = (a, b) => Math.max(1, Math.round(rint(a, b, r) * part * R * R));   // the land's room grows as the square of the radius
+    const byRoad = (a, b) => Math.max(1, Math.round(rint(a, b, r) * part * R));     // and the road's length as the radius
     const between = ([lo, hi]) => lo + r() * (hi - lo);           // somewhere in a [least, most] range from LIFE
     // The height a building stands at: a little above the lowest ground under it, so it never floats. Null on water.
     const baseOf = (p, rad) => {
@@ -424,12 +425,12 @@ function genPlanet(seed) {
       return { e: lo + (hi - lo) * 0.3, steep: hi - lo };
     };
     // A place for one thing: clear of the rest, on dry land off the road, and as `ok` wants it.
-    const site = (rad, ok, around, spread, keepOut = 0.025) => {
+    const site = (rad, ok, around, spread, keepOut = 0.0125) => {
       for (let t = 0; t < 30; t++) {
         const p = around ? norm(add(around, scale(unit(r), spread * (0.25 + r())))) : somewhere();
         if (!p || !inside(p) || !clear(p, rad)) continue;
         const g = ground(p);
-        if (g.water || g.d < HW + rad + keepOut || (g.d < HW + 0.14 && st.hill[g.i] > 0) || !ok(g, p)) continue;
+        if (g.water || g.d < HW + rad + keepOut || (g.d < HW + 0.07 && st.hill[g.i] > 0) || !ok(g, p)) continue;
         return { p, g };
       }
       return null;
@@ -457,7 +458,7 @@ function genPlanet(seed) {
     const layStreet = (c, f, half) => {                      // the street's points, trimmed where the ground stops being good
       const good = (s) => {
         const p = along(c, f, s), g = ground(p);
-        return !g.water && g.v > 0.06 && g.h < 0.034 && g.d > HW + ST.w + ST.walk + 0.05 && !(st.hill[g.i] > 0 && g.d < HW + 0.22) && inside(p) && clear(p, ST.w + ST.walk) ? p : null;
+        return !g.water && g.v > 0.06 && g.h < 0.034 && g.d > HW + ST.w + ST.walk + 0.025 && !(st.hill[g.i] > 0 && g.d < HW + 0.11) && inside(p) && clear(p, ST.w + ST.walk) ? p : null;
       };
       const ahead = [], behind = [];
       for (let s = 0; s <= half; s += ST.step) { const p = good(s); if (!p) break; ahead.push(p); }
@@ -486,7 +487,7 @@ function genPlanet(seed) {
           out.push(end);
           return out;
         }
-        if (g.water || g.h > ST.lane.high || (st.hill[g.i] > 0 && g.d < HW + 0.22) || !inside(q)) return null;
+        if (g.water || g.h > ST.lane.high || (st.hill[g.i] > 0 && g.d < HW + 0.11) || !inside(q)) return null;
         if (!clear(q, ST.w + ST.walk) || others.some((o) => dot(q, o) > Math.cos(room))) return null;
         out.push(q); p = q; gp = g; h = turnTo(q, h);
       }
@@ -501,7 +502,7 @@ function genPlanet(seed) {
       for (let n = many(...JP.pagoda.n); n > 0; n--) raise('pagoda', JP.pagoda.rad, (g, p) => jpAt(p) && flat(g), () => ({ s: between(JP.pagoda.s) }), null, 0, JP.pagoda.out);
       for (let n = many(...JP.koi.n); n > 0; n--) raise('koi', JP.koi.rad, (g, p) => jpAt(p) && plain(g), {}, null, 0, JP.koi.out);
       const gates = gatesOf(st);
-      for (let n = many(...JP.gate.n), tries = 0; n > 0 && tries < 80; tries++) {
+      for (let n = byRoad(...JP.gate.n), tries = 0; n > 0 && tries < 80 * R; tries++) {
         const i = Math.floor(r() * M), p = st.P[i];
         if (nearStart(i, 20) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || st.bank[i] !== 1 || Math.abs(st.K[i]) > JP.gate.bend) continue;
         if (!inside(p) || !jpAt(p) || !clear(p, JP.gate.room) || gates.some((gi) => Math.abs(wrap(i - gi + M / 2) - M / 2) < JP.gate.clear)) continue;
@@ -510,13 +511,13 @@ function genPlanet(seed) {
         n--;
       }
     });
-    stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0; t > 0 && tries < 40; tries++) {
-      const c = site(0.06, plain, null, 0, 0.16);
+    stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0; t > 0 && tries < 40 * R * R; tries++) {
+      const c = site(0.03, plain, null, 0, 0.08);
       if (!c) continue;
       const f0 = turnTo(c.p, unit(r)), J = jpAt(c.p);           // a Japanese village: machiya, stone lanterns, a shrine
       let main = layStreet(c.p, f0, between(LIFE.village.main));
       if (main.length * ST.step < LIFE.village.least) continue;
-      const mid = main[Math.floor(main.length / 2)], g = group(mid, main.length * ST.step * 0.5 + 0.08, 'village');
+      const mid = main[Math.floor(main.length / 2)], g = group(mid, main.length * ST.step * 0.5 + 0.04, 'village');
       const sides = [], squares = [];
       const crossAt = main.length > 22 ? [0.3, 0.72] : main.length > 10 ? [0.4 + r() * 0.2] : [];
       for (const f of crossAt) {                             // cross streets, each meeting the main street at a square
@@ -542,8 +543,8 @@ function genPlanet(seed) {
       for (const w of ways) { for (const p of w.pts) hold(p, ST.w + ST.walk); st.ways.push(w); }
       squares.forEach((q, k) => {                           // the first square has a fountain, the next a shade tree, standing on its paving
         const e = ground(q).h + ST.lift + ST.curb + ST.plazaLift;
-        if (k === 0) decor.push(J ? { type: 'pagoda', p: q, e, rad: 0.016, yaw: r() * TAU, o: r(), s: JP.pagoda.square, g } : { type: 'fountain', p: q, e, rad: 0.016, yaw: r() * TAU, o: r(), s: 1, g });
-        else decor.push({ type: J ? 'sakura' : 'round', p: q, e, rad: 0.012, yaw: r() * TAU, o: r(), s: ST.shade, c: rint(0, 2, r), g });
+        if (k === 0) decor.push(J ? { type: 'pagoda', p: q, e, rad: 0.008, yaw: r() * TAU, o: r(), s: JP.pagoda.square, g } : { type: 'fountain', p: q, e, rad: 0.008, yaw: r() * TAU, o: r(), s: 1, g });
+        else decor.push({ type: J ? 'sakura' : 'round', p: q, e, rad: 0.006, yaw: r() * TAU, o: r(), s: ST.shade, c: rint(0, 2, r), g });
         hold(q, ST.plaza);
       });
       // houses in a row on both sides, facing the street, now and then a garden between; lamps on the pavements
@@ -553,23 +554,23 @@ function genPlanet(seed) {
           const x = clamp(sArc / ST.step, 0, n - 1.001), k = Math.floor(x), q = norm(lerp(w.pts[k], w.pts[k + 1], x - k));
           return { q, fw: turnTo(q, norm(sub(w.pts[k + 1], w.pts[k]))) };
         };
-        const onSquare = (q) => squares.some((sq) => dot(q, sq) > Math.cos(ST.plaza + 0.004));
+        const onSquare = (q) => squares.some((sq) => dot(q, sq) > Math.cos(ST.plaza + 0.002));
         for (let sArc = ST.step, side = 1; sArc < len - ST.step; sArc += LIFE.lampGap, side = -side) {
           const { q, fw } = frame(sArc), left = across(q, fw), p = norm(add(q, scale(left, side * (w.w + w.walk * 0.62)))), lg = ground(p);
-          if (!lg.water && inside(p) && !onSquare(p) && lg.d > HW + ST.lane.join + 0.01) decor.push({ type: J ? 'lantern' : 'lamp', p, e: lg.h, rad: 0.004, yaw: yawOf(p, scale(left, -side)), o: r(), s: 1, g });
+          if (!lg.water && inside(p) && !onSquare(p) && lg.d > HW + ST.lane.join + 0.005) decor.push({ type: J ? 'lantern' : 'lamp', p, e: lg.h, rad: 0.002, yaw: yawOf(p, scale(left, -side)), o: r(), s: 1, g });
         }
         for (const side of [1, -1]) {
           for (let sArc = between(LIFE.house.first); sArc < len - LIFE.house.first[0];) {
             const hw = between(LIFE.house.w), hd = between(LIFE.house.d), hh = between(LIFE.house.h);
-            const at = frame(sArc + hw / 2), left = across(at.q, at.fw), off = w.w + w.walk + 0.005 + hd / 2 + r() * 0.004;
+            const at = frame(sArc + hw / 2), left = across(at.q, at.fw), off = w.w + w.walk + 0.0025 + hd / 2 + r() * 0.002;
             const p = norm(add(at.q, scale(left, side * off))), rad = Math.min(hw, hd) * 0.5;
             sArc += hw + between(LIFE.house.gap) + (r() < LIFE.house.gardens ? LIFE.house.garden : 0);   // the next house, or a garden first
-            if (sArc > len + 0.01 || !inside(p) || !clear(p, rad)) continue;
+            if (sArc > len + 0.005 || !inside(p) || !clear(p, rad)) continue;
             const hg = ground(p);
             if (hg.water || !offRoad(hg, rad) || hg.v < 0.05) continue;
             const b = baseOf(p, rad * 1.3);
             if (!b || b.steep > 0.016) continue;
-            decor.push({ type: J ? 'jhouse' : 'house', p, e: b.e, rad, yaw: yawOf(p, scale(left, -side)), o: r(), w: hw, hh, d: hd, c: rint(0, 2, r), wc: rint(0, 2, r), lit: r() < 0.8, g });
+            decor.push({ type: J ? 'jhouse' : 'house', p, e: b.e, rad, yaw: yawOf(p, scale(left, -side)), o: r(), w: hw * R, hh, d: hd * R, c: rint(0, 2, r), wc: rint(0, 2, r), lit: r() < 0.8, g });
             hold(p, rad);
           }
         }
@@ -580,35 +581,35 @@ function genPlanet(seed) {
       const mw = ways[0], mp = mw.pts, end = mw.ends[0] === 'cap' ? 0 : mw.ends[1] === 'cap' ? mp.length - 1 : -1;
       if (end >= 0 && mp.length > 2) {
         const inward = norm(sub(mp[end === 0 ? 2 : end - 2], mp[end])), cp = norm(add(mp[end], scale(inward, -(ST.w + ST.walk + ST.chapel))));
-        if (inside(cp) && clear(cp, 0.03)) {
-          const cg = ground(cp), b = baseOf(cp, 0.03);
-          if (!cg.water && offRoad(cg, 0.03) && b && b.steep < 0.016) {
-            decor.push({ type: J ? 'shrine' : 'chapel', p: cp, e: b.e, rad: 0.03, yaw: yawOf(cp, inward), o: r(), s: 1, g }); hold(cp, 0.03);
+        if (inside(cp) && clear(cp, 0.015)) {
+          const cg = ground(cp), b = baseOf(cp, 0.015);
+          if (!cg.water && offRoad(cg, 0.015) && b && b.steep < 0.016) {
+            decor.push({ type: J ? 'shrine' : 'chapel', p: cp, e: b.e, rad: 0.015, yaw: yawOf(cp, inward), o: r(), s: 1, g }); hold(cp, 0.015);
             if (J) {                                         // and a gate over the street's end, before the shrine
               const tp = mp[end === 0 ? 1 : end - 1];
-              decor.push({ type: 'streetTorii', p: tp, e: ground(tp).h + ST.lift, rad: 0.004, yaw: yawOf(tp, inward), o: r(), s: 1, g });
+              decor.push({ type: 'streetTorii', p: tp, e: ground(tp).h + ST.lift, rad: 0.002, yaw: yawOf(tp, inward), o: r(), s: 1, g });
             }
           }
         }
       }
-      if (r() < 0.6 && !J) { const wt = raise('waterTower', 0.018, flat, { g }, mid, 0.14); if (wt) wt.s = 0.9 + r() * 0.2; }
+      if (r() < 0.6 && !J) { const wt = raise('waterTower', 0.009, flat, { g }, mid, 0.07); if (wt) wt.s = 0.9 + r() * 0.2; }
       villages.push({ at: mid, size: main.length, g, J });
       t--;
     }
     if (villages.length && r() < 0.85 * Math.min(1, part * 1.6)) {   // a fair by the biggest village: the Ferris wheel
       const big = villages.reduce((a, b) => (b.size > a.size ? b : a));
-      if (!big.J) raise('ferris', 0.038, plain, { g: big.g }, big.at, 0.17);
+      if (!big.J) raise('ferris', 0.019, plain, { g: big.g }, big.at, 0.085);
     }
     });
 
     /* farms: a patchwork of fields with crops in rows, a barn and a silo, hay bales on the wheat, sometimes a tractor */
     const crops = biome.crops.length;
-    stages.push(() => { for (let t = many(4, 7), tries = 0; t > 0 && tries < 60; tries++) {
-      const c = site(0.05, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 25), null, 0, 0.1);
+    stages.push(() => { for (let t = many(4, 7), tries = 0; t > 0 && tries < 60 * R * R; tries++) {
+      const c = site(0.025, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 25 * R * R), null, 0, 0.05);
       if (!c) continue;
       const J = jpAt(c.p);                                     // in Japan: rice paddies and a farmhouse
-      const f0 = turnTo(c.p, unit(r)), ni = rint(2, 4, r), nj = rint(2, 3, r), a = 0.04 + r() * 0.025, b = 0.028 + r() * 0.016, gap = 0.01;
-      const g = group(c.p, Math.hypot(ni * (a + gap), nj * (b + gap)) + 0.05, 'farm'), made = [];
+      const f0 = turnTo(c.p, unit(r)), ni = rint(2, 4, r), nj = rint(2, 3, r), a = 0.02 + r() * 0.0125, b = 0.014 + r() * 0.008, gap = 0.005;
+      const g = group(c.p, Math.hypot(ni * (a + gap), nj * (b + gap)) + 0.025, 'farm'), made = [];
       for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) {
         const x = (i - (ni - 1) / 2) * (2 * a + gap), y = (j - (nj - 1) / 2) * (2 * b + gap), p = offset(c.p, f0, x, y);
         const fa = a * (0.85 + r() * 0.15), fb = b * (0.85 + r() * 0.15), fwd = turnTo(p, f0);
@@ -619,7 +620,7 @@ function genPlanet(seed) {
         for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]]) {
           if (!ok) break;
           const q = offset(p, fwd, u * fa, v * fb), qg = ground(q);
-          if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.012)) ok = false;
+          if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.006)) ok = false;
         }
         if (ok) for (const q of cover) if (!clear(q, cr * 0.85)) { ok = false; break; }
         if (!ok) continue;
@@ -633,15 +634,15 @@ function genPlanet(seed) {
       for (const fl of made) {
         if (fl.crop === 0 && !fl.paddy && r() < 0.7) for (let n = rint(2, 5, r); n > 0; n--) {
           const p = offset(fl.p, fl.f, (r() - 0.5) * fl.a * 1.6, (r() - 0.5) * fl.b * 1.6), hg = ground(p);
-          decor.push({ type: 'hay', p, e: hg.h, rad: 0.006, yaw: r() * TAU, o: r(), s: 0.85 + r() * 0.3, g });
+          decor.push({ type: 'hay', p, e: hg.h, rad: 0.003, yaw: r() * TAU, o: r(), s: 0.85 + r() * 0.3, g });
         }
       }
       const worked = made.filter((fl) => fl.crop !== 0 && !fl.paddy);
-      if (worked.length && r() < 0.75) worked[0].tractor = { speed: 0.012 + r() * 0.006, phase: r() * 100 };
-      if (J) { raise('jhouse', 0.016, flat, () => ({ g, w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true }), c.p, 0.15); continue; }
-      raise('barn', 0.03, flat, { g }, c.p, 0.16);
-      raise('silo', 0.012, flat, (p) => ({ g, s: 0.9 + r() * 0.25 }), c.p, 0.16);
-      if (r() < 0.5) raise('greenhouse', 0.022, flat, { g }, c.p, 0.17);
+      if (worked.length && r() < 0.75) worked[0].tractor = { speed: 0.006 + r() * 0.003, phase: r() * 100 };
+      if (J) { raise('jhouse', 0.008, flat, () => ({ g, w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true }), c.p, 0.075); continue; }
+      raise('barn', 0.015, flat, { g }, c.p, 0.08);
+      raise('silo', 0.006, flat, (p) => ({ g, s: 0.9 + r() * 0.25 }), c.p, 0.08);
+      if (r() < 0.5) raise('greenhouse', 0.011, flat, { g }, c.p, 0.085);
     } });
 
     /* landmarks, each where it belongs */
@@ -654,29 +655,29 @@ function genPlanet(seed) {
       }
       return wet >= 2 && wet <= 5 ? turnTo(p, norm(dir)) : null;
     };
-    const coast = (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && nearSea(p, 0.07);
+    const coast = (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && nearSea(p, 0.035);
     stages.push(() => {
-    for (let n = many(1, 2); n > 0; n--) raise('lighthouse', 0.016, coast, (p) => ({ yaw: yawOf(p, nearSea(p, 0.07)), s: 0.95 + r() * 0.2 }), null, 0, 0.12);
+    for (let n = many(1, 2); n > 0; n--) raise('lighthouse', 0.008, coast, (p) => ({ yaw: yawOf(p, nearSea(p, 0.035)), s: 0.95 + r() * 0.2 }), null, 0, 0.06);
     for (let n = many(1, 2); n > 0; n--) {                   // a jetty out over the water, with a crane at its end
-      raise('dock', 0.02, (g, p) => {
+      raise('dock', 0.01, (g, p) => {
         const sea = coast(g, p);
         if (!sea) return false;
-        for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.022 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.08) return false; }
+        for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.011 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.04) return false; }
         return true;
-      }, (p) => ({ yaw: yawOf(p, nearSea(p, 0.07)) }), null, 0, 0.12);
+      }, (p) => ({ yaw: yawOf(p, nearSea(p, 0.035)) }), null, 0, 0.06);
     }
     {                                                         // the highest ground: a radio mast, an observatory, a castle
       let best = [];
-      for (let k = 0; k < 160; k++) {
+      for (let k = 0; k < 160 * R * R; k++) {
         const p = somewhere();
         if (!p) continue;
         const g = ground(p);
-        if (!g.water && offRoad(g, 0.05) && g.d > HW + 0.12) best.push({ p, h: g.h });
+        if (!g.water && offRoad(g, 0.025) && g.d > HW + 0.06) best.push({ p, h: g.h });
       }
       best.sort((x, y) => y.h - x.h);
       const top = (type, rad, extra, here = (p) => !jpAt(p)) => {
         for (const c of best) {
-          if (!here(c.p) || !clear(c.p, rad + 0.05)) continue;
+          if (!here(c.p) || !clear(c.p, rad + 0.025)) continue;
           const b = baseOf(c.p, rad);
           if (!b || b.steep > (type === 'castle' || type === 'jcastle' ? 0.03 : 0.02)) continue;
           const d = Object.assign({ type, p: c.p, e: b.e, rad, yaw: r() * TAU, o: r(), s: 1 }, extra);
@@ -685,62 +686,62 @@ function genPlanet(seed) {
         }
         return null;
       };
-      if (r() < 0.9) top('radioMast', 0.014, {});
-      if (r() < 0.7 * part + 0.3) top('observatory', 0.026, {});
-      if (r() < 0.8) top('castle', 0.05, {});
-      if (r() < 0.8) top('jcastle', 0.05, {}, jpAt);
+      if (r() < 0.9) top('radioMast', 0.007, {});
+      if (r() < 0.7 * part + 0.3) top('observatory', 0.013, {});
+      if (r() < 0.8) top('castle', 0.025, {});
+      if (r() < 0.8) top('jcastle', 0.025, {}, jpAt);
     }
     for (let n = many(1, 2); n > 0; n--) {                   // wind turbines along a ridge
-      const c = site(0.016, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p), null, 0, 0.1);
+      const c = site(0.008, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p), null, 0, 0.05);
       if (!c) continue;
-      const g = group(c.p, 0.16, 'turbines'), f0 = turnTo(c.p, unit(r));
+      const g = group(c.p, 0.08, 'turbines'), f0 = turnTo(c.p, unit(r));
       for (let k = 0, made = 0; k < 5 && made < 4; k++) {
-        const p = offset(c.p, f0, (k - 2) * 0.05, (r() - 0.5) * 0.02);
-        if (!inside(p) || !clear(p, 0.016)) continue;
-        const tg = ground(p), b = baseOf(p, 0.012);
-        if (tg.water || !offRoad(tg, 0.03) || !b) continue;
-        decor.push({ type: 'turbine', p, e: b.e, rad: 0.016, yaw: yawOf(p, f0) + Math.PI / 2, o: r(), s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5, g });
-        hold(p, 0.016); made++;
+        const p = offset(c.p, f0, (k - 2) * 0.025, (r() - 0.5) * 0.01);
+        if (!inside(p) || !clear(p, 0.008)) continue;
+        const tg = ground(p), b = baseOf(p, 0.006);
+        if (tg.water || !offRoad(tg, 0.015) || !b) continue;
+        decor.push({ type: 'turbine', p, e: b.e, rad: 0.008, yaw: yawOf(p, f0) + Math.PI / 2, o: r(), s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5, g });
+        hold(p, 0.008); made++;
       }
     }
-    for (let n = many(1, 2); n > 0; n--) {                   // a filling station by the road, facing it
+    for (let n = byRoad(1, 2); n > 0; n--) {                  // a filling station by the road, facing it
       for (let t = 0; t < 40; t++) {
         const i = Math.floor(r() * M);
-        if (nearStart(i, 10) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || Math.abs(st.K[i]) > 3) continue;
-        const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.062)))), g = ground(p);
-        if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.05 || !clear(p, 0.034)) continue;
-        const b = baseOf(p, 0.03);
+        if (nearStart(i, 10) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || Math.abs(st.K[i]) > 6) continue;
+        const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.031)))), g = ground(p);
+        if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.025 || !clear(p, 0.017)) continue;
+        const b = baseOf(p, 0.015);
         if (!b || b.steep > 0.014) continue;
-        decor.push({ type: 'station', p, e: b.e, rad: 0.034, yaw: yawOf(p, scale(st.B[i], -side)), o: r(), s: 1 });
-        hold(p, 0.034);
+        decor.push({ type: 'station', p, e: b.e, rad: 0.017, yaw: yawOf(p, scale(st.B[i], -side)), o: r(), s: 1 });
+        hold(p, 0.017);
         break;
       }
     }
-    if (r() < 0.8) raise('factory', 0.04, (g, p) => plain(g) && !jpAt(p), {}, null, 0, 0.08);
+    if (r() < 0.8) raise('factory', 0.02, (g, p) => plain(g) && !jpAt(p), {}, null, 0, 0.04);
     for (let n = many(1, 2); n > 0; n--) {                   // a campsite: tents round a fire, at the edge of a wood
-      const c = site(0.03, (g, p) => plain(g) && zoneOf(p).woods > LIFE.woods - 0.12 && zoneOf(p).woods < LIFE.woods, null, 0, 0.08) || site(0.03, plain, null, 0, 0.08);
+      const c = site(0.015, (g, p) => plain(g) && zoneOf(p).woods > LIFE.woods - 0.12 && zoneOf(p).woods < LIFE.woods, null, 0, 0.04) || site(0.015, plain, null, 0, 0.04);
       if (!c) continue;
-      const g = group(c.p, 0.06, 'camp');
-      decor.push({ type: 'campfire', p: c.p, e: c.g.h, rad: 0.008, yaw: r() * TAU, o: r(), s: 1, g });
-      hold(c.p, 0.012);
+      const g = group(c.p, 0.03, 'camp');
+      decor.push({ type: 'campfire', p: c.p, e: c.g.h, rad: 0.004, yaw: r() * TAU, o: r(), s: 1, g });
+      hold(c.p, 0.006);
       const tents = rint(2, 3, r), a0 = r() * TAU;
       for (let k = 0; k < tents; k++) {
         const a = a0 + k * TAU / tents + (r() - 0.5) * 0.6, [t1, s1] = frameAt(c.p), dir = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
-        const p = norm(add(c.p, scale(dir, 0.03 + r() * 0.008))), tg = ground(p);
-        if (!inside(p) || tg.water || !offRoad(tg, 0.012) || !clear(p, 0.011)) continue;
-        decor.push({ type: 'tent', p, e: tg.h, rad: 0.011, yaw: yawOf(p, scale(dir, -1)), o: r(), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r), g });
-        hold(p, 0.011);
+        const p = norm(add(c.p, scale(dir, 0.015 + r() * 0.004))), tg = ground(p);
+        if (!inside(p) || tg.water || !offRoad(tg, 0.006) || !clear(p, 0.0055)) continue;
+        decor.push({ type: 'tent', p, e: tg.h, rad: 0.0055, yaw: yawOf(p, scale(dir, -1)), o: r(), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r), g });
+        hold(p, 0.0055);
       }
     }
-    if (r() < 0.75) raise('stones', 0.03, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p), {}, null, 0, 0.1);
+    if (r() < 0.75) raise('stones', 0.015, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p), {}, null, 0, 0.05);
     for (let n = many(2, 4); n > 0; n--) {                   // sunshades on a beach
-      const c = site(0.008, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004, null, 0, 0.05);
+      const c = site(0.004, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004, null, 0, 0.025);
       if (!c) continue;
       for (let k = rint(2, 4, r); k > 0; k--) {
-        const p = norm(add(c.p, scale(unit(r), 0.025))), tg = ground(p);
-        if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.01) || !clear(p, 0.008)) continue;
-        decor.push({ type: 'parasol', p, e: tg.h, rad: 0.008, yaw: r() * TAU, o: r(), s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
-        hold(p, 0.008);
+        const p = norm(add(c.p, scale(unit(r), 0.0125))), tg = ground(p);
+        if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.005) || !clear(p, 0.004)) continue;
+        decor.push({ type: 'parasol', p, e: tg.h, rad: 0.004, yaw: r() * TAU, o: r(), s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
+        hold(p, 0.004);
       }
     }
     });
@@ -748,18 +749,18 @@ function genPlanet(seed) {
     /* herds: a few places each herd likes to stand, out in the open; the animals walk between them, and run from cars */
     const herds = st.herds;
     const herdAt = (kind, where) => {
-      const H = LIFE.herd[kind], c = site(0.02, where, null, 0, 0.06);
+      const H = LIFE.herd[kind], c = site(0.01, where, null, 0, 0.03);
       if (!c) return;
       const spots = [c.p];
       for (let k = 0; k < 40 && spots.length < 10; k++) {
         const p = norm(add(c.p, scale(unit(r), H.roam))), g = ground(p);
-        if (inside(p) && !g.water && g.v > 0.04 && offRoad(g, 0.02) && clear(p, 0.01)) spots.push(p);
+        if (inside(p) && !g.water && g.v > 0.04 && offRoad(g, 0.01) && clear(p, 0.005)) spots.push(p);
       }
       if (spots.length < 4) return;
       const h = { kind, home: c.p, spots, n: rint(H.n[0], H.n[1], r), o: r(), g: null, seed: Math.floor(r() * 1e9) };
-      h.g = group(c.p, H.roam + 0.03, 'herd');
+      h.g = group(c.p, H.roam + 0.015, 'herd');
       herds.push(h);
-      for (const p of spots) hold(p, 0.012);
+      for (const p of spots) hold(p, 0.006);
     };
     const open = (g, p) => g.v > 0.08 && g.h < 0.03 && zoneOf(p).woods < LIFE.woods;
     stages.push(() => {
@@ -773,7 +774,7 @@ function genPlanet(seed) {
 
     /* the rest of the land, place by place: forest where the woods are, a patchwork of bushes, flowers and grass on the
        meadows, rocks and pines up high */
-    const N = LIFE.lattice, GOLD = Math.PI * (3 - Math.sqrt(5));
+    const N = LIFE.lattice, GOLD = Math.PI * (3 - Math.sqrt(5)), FILLS = 24;   // the lattice is filled in this many steps, one a frame in a race
     const plant = (type, p, g, rad, s, extra) => { decor.push(Object.assign({ type, p, e: g.h, rad, yaw: r() * TAU, o: r(), s, c: rint(0, 2, r) }, extra)); hold(p, rad); };
     const tryAt = (p0, jit, rad) => {
       const p = jit ? norm(add(p0, scale(unit(r), jit))) : p0;
@@ -785,57 +786,57 @@ function genPlanet(seed) {
     const style = () => (treeStyle === 'mixed' ? (r() < 0.5 ? 'pine' : 'round') : treeStyle);
     const fill = (from, to) => { for (let i = from; i < to; i++) {
       const y = 1 - 2 * (i + 0.5) / N, rr = Math.sqrt(1 - y * y), ph = i * GOLD;
-      const p0 = norm(add([rr * Math.cos(ph), y, rr * Math.sin(ph)], scale(unit(r), 0.018)));
+      const p0 = norm(add([rr * Math.cos(ph), y, rr * Math.sin(ph)], scale(unit(r), 0.009)));
       if (!fillable(p0)) continue;
       const g0 = ground(p0);
-      if (g0.water || g0.v < 0.055 || g0.d < HW + 0.035) continue;
+      if (g0.water || g0.v < 0.055 || g0.d < HW + 0.0175) continue;
       const z = zoneOf(p0), high = g0.h > rockLine, J = jpAt(p0);
       if (high) {                                            // up high: rocks and a few pines
         const roll = r();
-        if (roll < 0.45) { const s = 0.5 + r() * 0.8, at = tryAt(p0, 0.01, 0.03 * s); if (at) plant('rock', at.p, at.g, 0.03 * s, s); }
-        else if (roll < 0.75) { const s = 0.4 + r() * 0.25, at = tryAt(p0, 0.012, 0.016); if (at) plant('pine', at.p, at.g, 0.016, s); }
+        if (roll < 0.45) { const s = 0.5 + r() * 0.8, at = tryAt(p0, 0.005, 0.015 * s); if (at) plant('rock', at.p, at.g, 0.015 * s, s); }
+        else if (roll < 0.75) { const s = 0.4 + r() * 0.25, at = tryAt(p0, 0.006, 0.008); if (at) plant('pine', at.p, at.g, 0.008, s); }
       } else if (z.woods > LIFE.woods && J) {                // Japan's woods: cherry groves, bamboo where they are thickest
         const deep = z.woods > LIFE.woods + JP.bamboo.deep;
         for (let k = 0, n = deep ? 2 : 2 + Math.round(smooth(LIFE.woods, LIFE.woods + 0.2, z.woods)); k < n; k++) {
-          const s = deep ? between(JP.bamboo.s) : between(JP.sakura.s), rad = deep ? JP.bamboo.rad : JP.sakura.rad, at = tryAt(p0, 0.03, rad);
+          const s = deep ? between(JP.bamboo.s) : between(JP.sakura.s), rad = deep ? JP.bamboo.rad : JP.sakura.rad, at = tryAt(p0, 0.015, rad);
           if (at) plant(deep ? 'bamboo' : 'sakura', at.p, at.g, rad, s);
         }
       } else if (z.woods > LIFE.woods) {                     // forest: trees close together, a darker floor between them
         const thick = smooth(LIFE.woods, LIFE.woods + 0.2, z.woods);
         for (let k = 0, n = 2 + Math.round(thick * 2); k < n; k++) {
-          const s = 0.48 + r() * 0.3, rad = 0.0165 + 0.004 * r(), at = tryAt(p0, 0.03, rad);
+          const s = 0.48 + r() * 0.3, rad = 0.00825 + 0.002 * r(), at = tryAt(p0, 0.015, rad);
           if (at) plant(z.woods > LIFE.woods + 0.15 && treeStyle === 'mixed' ? 'pine' : style(), at.p, at.g, rad, s);
         }
-        if (r() < 0.35) { const at = tryAt(p0, 0.03, 0.008); if (at) plant('bush', at.p, at.g, 0.008, 0.7 + r() * 0.4); }
+        if (r() < 0.35) { const at = tryAt(p0, 0.015, 0.004); if (at) plant('bush', at.p, at.g, 0.004, 0.7 + r() * 0.4); }
       } else {                                               // open country: a patchwork
         const roll = r(), farmland = z.farm > LIFE.farms;
-        if (roll < (farmland ? 0.06 : 0.16)) { const s = 0.55 + r() * 0.3, at = tryAt(p0, 0.015, 0.02); if (at) plant(J ? 'sakura' : style(), at.p, at.g, 0.02, s); }
+        if (roll < (farmland ? 0.06 : 0.16)) { const s = 0.55 + r() * 0.3, at = tryAt(p0, 0.0075, 0.01); if (at) plant(J ? 'sakura' : style(), at.p, at.g, 0.01, s); }
         else if (roll < (farmland ? 0.3 : 0.42)) {
-          for (let k = rint(1, 3, r); k > 0; k--) { const at = tryAt(p0, 0.022, 0.008); if (at) plant('bush', at.p, at.g, 0.008, 0.6 + r() * 0.6); }
-        } else if (roll < (farmland ? 0.4 : 0.62)) { const at = tryAt(p0, 0.02, 0.008); if (at) plant('flowers', at.p, at.g, 0.008, 0.8 + r() * 0.5, { c: rint(0, biome.flowers.length - 1, r) }); }
-        else if (roll < 0.66 && !farmland) { const s = 0.35 + r() * 0.4, at = tryAt(p0, 0.02, 0.025 * s); if (at) plant('rock', at.p, at.g, 0.025 * s, s); }
+          for (let k = rint(1, 3, r); k > 0; k--) { const at = tryAt(p0, 0.011, 0.004); if (at) plant('bush', at.p, at.g, 0.004, 0.6 + r() * 0.6); }
+        } else if (roll < (farmland ? 0.4 : 0.62)) { const at = tryAt(p0, 0.01, 0.004); if (at) plant('flowers', at.p, at.g, 0.004, 0.8 + r() * 0.5, { c: rint(0, biome.flowers.length - 1, r) }); }
+        else if (roll < 0.66 && !farmland) { const s = 0.35 + r() * 0.4, at = tryAt(p0, 0.01, 0.0125 * s); if (at) plant('rock', at.p, at.g, 0.0125 * s, s); }
       }
       // grass everywhere it is green
-      if (!high) for (let k = z.woods > LIFE.woods ? 1 : 2; k > 0; k--) { const at = tryAt(p0, 0.03, 0.004); if (at) plant('tuft', at.p, at.g, 0.004, 0.8 + r() * 0.6); }
+      if (!high) for (let k = z.woods > LIFE.woods ? 1 : 2; k > 0; k--) { const at = tryAt(p0, 0.015, 0.002); if (at) plant('tuft', at.p, at.g, 0.002, 0.8 + r() * 0.6); }
     } };
-    for (let k = 0; k < 6; k++) stages.push(() => fill(Math.floor(N * k / 6), Math.floor(N * (k + 1) / 6)));
+    for (let k = 0; k < FILLS; k++) stages.push(() => fill(Math.floor(N * k / FILLS), Math.floor(N * (k + 1) / FILLS)));
 
     /* boats: each sails or motors round a course of its own, in open water, clear of the road and of the other courses */
     const boats = st.boats, roundAt = (b, a) => {
       const [e1, e2] = frameAt(b.p), c = Math.cos(b.rho), s = Math.sin(b.rho);
       return norm(add(scale(b.p, c), scale(add(scale(e1, Math.cos(a)), scale(e2, Math.sin(a))), s)));
     };
-    stages.push(() => { for (let want = many(3, 6), tries = 0; want > 0 && tries < 220; tries++) {
+    stages.push(() => { for (let want = many(3, 6), tries = 0; want > 0 && tries < 220 * R * R; tries++) {
       const p = somewhere();
       if (!p) continue;
       const g = ground(p);
       if (!g.water || g.v > -0.18) continue;
-      const b = { p, rho: 0.045 + r() * 0.08, kind: r() < 0.55 ? 'sail' : 'motor', dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
-      if (boats.some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < b.rho + o.rho + 0.04)) continue;
+      const b = { p, rho: 0.0225 + r() * 0.04, kind: r() < 0.55 ? 'sail' : 'motor', dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
+      if (boats.some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < b.rho + o.rho + 0.02)) continue;
       let ok = true;
       for (let k = 0; k < 28 && ok; k++) {
         const q = roundAt(b, k * TAU / 28), qg = ground(q);
-        if (!inside(q) || !qg.water || qg.v > -0.07 || qg.d < HW + 0.11) ok = false;
+        if (!inside(q) || !qg.water || qg.v > -0.07 || qg.d < HW + 0.055) ok = false;
       }
       if (!ok) continue;
       b.s = b.kind === 'sail' ? 1.3 + r() * 0.5 : 1.1 + r() * 0.35;
@@ -855,9 +856,9 @@ function genPlanet(seed) {
   const still = blur(first.K.map(Math.abs), 16, 1);
   let i0 = 0;                                    // the start line goes on the straightest stretch
   for (let i = 1; i < M; i++) if (still[i] < still[i0]) i0 = i;
-  const st = Object.assign({ i0, sectors, cells: new Array(8).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [] }, layTrack(sectors, i0));
+  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [] }, layTrack(sectors, i0));
   profile(st);
-  features(st, [0, 1, 2, 3, 4, 5, 6, 7], mulberry32(mixSeed(60, 0)));
+  features(st, Array.from({ length: PIECES }, (_, c) => c), mulberry32(mixSeed(60, 0)));
   growAll(st, () => true, 1, mulberry32(mixSeed(80, 0)));
 
   const lapTime = lapOf(st);
@@ -869,7 +870,7 @@ function genPlanet(seed) {
   for (let c = rint(2, 5); c > 0; c--) {
     let at = unit(rnd);
     for (let t = 0; t < 12 && dot(at, st.P[0]) > 0.35; t++) at = unit(rnd);   // not parked over the start line
-    clouds.push({ at, axis: unit(rnd), speed: (0.03 + rnd() * 0.05) * (rnd() < 0.5 ? -1 : 1), alt: 1.21 + rnd() * 0.07, s: 0.7 + rnd() * 0.5 });
+    clouds.push({ at, axis: unit(rnd), speed: (0.015 + rnd() * 0.025) * (rnd() < 0.5 ? -1 : 1), alt: R + 0.21 + rnd() * 0.07, s: 0.7 + rnd() * 0.5 });
   }
   const moon = rnd() < 0.55 ? { axis: norm([rnd() - 0.5, 1.4, rnd() - 0.5]), speed: 0.16 + rnd() * 0.12, r: 0.04 + rnd() * 0.025, phase: rnd() * TAU } : null;
   // Hot-air balloons fly rounds that never cross high ground; one that finds none stays home.
@@ -884,16 +885,16 @@ function genPlanet(seed) {
     return true;
   };
   for (let n = rint(1, 2); n > 0; n--) {
-    const bl = { at: unit(rnd), axis: unit(rnd), speed: (0.02 + rnd() * 0.03) * (rnd() < 0.5 ? -1 : 1), alt: 1.06 + rnd() * 0.026, s: 0.8 + rnd() * 0.3, c: rint(0, 1), phase: rnd() * TAU };
+    const bl = { at: unit(rnd), axis: unit(rnd), speed: (0.01 + rnd() * 0.015) * (rnd() < 0.5 ? -1 : 1), alt: R + 0.06 + rnd() * 0.026, s: 0.8 + rnd() * 0.3, c: rint(0, 1), phase: rnd() * TAU };
     let ok = clearRound(bl);
     for (let t = 0; t < 24 && !ok; t++) { bl.at = unit(sky); bl.axis = unit(sky); ok = clearRound(bl); }
     if (ok) balloons.push(bl);
   }
-  const birds = { at: unit(rnd), axis: unit(rnd), speed: 0.2 + rnd() * 0.12, alt: 1.1 + rnd() * 0.04, n: rint(3, 5) };
+  const birds = { at: unit(rnd), axis: unit(rnd), speed: 0.1 + rnd() * 0.06, alt: R + 0.1 + rnd() * 0.04, n: rint(3, 5) };
   // More birds, and a little plane that flies a round of its own above them: a draw of their own, so the rest is as it was.
   const airRnd = mulberry32(mixSeed(95, 0));
-  const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.16 + airRnd() * 0.14) * (airRnd() < 0.5 ? -1 : 1), alt: 1.08 + airRnd() * 0.05, n: rint(3, 6, airRnd) })));
-  const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.11 + airRnd() * 0.04, alt: 1.2 + airRnd() * 0.03 };
+  const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.08 + airRnd() * 0.07) * (airRnd() < 0.5 ? -1 : 1), alt: R + 0.08 + airRnd() * 0.05, n: rint(3, 6, airRnd) })));
+  const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.055 + airRnd() * 0.02, alt: R + 0.2 + airRnd() * 0.03 };
 
   // The AI drivers of this planet.
   const names = shuffle(['KIRO', 'NOVA', 'ZETA', 'ORBI', 'LUMA', 'VEGA', 'TACT', 'ECHO', 'MIRA', 'ONYX', 'PIXL', 'RUNE', 'AXIS', 'HALO']);
@@ -901,7 +902,7 @@ function genPlanet(seed) {
   const gaps = [1, 1.025 + rnd() * 0.03, 1.07 + rnd() * 0.05];
   const rivals = gaps.map((g, i) => ({ name: names[i] + '-' + rint(2, 99), style: styles[i], lap: lapTime * g }));
 
-  const radiusM = rint(150, 260);
+  const radiusM = rint(300, 520);           // metres in a planet radius
   // The AI's par for the endless run: how far the fastest AI driver gets before its clock runs out, on this road.
   const par = (() => {
     const g = gatesOf(st).sort((a, b) => a - b), first = g.find((i) => i > 0) ?? g[0];
@@ -931,7 +932,7 @@ function genPlanet(seed) {
       let growing = null;
       const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null };
       const inside = (p) => p[0] * cq[0] + p[2] * cq[2] > -0.1;
-      const eighths = [-2, -1, 0, 1].map((k) => wrapTo(q * 2 + k, 8));
+      const per = PIECES / SECTORS, pieces = Array.from({ length: per * 2 }, (_, k) => wrapTo(q * per - per + k, PIECES));
       // A draw of the new quarter: softened on its own, then beside its neighbours. One that had to be
       // flattened to fit is drawn again, and the liveliest of the draws is kept.
       let best = null;
@@ -970,9 +971,9 @@ function genPlanet(seed) {
             }
           },
           () => {
-            features(made, eighths, mulberry32(mixSeed(60 + q, gen)));
+            features(made, pieces, mulberry32(mixSeed(60 + q, gen)));
             // a kept bridge that reaches onto the new road is laid again, on the road as it is now
-            const doing = new Set(eighths), reaches = (br) => {
+            const doing = new Set(pieces), reaches = (br) => {
               for (let j = -BRIDGE_RAMP; j <= br.n + BRIDGE_RAMP; j++) if (doing.has(cellOf(made, br.a + j))) return true;
               return false;
             };
@@ -992,7 +993,7 @@ function genPlanet(seed) {
             made.boats = cur.boats.filter((b) => !b.edge.some(inside) && !inside(b.p));
             growing = grow(made, inside, 0.55, mulberry32(mixSeed(80 + q, gen)), gone);
           },
-          ...Array.from({ length: 12 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
+          ...Array.from({ length: 30 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
         ]
       };
     },

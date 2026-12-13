@@ -22,8 +22,12 @@ so it needs a connection.
 - Two kinds of country that take turns about once a minute of driving: forest, and Japanese cherry-blossom country with
   mountain-pass roads, machiya villages, shrines and torii gates, pagodas, rice paddies, bamboo, koi ponds, a castle,
   a volcano and falling petals.
-- Driving that mixes arcade and simulation: your car is a body on four tyres with real momentum, grip that runs out,
-  weight that shifts under braking and power, and a countersteer assist that holds the drift angle you ask for.
+- A big little planet: the world is twice the size of the cars, roads and houses on it, so a lap is twice as long, with
+  twice the bends, and the land holds four times as much.
+- Driving on a slick road, like oil: your car is a body on four soft tyres with real momentum. It slides even in an
+  ordinary bend, the tail steps out easily and the grip comes back slowly, the brakes bite less, and the body floats
+  on its springs. A countersteer assist holds the drift angle you ask for, and a drift you steer into keeps its line, so
+  the slides stay catchable. The AI cars slide on the same road.
 - Car-shaped collisions: a corner that clips a wall or another car turns your car, and knocks theirs aside.
 - AI rivals, bridges and tunnels, boost pads, villages with people, animals, boats, a sun and moon with day and night
   that change as you drive round the planet.

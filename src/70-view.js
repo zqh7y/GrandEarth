@@ -4,6 +4,7 @@
   const playerCar = makeCar(mat.player), aiCar = makeCar(mat.rival);
   const rivalCars = [aiCar, makeCar(mat.rival), makeCar(mat.rival)];
   const head = new T3.Mesh(geo.head, new T3.MeshBasicMaterial({ color: col(SCENE.builder) }));
+  head.scale.setScalar(R);                     // the AI's builder, sized for the whole planet in view
   head.visible = rivalCars[1].visible = rivalCars[2].visible = false;
   globe.add(playerCar, rivalCars[0], rivalCars[1], rivalCars[2], head, fx.pts);
 
@@ -67,13 +68,13 @@
     return mine(g);
   }
 
-  // A ball of triangles that share their corners, so the land shades smoothly: 10,242 corners, 20,480 triangles.
+  // A ball of triangles that share their corners, so the land shades smoothly: 40,962 corners, 81,920 triangles.
   const BALL = (() => {
     const t = (1 + Math.sqrt(5)) / 2;
     const verts = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm);
     let faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
       [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
-    for (let level = 0; level < 5; level++) {
+    for (let level = 0; level < 6; level++) {
       const mid = new Map(), next = [];
       const half = (a, b) => {
         const key = a < b ? a * 65536 + b : b * 65536 + a;
@@ -130,8 +131,8 @@
       const p = BALL.verts[i], j = i * 3;
       up[j] = p[0]; up[j + 1] = p[1]; up[j + 2] = p[2];
       // the patches of the two greens: the darker one under the woods, the lighter over the open meadows, with some of each in both
-      ground.field[i * 4 + 2] = data.noise(p, 5.3) * 0.5 + smooth(LIFE.woods - 0.08, LIFE.woods + 0.04, data.zoneOf(p).woods) * 0.6 - 0.15;
-      ground.field[i * 4 + 3] = 0.96 + 0.08 * data.noise(p, 11.7);
+      ground.field[i * 4 + 2] = data.noise(p, 10.6) * 0.5 + smooth(LIFE.woods - 0.08, LIFE.woods + 0.04, data.zoneOf(p).woods) * 0.6 - 0.15;
+      ground.field[i * 4 + 3] = 0.96 + 0.08 * data.noise(p, 23.4);
     }
     shapeGround(data.st, 0, n);
     ballNormals(ground.land, ground.normal);
@@ -160,7 +161,7 @@
 
   // Pale kerbs along the road, striped in the corners like a race track. One block of four corners per step of road.
   function kerbs(data) {
-    const pos = [], nor = [], colours = [], idx = [], hw = HW + 0.016;
+    const pos = [], nor = [], colours = [], idx = [], hw = HW + 0.008;
     const plain = col(SCENE.kerb), stripe = col(SCENE.kerbStripe), bend = blur(data.K.map(Math.abs), 6, 1);
     const edges = (i) => {
       const p = data.P[i % M], side = data.B[i % M], rr = R + 0.003 + data.E[i % M];
@@ -168,7 +169,7 @@
     };
     for (let i = 0; i < M; i++) {
       const [l0, r0] = edges(i), [l1, r1] = edges(i + 1), base = pos.length / 3;
-      const c = bend[i] > 1.1 && Math.floor(i / 4) % 2 === 0 ? stripe : plain;
+      const c = bend[i] > 2.2 && Math.floor(i / 4) % 2 === 0 ? stripe : plain;
       for (const [q, rr] of [l0, r0, l1, r1]) { pos.push(q[0] * rr, q[1] * rr, q[2] * rr); nor.push(q[0], q[1], q[2]); colours.push(c.r, c.g, c.b); }
       idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
@@ -189,9 +190,9 @@
     return basisQuat(p, add(scale(t, Math.cos(yaw)), scale(s, Math.sin(yaw))), out);
   }
 
-  /* what stands on one eighth of the road: bridges, a tunnel, a boost pad, corner signs */
-  const TUBE = { wi: HW + 0.014, hi: 0.05, seg: 10 };            // the inside of a tunnel: half its width, its height, its steps round
-  const CUTTING = { wi: HW + 0.02, wo: HW + 0.075, roof: HW + 0.085 };   // a cutting's walls, inner and outer face; how wide the roof over a tunnel is
+  /* what stands on one piece of the road: bridges, a tunnel, a boost pad, corner signs */
+  const TUBE = { wi: HW + 0.007, hi: 0.05, seg: 10 };            // the inside of a tunnel: half its width, its height, its steps round
+  const CUTTING = { wi: HW + 0.01, wo: HW + 0.0375, roof: HW + 0.0425 };   // a cutting's walls, inner and outer face; how wide the roof over a tunnel is
   const PIER_GAP = 7;                                               // samples between a bridge's piers
   const arch = (w, h, dir) => () => Array.from({ length: TUBE.seg + 1 }, (_, s) => {
     const ang = Math.PI * s / TUBE.seg;
@@ -201,13 +202,13 @@
     const cell = st.cells[c], g = new T3.Group(), out = { group: g, bridges: [], late: [], tunnel: null, geos: [] };
     const own = (shape) => { out.geos.push(shape); return shape; };
     for (const br of cell.bridges) {
-      const a = br.a - BRIDGE_RAMP, n = br.n + BRIDGE_RAMP * 2, w = HW + 0.024;
+      const a = br.a - BRIDGE_RAMP, n = br.n + BRIDGE_RAMP * 2, w = HW + 0.012;
       // where the deck stands high, its underside springs in arches from one pier to the next
       const spring = (j, e) => 0.026 * smooth(0.032, 0.05, e) * (1 - Math.sin(Math.PI * (j % PIER_GAP) / PIER_GAP));
       // the deck as one closed outline: right wall, right parapet, the floor under the road, left parapet, left wall, underside
       const deck = own(sweep(st, a, n, (j, i) => {
         const e = st.E[i], wall = e + 0.001 + 0.011 * smooth(0, 0.008, e), under = e - (0.013 + spring(j, e)) * smooth(0, 0.01, e);
-        return [[-w, under], [-w, wall], [-w + 0.007, wall], [-w + 0.007, e + 0.001], [w - 0.007, e + 0.001], [w - 0.007, wall], [w, wall], [w, under], [-w, under]];
+        return [[-w, under], [-w, wall], [-w + 0.0035, wall], [-w + 0.0035, e + 0.001], [w - 0.0035, e + 0.001], [w - 0.0035, wall], [w, wall], [w, under], [-w, under]];
       }, true));
       const red = cur.areaOf(st, st.P[wrap(br.a + (br.n >> 1))]) > AREA.japan;        // in Japan, painted vermilion
       const objs = [shadowed(new T3.Mesh(deck, red ? mat.bridgeRed : mat.bridge))], legs = [];
@@ -215,7 +216,7 @@
         const i = wrap(a + j), e = st.E[i];
         if (e < 0.016) continue;
         const tall = e - 0.013 - spring(j, e) + 0.06, q = st.P[i];
-        legs.push(new T3.BoxGeometry(HW * 1.5, tall, 0.016).translate(0, tall / 2, 0).toNonIndexed()
+        legs.push(new T3.BoxGeometry(HW * R * 1.5, tall, 0.016).translate(0, tall / 2, 0).toNonIndexed()
           .applyMatrix4(tm.compose(v3(q).multiplyScalar(R - 0.06), basisQuat(q, st.T[i], tq), ONE)));
       }
       if (legs.length) objs.push(shadowed(new T3.Mesh(own(mine(join(legs, ['position', 'normal']))), mat.pier)));
@@ -235,7 +236,7 @@
       const pos = roofG.attributes.position, field = new Float32Array(pos.count * 4), area = new Float32Array(pos.count);
       for (let v = 0; v < pos.count; v++) {                                      // coloured as the land it continues
         const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v), l = Math.hypot(x, y, z), p = [x / l, y / l, z / l], t = cur.terrainOf(st, p);
-        field.set([clamp(t.v, -0.5, 0.5), l - R, cur.noise(p, 5.3), 0.96 + 0.08 * cur.noise(p, 11.7)], v * 4);
+        field.set([clamp(t.v, -0.5, 0.5), l - R, cur.noise(p, 10.6), 0.96 + 0.08 * cur.noise(p, 23.4)], v * 4);
         area[v] = t.jp;
       }
       roofG.setAttribute('aField', new T3.BufferAttribute(field, 4));
@@ -277,7 +278,7 @@
       const i = cell.pad, p = st.P[i], b = st.B[i], t = st.T[i], rr = R + 0.0082 + st.E[i], pos = [];
       const at = (x, s) => { const q = norm(add(add(p, scale(b, x)), scale(t, s))); return [q[0] * rr, q[1] * rr, q[2] * rr]; };
       for (let k = -1; k <= 1; k++) for (const side of [1, -1]) {                // three arrowheads pointing down the road
-        const s0 = k * 0.026, a = at(side * 0.044, s0 - 0.012), tip = at(0, s0 + 0.008), top = at(0, s0 + 0.02), d = at(side * 0.044, s0);
+        const s0 = k * 0.013, a = at(side * 0.022, s0 - 0.006), tip = at(0, s0 + 0.004), top = at(0, s0 + 0.01), d = at(side * 0.022, s0);
         pos.push(...a, ...d, ...tip, ...tip, ...d, ...top);
       }
       const padG = new T3.BufferGeometry();
@@ -308,7 +309,7 @@
 
   /* ---------- the living world: what stands on the land, what moves on it, on the sea and in the air ---------- */
   // Where the land's surface is drawn: the ball's triangles, filed by place, to find the one over a point.
-  const FACE_CELL = 0.06, faceKey = (x, y, z) => ((x + 20) * 48 + (y + 20)) * 48 + (z + 20);
+  const FACE_CELL = 0.03, faceKey = (x, y, z) => ((x + 40) * 96 + (y + 40)) * 96 + (z + 40);
   const FACES = (() => {
     const ix = BALL.index, V = BALL.verts, map = new Map();
     for (let f = 0; f < ix.length; f += 3) {
@@ -371,15 +372,29 @@
     BUILT[kind] = (d) => [[geo[kind], d.s, d.s, d.s, tone.white, 0]];
   }
   let built = null;
-  function bakeBuilt(data) {
-    if (built) { world.remove(built); drop(built.geometry); }
+  // The buildings, baked into one mesh in `parts` steps (one a frame while racing) and a last one that shows it.
+  function builtSteps(data, parts) {
+    const items = data.decor.filter((d) => BUILT[d.type]), done = [], steps = [];
+    for (let k = 0; k < parts; k++) steps.push(() => done.push(bakeSome(items.slice(Math.floor(items.length * k / parts), Math.floor(items.length * (k + 1) / parts)))));
+    steps.push(() => {
+      if (built) { world.remove(built); drop(built.geometry); }
+      const n = done.reduce((s, b) => s + b.n, 0), g = mine(new T3.BufferGeometry());
+      for (const [key, size] of [['position', 3], ['normal', 3], ['color', 3], ['aGlow', 1], ['aFoot', 3], ['aBorn', 1]]) {
+        const all = new Float32Array(n * size);
+        let at = 0;
+        for (const b of done) { all.set(b[key], at); at += b.n * size; }
+        g.setAttribute(key, new T3.BufferAttribute(all, size));
+      }
+      built = shadowed(new T3.Mesh(g, mat.built));
+      built.frustumCulled = false;
+      world.add(built);
+    });
+    return steps;
+  }
+  function bakeSome(list) {
     const pieces = [];
     let n = 0;
-    for (const d of data.decor) {
-      const make = BUILT[d.type];
-      if (!make) continue;
-      for (const [g, sx, sy, sz, tint, up] of make(d)) { pieces.push({ d, g, sx, sy, sz, tint, up }); n += g.attributes.position.count; }
-    }
+    for (const d of list) for (const [g, sx, sy, sz, tint, up] of BUILT[d.type](d)) { pieces.push({ d, g, sx, sy, sz, tint, up }); n += g.attributes.position.count; }
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), colr = new Float32Array(n * 3), glow = new Float32Array(n), foot = new Float32Array(n * 3), born = new Float32Array(n);
     const m = new T3.Matrix4(), rot = new T3.Matrix4();
     let at = 0;
@@ -401,21 +416,12 @@
         born[at] = d.o;
       }
     }
-    const g = mine(new T3.BufferGeometry());
-    g.setAttribute('position', new T3.BufferAttribute(pos, 3));
-    g.setAttribute('normal', new T3.BufferAttribute(nor, 3));
-    g.setAttribute('color', new T3.BufferAttribute(colr, 3));
-    g.setAttribute('aGlow', new T3.BufferAttribute(glow, 1));
-    g.setAttribute('aFoot', new T3.BufferAttribute(foot, 3));
-    g.setAttribute('aBorn', new T3.BufferAttribute(born, 1));
-    built = shadowed(new T3.Mesh(g, mat.built));
-    built.frustumCulled = false;
-    world.add(built);
+    return { n, position: pos, normal: nor, color: colr, aGlow: glow, aFoot: foot, aBorn: born };
   }
 
   /* trees, bushes, grass, flowers and rocks: many copies of a few models */
   const PLANTS = { pine: 'tree', round: 'tree', bush: 'bush', tuft: 'grass', flowers: 'flowers', rock: 'rock', sakura: 'blossom', bamboo: 'bamboo' };
-  const SHADE = { pine: true, round: true, rock: true, sakura: true, bamboo: true };
+  const SHADE = { pine: true, round: true, sakura: true, bamboo: true };   // (not rocks: their own colours would clash in the shadow pass with the plain copies of boats and tractors)
   const placed = new WeakMap();                // each piece's place, worked out once
   function makePlants(data) {
     if (scenery) { world.remove(scenery); sets.forEach((s) => s.mesh.dispose()); }
@@ -427,14 +433,14 @@
       const list = lists[d.type];
       if (!list) continue;
       let m = placed.get(d);
-      if (!m) { m = frameOf(d, -0.002, new T3.Matrix4()); placed.set(d, m); }
+      if (!m) { m = frameOf(d, d.type === 'rock' ? 0.002 : -0.002, new T3.Matrix4()); placed.set(d, m); }   // a rock's model is already half sunk
       const pal = tone[PLANTS[d.type]];
       list.push({ m, c: Array.isArray(pal) ? pal[d.c % pal.length] : pal, o: d.o });
     }
     for (const key in lists) {
       const items = lists[key];
       if (!items.length) continue;
-      const mesh = shadowed(new T3.InstancedMesh(geo[key], key === 'rock' ? mat.scenery : mat.sway, items.length), !!SHADE[key], true);
+      const mesh = shadowed(new T3.InstancedMesh(geo[key], key === 'rock' ? mat.rock : mat.sway, items.length), !!SHADE[key], true);
       mesh.frustumCulled = false;
       items.forEach((it, i) => mesh.setColorAt(i, it.c));
       mesh.instanceColor.needsUpdate = true;
@@ -521,6 +527,9 @@
       if (!items.length) continue;
       const mesh = shadowed(new T3.InstancedMesh(geo[key], mat.scenery, items.length), true, false);
       mesh.frustumCulled = false;
+      // White copies look as they would uncoloured, but every copy on this material must carry a colour: three r128 keeps
+      // one program per material, and copies without colours drawn with the program built for coloured ones crash it.
+      for (let i = 0; i < items.length; i++) mesh.setColorAt(i, WHITE);
       turning.push({ mesh, items });
       works.add(mesh);
     }
@@ -570,10 +579,9 @@
     };
     return { arc, len: arc[n - 1], at };
   };
-  function layPaving(data) {
+  function layPaving(data) {                   // the streets and squares
     if (paving) { world.remove(paving); drop(paving.geometry); }
-    if (farmland) { world.remove(farmland); drop(farmland.geometry); }
-    paving = farmland = null;
+    paving = null;
     const pos = [], colr = [], idx = [], ST = LIFE.street;
     const vert = (p, h, c) => { const r = R + h; pos.push(p[0] * r, p[1] * r, p[2] * r); colr.push(c[0], c[1], c[2]); return pos.length / 3 - 1; };
     const quad = (a, b, c, d) => idx.push(a, b, c, b, d, c);
@@ -658,7 +666,10 @@
       paving.frustumCulled = false;
       world.add(paving);
     }
-    // the fields: a grid over each, its crop in rows along it, its edges a little darker
+  }
+  function layFields(data) {                   // the fields: a grid over each, its crop in rows along it, its edges a little darker
+    if (farmland) { world.remove(farmland); drop(farmland.geometry); }
+    farmland = null;
     const fp = [], fc = [], fr = [], fi = [], NU = 7, NV = 5, rows = LIFE.field.rows;
     for (const f of data.fields) {
       const left = norm(cross(f.p, f.f)), base = fp.length / 3, tint = (f.paddy ? tone.paddy : tone.crops)[f.crop], vary = 0.94 + f.o * 0.1;
@@ -959,15 +970,16 @@
   const stepCost = {};                         // for tests: what the last few rounds of each step of remaking the scenery took
   function sceneryJob(data) {
     const timed = (name, f) => () => { const t = performance.now(); f(); (stepCost[name] = stepCost[name] || []).push(+(performance.now() - t).toFixed(1)); if (stepCost[name].length > 6) stepCost[name].shift(); };
-    return [timed('tones', () => tonesOf(data.biome)), timed('built', () => bakeBuilt(data)), timed('plants', () => makePlants(data)), timed('works', () => makeWorks(data)),
-      timed('paving', () => layPaving(data)), timed('life', () => makeLife(data)), timed('show', () => setScenery(grown.value))];
+    return [timed('tones', () => tonesOf(data.biome)), ...builtSteps(data, 4).map((step, k) => timed('built' + k, step)), timed('plants', () => makePlants(data)),
+      timed('works', () => makeWorks(data)), timed('paving', () => layPaving(data)), timed('fields', () => layFields(data)), timed('life', () => makeLife(data)),
+      timed('show', () => setScenery(grown.value))];
   }
   function makeScenery(data) { sceneryJob(data).forEach((step) => step()); }
 
   function layRoad(data) {                     // the road's own meshes, made again whenever the road changes
     const dashes = [];
     for (let i = 10; i < M - 12; i += 12) dashes.push([i, i + 5]);
-    const shapes = { kerb: kerbs(data), lane: strips(data, HW, 0.005, [[0, M]]), dash: strips(data, 0.004, 0.007, dashes), check: checker(data) };
+    const shapes = { kerb: kerbs(data), lane: strips(data, HW, 0.005, [[0, M]]), dash: strips(data, 0.002, 0.007, dashes), check: checker(data) };
     if (!road) {
       road = {
         kerb: shadowed(new T3.Mesh(shapes.kerb, mat.kerb), false, true),
@@ -978,7 +990,7 @@
       world.add(road.kerb, road.lane, road.dash, road.check);
     } else for (const key in shapes) { drop(road[key].geometry); road[key].geometry = shapes[key]; }
     road.dashes = dashes;
-    if (gate) { basisQuat(data.P[0], data.T[0], gate.quaternion); gate.position.copy(v3(data.P[0])); }
+    if (gate) { basisQuat(data.P[0], data.T[0], gate.quaternion); gate.position.copy(v3(data.P[0])).multiplyScalar(R); }
   }
 
   function buildWorld(data) {
@@ -997,7 +1009,7 @@
     gate = new T3.Group();
     [1, -1].forEach((side) => {
       const post = shadowed(new T3.Mesh(geo.post, mat.gate)), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
-      post.position.x = pole.position.x = flag.position.x = side * (HW + 0.02);
+      post.position.x = pole.position.x = flag.position.x = side * (HW * R + 0.02);
       pole.position.y = 0.146; flag.position.y = 0.177;
       flag.rotation.y = Math.PI / 2;           // streaming back down the road
       gate.add(post, pole, flag);
@@ -1042,7 +1054,7 @@
     for (const bd of data.flocks) {             // birds, circling in flocks
       const pivot = new T3.Group(), axis = v3(bd.axis), go = norm(cross(bd.axis, bd.at)), side = cross(bd.at, go);
       for (let k = 0; k < bd.n; k++) {
-        const bird = new T3.Group(), at = norm(add(add(bd.at, scale(go, -0.035 * k)), scale(side, 0.03 * ((k % 2) * 2 - 1) * Math.ceil(k / 2))));
+        const bird = new T3.Group(), at = norm(add(add(bd.at, scale(go, -0.0175 * k)), scale(side, 0.015 * ((k % 2) * 2 - 1) * Math.ceil(k / 2))));
         const wings = [1, -1].map((s) => { const w = new T3.Mesh(geo.wing, mat.bird); w.scale.x = s; bird.add(w); return w; });
         bird.position.copy(v3(at)).multiplyScalar(bd.alt);
         basisQuat(at, norm(cross(bd.axis, at)), bird.quaternion);
@@ -1180,8 +1192,8 @@
     poseAt(data.P[0], qStart);
     globe.quaternion.copy(qStart);
     qPrev.copy(qStart); qUser.copy(qStart);
-    car.u = back(0.6); car.lat = LANE; car.slip = 0; car.roll = 0; car.speed = data.v[Math.floor(car.u)]; car.body = newBody(); car.turn = 0; car.t = 0;
-    car.me = { u: back(0.33), lat: -LANE, speed: data.v[Math.floor(back(0.33))], slip: 0, roll: 0, body: newBody(), sliding: false, turn: 0 };   // yours starts from its place on the grid
+    car.u = back(0.3); car.lat = LANE; car.slip = 0; car.roll = 0; car.speed = data.v[Math.floor(car.u)]; car.body = newBody(); car.turn = 0; car.t = 0;
+    car.me = { u: back(0.165), lat: -LANE, speed: data.v[Math.floor(back(0.165))], slip: 0, roll: 0, body: newBody(), sliding: false, turn: 0 };   // yours starts from its place on the grid
     car.parked = car.me.u;
     placeCar(playerCar, car.parked, -LANE, 0);
     placeCar(aiCar, car.u, LANE, 0);
@@ -1236,7 +1248,7 @@
      `orbit` the planet only grows, and past it the view comes down behind your parked car, there at 1 */
   const ZOOM = { rest: 0.3, orbit: 0.62, most: 3.1, step: 0.14, wheel: 0.0011, pinch: 0.7 };
   const RACE_ZOOM = { least: 0.6, most: 1.6, wheel: 0.0012, step: 0.15 };   // in the race: how near and far behind the car the camera may ride, and how fast the wheel and keys move it
-  const CLOSE = { alt: 0.14, back: 0.3, fov: 55, at: 0.6 };   // the look behind your car: its height and distance behind, the lens, and where the car sits down the free space
+  const CLOSE = { alt: 0.14, back: 0.15, fov: 55, at: 0.6 };   // the look behind your car: its height, and how far behind (radians round the planet), the lens, and where the car sits down the free space
   let zoom = ZOOM.rest, zoomGoal = ZOOM.rest, tiltNow = 0, yaw = 0, yawGoal = 0, near = 0, closeOn = false, offX = 0, offY = 0;
   let raceZoom = 1, raceZoomGoal = 1;           // in the race: how far behind the car the camera rides, as a share of the usual
   const qUser = new T3.Quaternion(), qHold = new T3.Quaternion(), XA = new T3.Vector3(1, 0, 0), lm = new T3.Matrix4();
@@ -1305,12 +1317,12 @@
       if (focus) focus.from.premultiply(dq);
       tiltNow = a;
     }
-    const dist = H / (2 * Math.tan(FOV * Math.PI / 360) * o.rp);
+    const dist = H * R / (2 * Math.tan(FOV * Math.PI / 360) * o.rp);
     camera.up.set(0, 1, 0);
     camera.position.set(0, dist * Math.sin(EL), dist * Math.cos(EL));
     camera.lookAt(0, 0, 0);
     camera.fov = FOV;
-    camera.near = Math.max(0.5, dist - 3); camera.far = dist + 5;     // room behind the planet for the sun and the moon
+    camera.near = Math.max(0.5 * R, dist - 3 * R); camera.far = dist + 5 * R;     // room behind the planet for the sun and the moon
     offX = W / 2 - fit.cx; offY = H / 2 - o.cy;
     near = clamp((zoom - ZOOM.orbit) / (1 - ZOOM.orbit), 0, 1);
     if (near > 0.0005) {
@@ -1496,15 +1508,15 @@
     } else if (b.phase === 'road') {
       const p = easeInOut(clamp(b.t / 3, 0, 1)), u = Math.min(p * M, M - 0.001), at = trackAt(u);
       setRoad(u);
-      head.position.set(at.p[0], at.p[1], at.p[2]).multiplyScalar(R + 0.04 + at.e);
+      head.position.set(at.p[0], at.p[1], at.p[2]).multiplyScalar(R + 0.04 * R + at.e);
       if (dragId === null && now >= quietUntil && !closeOn) {
         globe.quaternion.slerp(poseAt(at.p, qAim), 1 - Math.exp(-dt * 9));   // keep the builder at the front
         omega.set(0, 0, 0);
       }
       for (let i = 0; i < 2; i++) {
         emit([at.p[0] * (R + 0.03), at.p[1] * (R + 0.03), at.p[2] * (R + 0.03)],
-          [at.p[0] * 0.25 + jitter(0.22), at.p[1] * 0.25 + jitter(0.22), at.p[2] * 0.25 + jitter(0.22)],
-          SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.035, 0.5, -0.6, 0.7, 1);
+          [(at.p[0] * 0.25 + jitter(0.22)) * R, (at.p[1] * 0.25 + jitter(0.22)) * R, (at.p[2] * 0.25 + jitter(0.22)) * R],
+          SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.035 * R, 0.5, -0.6, 0.7 * R, 1);
       }
       const step = Math.floor(p * 14);
       if (step !== b.step) { b.step = step; b.hooks.step(step); }
@@ -1526,8 +1538,8 @@
         for (let i = 0; i < 54; i++) {
           const up = 0.3 + Math.random() * 0.5;
           emit([s[0] * (R + 0.05), s[1] * (R + 0.05), s[2] * (R + 0.05)],
-            [s[0] * up + jitter(0.3), s[1] * up + jitter(0.3), s[2] * up + jitter(0.3)],
-            palette[i % palette.length], 0.045, 1.1, -0.5, 1.3, 1);
+            [(s[0] * up + jitter(0.3)) * R, (s[1] * up + jitter(0.3)) * R, (s[2] * up + jitter(0.3)) * R],
+            palette[i % palette.length], 0.045 * R, 1.1, -0.5, 1.3 * R, 1);
         }
         b.phase = 'cars'; b.t = 0; b.hooks.phase('cars');
       }
@@ -1570,7 +1582,7 @@
       ballNormals(ground.land, ground.normal);
       sendGround();
       job.part = 2;
-    } else if (job.part === 2) {               // the new road; its bridges and tunnels follow, one eighth a frame (all out of sight)
+    } else if (job.part === 2) {               // the new road; its bridges and tunnels follow, one piece a frame (all out of sight)
       const before = cur.st.cells;
       cur.adopt(st);
       layRoad(cur);
@@ -1696,7 +1708,7 @@
   }
 
   /* ---------- the race: the planet rolls under a camera that rides behind your car ---------- */
-  const VIEW = { back: 0.2, alt: 0.75, fov: 50, horizon: 0.27, lowest: 0.45 };   // how far behind and above the car the camera rides, and how far down the stage the planet's edge sits
+  const VIEW = { back: 0.1, alt: 0.75, fov: 50, horizon: 0.27, lowest: 0.45 };   // how far behind (radians round the planet) and above the car the camera rides, and how far down the stage the planet's edge sits
   const INTRO = 0.9, FLY = 1.5, BEAT = 0.8;    // seconds: the view settling in, the flight down from the first screen, and each count of 3, 2, 1
   let fly = null;                              // where the camera flies down from, when the race starts from the first screen
   // Where your car is held in the scene: on the upper front of the planet, heading away over the top, so that
@@ -1706,7 +1718,7 @@
   basisQuat([nW.x, nW.y, nW.z], [cW.x, cW.y, cW.z], qRace);
   let kick = 0, shake = 0;
   function raceCamera(k) {                     // k runs 0 to 1 as the view settles in from higher up
-    const alt = VIEW.alt * raceZoom * (1 + (1 - k) * 1.1), behind = VIEW.back * Math.sqrt(raceZoom) + (1 - k) * 0.12;
+    const alt = VIEW.alt * raceZoom * (1 + (1 - k) * 1.1), behind = VIEW.back * Math.sqrt(raceZoom) + (1 - k) * 0.06;
     camera.position.copy(nW).multiplyScalar(Math.cos(behind)).addScaledVector(cW, -Math.sin(behind)).multiplyScalar(R + alt);
     if (shake > 0.0005) { camera.position.x += jitter(shake); camera.position.y += jitter(shake); }
     // Look so that the planet's edge ahead sits under the readout, with room for the status line and the count, on any screen.
@@ -1726,9 +1738,9 @@
     for (const v of veils) Object.assign(v.mat, { transparent: racing, opacity: 1, needsUpdate: true });
   }
   function sunFor(racing) {                    // in the race the shadows only need to cover the side in view, so they get sharper
-    const s = sun.shadow.camera, reach = racing ? 0.95 : 1.7;
+    const s = sun.shadow.camera, reach = racing ? 1.2 : 1.7 * R;
     s.left = s.bottom = -reach; s.right = s.top = reach;
-    if (racing) sun.target.position.copy(nW).multiplyScalar(0.62); else sun.target.position.set(0, 0, 0);
+    if (racing) sun.target.position.copy(nW).multiplyScalar(R - 0.38); else sun.target.position.set(0, 0, 0);
     sun.target.updateMatrixWorld();
     s.updateProjectionMatrix();
   }
@@ -1754,7 +1766,7 @@
     mode = 'race';
     Object.assign(rs, { tally: {}, phase: 'intro', intro: fly ? FLY : INTRO, t: 0, n: 0, clock: 0, gates: 0, keys: {}, paused: false, told: false, hudAt: 0, bumpAt: -1, low: false, hooks });
     job = null; queue.length = 0;
-    const slots = [0.09, 0.17, 0.25, 0.33].map(back);
+    const slots = [0.045, 0.085, 0.125, 0.165].map(back);
     rivals.length = 0;
     cur.rivals.forEach((r, k) => {
       const lane = k % 2 ? -LANE : LANE;
@@ -1844,7 +1856,7 @@
   // tyres can carry into everything within braking reach.
   function lookAhead(st, i, v) {
     let bend = 0, w = 0, peak = 0, s = 0;
-    const near = 0.06 + v * 0.42;
+    const near = 0.03 + v * 0.42;
     for (let j = 0; j < 120 && s < near; j++) {
       const k = (i + j) % M, f = 1 - s / near * 0.5;
       s += st.ds[k];
@@ -1856,7 +1868,7 @@
   // The point the driver steers for: a little way down the road, on the inside of the bend coming up.
   function pursue(st, i, v, line, o) {
     let j = i, s = 0;
-    const reach = 0.1 + v * 0.3;
+    const reach = 0.05 + v * 0.3;
     while (s < reach) { s += st.ds[j]; j = (j + 1) % M; }
     const q = norm(add(st.P[j], scale(st.B[j], line))), p = o.p, d = o.d, left = cross(p, d);
     const w = sub(q, scale(p, dot(q, p))), len = Math.hypot(w[0], w[1], w[2]) || 1e-6;
@@ -1905,6 +1917,8 @@
      countersteer to hold the angle the steering asks for, as a driver would, and the slide rubs off speed. Let the
      steering go and the tail comes back. */
   const CAR = DRIVE.car;
+  const carTyre = (a) => Math.sin(CAR.tyre.shape * Math.atan(CAR.tyre.stiff * a));
+  const carTyreBack = (f) => Math.tan(Math.asin(clamp(f, -0.98, 0.98)) / CAR.tyre.shape) / CAR.tyre.stiff;
   function newCar(v = 0) { return { vx: v, vy: 0, r: 0, s: 0, delta: 0, drift: 0, driftT: 0, calm: 0, hardT: 0, rear: 1, kick: 0, th: 1, ax: 0, ay: 0, om: 0, front: 0, slip: 0, ang: 0 }; }
   // One step in the car's own frame (x ahead, y to its left). steer: -1 to 1, left positive; brake, and hand the
   // handbrake, each on or off; top: its top speed here; grip: the share of grip under it.
@@ -1914,12 +1928,12 @@
     const on = Math.abs(steer) > Math.abs(c.s) && Math.sign(steer) === Math.sign(c.s || steer);
     const rate = on ? C.ramp[0] + (C.ramp[1] - C.ramp[0]) * clamp(v / C.ramp[3], 0, 1) : C.ramp[2];
     c.s += clamp(steer - c.s, -rate * dt, rate * dt);
-    const ang = v > 0.03 ? Math.atan2(-c.vy, Math.abs(c.vx)) : 0;       // how far the nose points left of where the car goes
+    const ang = v > 0.015 ? Math.atan2(-c.vy, Math.abs(c.vx)) : 0;      // how far the nose points left of where the car goes
     // a drift begins, holds, and ends
     c.hardT = Math.abs(c.s) > 0.9 ? c.hardT + dt : 0;
     c.calm = Math.max(0, c.calm - dt);
     if (!c.drift) {
-      const hard = c.hardT > D.hard && v > D.speed && Math.abs(c.ay) > D.pull * DRIVE.grip * grip;
+      const hard = c.hardT > D.hard && v > D.speed && Math.abs(c.ay) > D.pull * C.grip * grip;
       if ((hand && v > D.least) || hard || (!c.calm && Math.abs(c.slip) > D.loose && v > D.speed)) {
         c.drift = Math.sign(hand || hard ? c.s || ang : ang || c.s) || 1;
         c.kick = hand || hard ? C.rear.kickTime : 0;
@@ -1929,16 +1943,18 @@
     if (c.drift && Math.sign(ang) === -c.drift && Math.abs(ang) > D.out * 2) c.drift = -c.drift;   // the tail swung over: now a drift the other way
     const into = c.drift !== 0 && Math.sign(c.s) === c.drift && Math.abs(c.s) > 0.2;
     if (c.drift) c.driftT += dt;
-    if (c.drift && (v < D.least || (c.driftT > D.least * 2.5 && !into && !hand && Math.abs(ang) < D.out))) { c.drift = 0; c.calm = D.calm; }
+    if (c.drift && (v < D.least || (c.driftT > D.stay && !into && !hand && Math.abs(ang) < D.out))) { c.drift = 0; c.calm = D.calm; }
     // the rear tyres let go in a drift, more for a moment as it breaks loose, and most under the handbrake
     c.kick = Math.max(0, c.kick - dt);
-    const goal = hand ? C.rear.hand : !c.drift ? 1 : c.kick > 0 ? C.rear.kick : into ? C.rear.slide : C.rear.exit;
+    // past the angle the steering holds, they bite again: on the slick road a slide runs long, but it is not a spin
+    const hold = into ? D.angle[0] + (D.angle[1] - D.angle[0]) * Math.abs(c.s) : 0, past = Math.abs(ang) > hold + D.catch;
+    const goal = hand ? C.rear.hand : !c.drift ? 1 : c.kick > 0 ? C.rear.kick : into && !past ? C.rear.slide : C.rear.exit;
     c.rear += (goal - c.rear) * (1 - Math.exp(-dt * (goal < c.rear ? C.rear.drop : C.rear.back)));
     // the throttle: full, eased while a drift is held, lifted when the front cannot hold the turn, shut for the handbrake
     const th = hand || brake ? 0 : c.drift ? (into ? D.throttle : 1) : c.front > 1.02 ? C.lift : 1;
     c.th += (th - c.th) * (1 - Math.exp(-dt * 8));
     // the load on each axle, and the pull along the car
-    const g = DRIVE.grip * grip;
+    const g = C.grip * grip;
     const nf = g * Math.max(0.1, b / L - C.transfer * c.ax), nr = g * Math.max(0.1, a / L + C.transfer * c.ax);
     let fx = c.th * DRIVE.power * Math.max(0, 1 - (c.vx / top) * (c.vx / top)) - (c.vx > top ? (c.vx - top) * 1.6 : 0) - (1 - c.th) * C.roll * c.vx;
     // the brakes on all four, the handbrake on the rear; the rear's share of the pull along the car uses up its grip
@@ -1946,20 +1962,21 @@
     const back = Math.max(0, fx) + (stop ? Math.abs(stopped) * ((hand ? C.rear.pull * nr : 0) + (brake ? C.brake * g * (1 - C.front) : 0)) / stop : 0);
     fx -= stopped;
     const capR = nr * c.rear, latR = Math.sqrt(Math.max(0, capR * capR - (C.circle * back) ** 2));
-    const aRear = Math.atan2(c.vy - b * c.r, fwd), fyr = -latR * tyre(aRear);
+    const aRear = Math.atan2(c.vy - b * c.r, fwd), fyr = -latR * carTyre(aRear);
     // the turn the steering asks for: gripping, its share of the tightest the tyres allow at this speed; in a drift,
     // the travel's own turn and more, to bring the angle to the one the steering holds
-    const hold = into ? D.angle[0] + (D.angle[1] - D.angle[0]) * Math.abs(c.s) : 0;
-    const want = c.drift ? c.om + clamp(D.k * (c.drift * hold - ang), -D.swing, D.swing) : c.s * Math.min(C.klow * v, C.over * g / Math.max(v, 0.05));
+    const want = c.drift ? c.om + clamp(D.k * (c.drift * hold - ang), -D.swing, D.swing) : c.s * Math.min(C.klow * v, C.over * g / Math.max(v, 0.025));
     // the front wheels: the pull they must give to make that turn, and the angle that gives it
     const thF = Math.atan2(c.vy + a * c.r, fwd);
     const need = (I * C.yaw[c.drift ? 1 : 0] * (want - c.r) + b * fyr) / a;
     c.front = Math.abs(need) / nf;   // over 1: more than the front tyres can give
-    const aim = clamp(thF - tyreBack(-need / nf), -C.lock, C.lock);
+    const aim = clamp(thF - carTyreBack(-need / nf), -C.lock, C.lock);
     c.delta += clamp(aim - c.delta, -C.rate * dt, C.rate * dt);
-    const fyf = -nf * tyre(thF - c.delta), cd = Math.cos(c.delta), sd = Math.sin(c.delta);
-    // the car answers: its spin, and its speed ahead and sideways
-    const FX = fx - fyf * sd, FY = fyr + fyf * cd, r0 = c.r;
+    const fyf = -nf * carTyre(thF - c.delta), cd = Math.cos(c.delta), sd = Math.sin(c.delta);
+    // the car answers: its spin, and its speed ahead and sideways. Steered into, a drift holds its line a little better
+    // than the bare tyres would, across the way the car goes
+    const keep = into ? c.drift * D.line * g / Math.max(v, 0.01) : 0;
+    const FX = fx - fyf * sd - keep * c.vy, FY = fyr + fyf * cd + keep * c.vx, r0 = c.r;
     c.r += dt * (a * fyf * cd - b * fyr) / I;
     if (Math.abs(ang) > D.most) c.r += (c.om - Math.sign(ang) * 2 - c.r) * (1 - Math.exp(-dt * 10));   // never right round
     const vx = c.vx;
@@ -2010,20 +2027,20 @@
   // drifter: it comes into the tight bends faster, throws the car in with full steering and holds the slide. It passes
   // the cars in front (others: each with u and lat) on the side away from them.
   function autopilot(o, st, drifter, others = []) {
-    const c = o.car, v = Math.hypot(c.vx, c.vy), ahead = lookAhead(st, o.i, v + 0.1);
-    let line = clamp(ahead.bend * 0.0045, -0.03, 0.03);
+    const c = o.car, v = Math.hypot(c.vx, c.vy), ahead = lookAhead(st, o.i, v + 0.05);
+    let line = clamp(ahead.bend * 0.001125, -0.015, 0.015);
     for (const x of others) {
       const gap = (wrap(x.u - o.u + M / 2) - M / 2) * st.ds[o.i];
-      if (gap > -0.15 && gap < 0.35 && Math.abs(x.lat - o.lat) < 0.075) line = x.lat > 0 ? -0.045 : 0.045;
+      if (gap > -0.075 && gap < 0.175 && Math.abs(x.lat - o.lat) < 0.0375) line = x.lat > 0 ? -0.0225 : 0.0225;
     }
     const need = pursue(st, o.i, v, line, o);
-    const cap = Math.min(CAR.klow, CAR.over * DRIVE.grip / Math.max(v * v, 0.0025)), tight = Math.abs(ahead.peak) > 3.5;
+    const cap = Math.min(CAR.klow, CAR.over * CAR.grip / Math.max(v * v, 0.000625)), tight = Math.abs(ahead.peak) > 7;
     let steer;
-    if (c.drift) steer = Math.sign(need) === c.drift && Math.abs(need) * v > Math.abs(c.om) * 0.9 ? c.drift : Math.sign(need) === -c.drift && Math.abs(need) > 1 ? -c.drift * 0.5 : 0;
+    if (c.drift) steer = Math.sign(need) === c.drift && Math.abs(need) * v > Math.abs(c.om) * 0.9 ? c.drift : Math.sign(need) === -c.drift && Math.abs(need) > 2 ? -c.drift * 0.5 : 0;
     else if (drifter && tight && Math.abs(need) > cap * 0.45) steer = Math.sign(need);
     else steer = clamp(need / cap * 1.1, -1, 1);
-    const margin = drifter && tight ? 0.09 : 0.03;
-    return [steer, v > Math.sqrt(DRIVE.grip * 0.92 / Math.max(Math.abs(ahead.peak), 0.5)) + margin, false];
+    const margin = drifter && tight ? 0.045 : 0.015;
+    return [steer, v > Math.sqrt(CAR.grip * 0.92 / Math.max(Math.abs(ahead.peak), 1)) + margin, false];
   }
   // What steers the car: a finger on the left or right half of the picture, or the keys. Both halves at once brake.
   function controls() {
@@ -2051,9 +2068,9 @@
     if (pl.auto) [steer, brake, hand] = autopilot(pl, st, DEV.bot === 'drift', rivals);
     pl.held = steer !== 0 || brake || hand;
     // the road under the car: grass off it, walls in a tunnel, on a bridge over land and in a cutting
-    const over = Math.abs(pl.lat) - (HW + 0.012), tube = st.tun[i] > 0.6, deck = st.E[i] > 0.008, wet = deck && st.bank[i] < 1;
+    const over = Math.abs(pl.lat) - (HW + 0.006), tube = st.tun[i] > 0.6, deck = st.E[i] > 0.008, wet = deck && st.bank[i] < 1;
     const wall = tube ? CAR.walls.tube : (deck && !wet) || st.E[i] < -0.006 ? CAR.walls.side : 0;
-    let top = rs.phase === 'done' ? 0.02 : cur.vmax * 1.04;          // the clock ran out: the car rolls to a stop
+    let top = rs.phase === 'done' ? 0.01 : cur.vmax * 1.04;          // the clock ran out: the car rolls to a stop
     if (pl.boostFor > 0) { pl.boostFor -= h; top *= 1 + pl.boost; }
     if (pl.padFor > 0) { pl.padFor -= h; top *= 1 + DRIVE.pad.lift; }
     if (over > 0) { top *= DRIVE.rough; if (!pl.off) tell('off'); pl.off += h; } else pl.off = 0;
@@ -2062,10 +2079,10 @@
     locate();
     if (wall) {
       const blow = carWalls(pl, st.B[pl.i], wall);
-      if (blow > 0.06) { shake = Math.max(shake, Math.min(0.008, blow * 0.02)); if (rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); } }
+      if (blow > 0.03) { shake = Math.max(shake, Math.min(0.008, blow * 0.04)); if (rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); } }
     }
     pl.v = Math.hypot(c.vx, c.vy);
-    pl.d = pl.v > 0.01 ? norm(add(scale(pl.h, c.vx), scale(cross(pl.p, pl.h), c.vy))) : pl.h.slice();
+    pl.d = pl.v > 0.005 ? norm(add(scale(pl.h, c.vx), scale(cross(pl.p, pl.h), c.vy))) : pl.h.slice();
     pl.beta = c.ang; pl.steer = c.delta;
     if (rs.phase === 'go') gateAt.forEach((g, s) => { if (passed(uWas, pl.u, g)) { queue.push((s + 2) % SECTORS); checkpoint(g); } });
     pl.dist += (wrap(pl.u - uWas + M / 2) - M / 2) * st.ds[pl.i];
@@ -2088,9 +2105,9 @@
     // over the side of a bridge into the water; too far off the road, facing back the way it came, or stuck: back on the road
     pl.wrong = dot(pl.d, st.T[pl.i]) < -0.2 ? pl.wrong + h : 0;
     pl.stuck = pl.v < CAR.stuck[0] && rs.phase === 'go' ? pl.stuck + h : 0;
-    const out = Math.abs(pl.lat) - (HW + 0.012);
-    if (wet && Math.abs(pl.lat) > HW + 0.03) { putBack(0.9, 'splash'); return; }
-    if (out > 0.094 || pl.wrong > 0.8 || pl.stuck > CAR.stuck[1]) { putBack(0.4, 'back'); return; }
+    const out = Math.abs(pl.lat) - (HW + 0.006);
+    if (wet && Math.abs(pl.lat) > HW + 0.015) { putBack(0.9, 'splash'); return; }
+    if (out > 0.047 || pl.wrong > 0.8 || pl.stuck > CAR.stuck[1]) { putBack(0.4, 'back'); return; }
 
     // the body on its springs: it rolls out of the bend and dips its nose under braking
     const S = CAR.sway;
@@ -2102,7 +2119,7 @@
       if (cell.pad >= 0 && Math.abs(wrap(pl.u - cell.pad + M / 2) - M / 2) < 2.2 && Math.abs(pl.lat) < HW) { pl.padFor = DRIVE.pad.time; tell('pad'); }
     }
   }
-  const raceLine = (i) => clamp(cur.K[(i + 6) % M] * 0.004, -0.016, 0.016);   // a little inside, on the bend coming up
+  const raceLine = (i) => clamp(cur.K[(i + 6) % M] * 0.001, -0.008, 0.008);   // a little inside, on the bend coming up
   function runRival(r, h) {
     if (r.wait > 0) { r.wait -= h; return; }
     const i = wrap(Math.floor(r.u)), gap = progress(r) - progress(pl);
@@ -2113,13 +2130,13 @@
     for (const o of rivals.concat(pl.down > 0 ? [] : [pl])) {   // not through the car in front, yours included
       if (o === r) continue;
       const d = (wrap(o.u - r.u + M / 2) - M / 2) * cur.ds[i];
-      if (d > 0 && d < 0.22 && Math.abs(o.lat - r.lat) < 0.045) want = o.lat > 0 ? -LANE : LANE;
-      if (d > 0 && d < 0.125 && Math.abs(o.lat - r.lat) < 0.04) r.v = Math.min(r.v, o.v);
-      if (o === pl && Math.abs(d) < 0.14 && Math.abs(o.lat - r.lat) < 0.055) want = o.lat > r.lat ? -LANE * 1.2 : LANE * 1.2;   // alongside yours: room to race
+      if (d > 0 && d < 0.11 && Math.abs(o.lat - r.lat) < 0.0225) want = o.lat > 0 ? -LANE : LANE;
+      if (d > 0 && d < 0.0625 && Math.abs(o.lat - r.lat) < 0.02) r.v = Math.min(r.v, o.v);
+      if (o === pl && Math.abs(d) < 0.07 && Math.abs(o.lat - r.lat) < 0.0275) want = o.lat > r.lat ? -LANE * 1.2 : LANE * 1.2;   // alongside yours: room to race
     }
-    r.lat += (clamp(want, -HW + 0.016, HW - 0.016) - r.lat) * (1 - Math.exp(-h * 2.2)) + r.latV * h;   // and a knock carries it sideways
+    r.lat += (clamp(want, -HW + 0.008, HW - 0.008) - r.lat) * (1 - Math.exp(-h * 2.2)) + r.latV * h;   // and a knock carries it sideways
     r.latV *= Math.exp(-h * HIT_SETTLE);
-    r.lat = clamp(r.lat, -HW - 0.01, HW + 0.01);
+    r.lat = clamp(r.lat, -HW - 0.005, HW + 0.005);
     r.u += r.v / cur.ds[i] * h;
     r.dist += r.v * h;
     if (r.u >= M) { r.u -= M; r.lap++; }
@@ -2137,7 +2154,7 @@
   const HIT_SETTLE = 4;                        // how fast a knocked rival's sideways drift dies away (a second)
   function carHit(r) {
     const at = trackAt(r.u), p = pl.p, lt0 = cross(at.p, at.t), rp = norm(add(at.p, scale(lt0, r.lat))), d0 = sub(rp, p);
-    if (dot(d0, d0) > 0.0225) return;           // too far apart for the two boxes to touch
+    if (dot(d0, d0) > 0.005625) return;         // too far apart for the two boxes to touch
     const [HL, HWc] = CAR.half, d = sub(d0, scale(p, dot(d0, p)));
     const ha = pl.h, la = cross(p, ha), ht = norm(sub(at.t, scale(p, dot(at.t, p)))), lt = cross(p, ht);
     const hb = add(scale(ht, Math.cos(r.slip)), scale(lt, Math.sin(r.slip))), lb = cross(p, hb);
@@ -2151,7 +2168,7 @@
     const n = best.n, sg = (x) => (x < 0 ? -1 : 1);
     // where they touch: their corner deepest into yours, if it is inside yours, else yours deepest into theirs
     const theirs = sub(d, add(scale(hb, HL * sg(dot(hb, n))), scale(lb, HWc * sg(dot(lb, n)))));
-    const inside = Math.abs(dot(theirs, ha)) <= HL + 0.002 && Math.abs(dot(theirs, la)) <= HWc + 0.002;
+    const inside = Math.abs(dot(theirs, ha)) <= HL + 0.001 && Math.abs(dot(theirs, la)) <= HWc + 0.001;
     const cp = inside ? theirs : add(scale(ha, HL * sg(dot(ha, n))), scale(la, HWc * sg(dot(la, n))));
     pl.p = norm(add(p, scale(n, -best.deep * 0.5)));
     pl.h = norm(sub(pl.h, scale(pl.p, dot(pl.h, pl.p))));
@@ -2168,8 +2185,8 @@
     r.v = Math.max(0, r.v + dot(J, ht) / H.mass);
     r.latV += dot(J, lt) / H.mass;
     r.body.r += clamp(dot(cross(sub(cp, d), J), p) / CAR.gyr / H.mass, -3, 3);
-    shake = Math.max(shake, Math.min(0.006, vn * 0.02));
-    if (vn > 0.04 && rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); }
+    shake = Math.max(shake, Math.min(0.006, vn * 0.04));
+    if (vn > 0.02 && rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); }
   }
   function standings() {
     const rows = rivals.map((r) => ({ name: r.name, style: r.style, ai: true, dist: Math.max(0, r.dist) }));
@@ -2207,7 +2224,7 @@
   }
 
   /* skid marks: dark streaks the rear tyres leave on the road in a slide; they fade in a few seconds */
-  const REAR = { back: 0.0335, wide: 0.0205, lift: 0.0058 };   // the rear tyres: behind the car's middle, out to each side, and the marks' height over the road
+  const REAR = { back: 0.01675, wide: 0.01025, lift: 0.0058 };   // the rear tyres: behind the car's middle and out to each side (planet radii), and the marks' height over the road
   const skids = (() => {
     // N: the most pieces of mark kept, the oldest overwritten; SPAN: seconds a mark takes to fade; MARK: half a mark's width
     const N = 1200, SPAN = 6, MARK = 0.0042, pos = new Float32Array(N * 12), born = new Float32Array(N * 4).fill(-99), idx = new Uint16Array(N * 6);
@@ -2254,7 +2271,7 @@
       const gg = new T3.Group();
       [1, -1].forEach((side) => {
         const post = shadowed(new T3.Mesh(geo.post, mat.gate)), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
-        post.position.x = pole.position.x = flag.position.x = side * (HW + 0.02);
+        post.position.x = pole.position.x = flag.position.x = side * (HW * R + 0.02);
         pole.position.y = 0.146; flag.position.y = 0.177;
         flag.rotation.y = Math.PI / 2;
         gg.add(post, pole, flag);
@@ -2322,7 +2339,7 @@
 
     for (const v of veils) {                    // a cloud thins to nothing as it comes over the car, and still casts its shadow
       v.obj.getWorldPosition(wp);
-      v.mat.opacity = 1 - smooth(0.62, 0.8, wp.normalize().dot(nW));
+      v.mat.opacity = 1 - smooth(Math.cos(0.9 / R), Math.cos(0.64 / R), wp.normalize().dot(nW));
     }
     for (const cl of cells) {                   // the hill over a tunnel, and its mouths, turn to glass while you are inside it
       if (!cl.tunnel) continue;
@@ -2334,7 +2351,7 @@
     const lft = cross(pl.p, pl.h);
     if (!rs.paused) {
       skids.now.value = rs.clock;
-      const sliding = pl.down <= 0 && Math.abs(pl.lat) < HW && (Math.abs(pl.beta) > 0.17 || (pl.alon < -0.25 && pl.v > 0.2));
+      const sliding = pl.down <= 0 && Math.abs(pl.lat) < HW && (Math.abs(pl.beta) > 0.17 || (pl.alon < -0.125 && pl.v > 0.1));
       if (sliding) [1, -1].forEach((s, k) => {
         const q = add(add(pl.p, scale(pl.h, -REAR.back)), scale(lft, s * REAR.wide)), e = R + REAR.lift + here.e;
         skids.mark(k, scale(norm(q), e), lft);
@@ -2349,7 +2366,7 @@
       if (pl.off > 0) emit(rear, up(0.06), SAND.c, 0.04, 0.6, 1.4, 0.3, 0.8);
       else if (pl.charge >= 0.45) emit(rear, up(0.12), SPARKS[pl.charge >= 1 ? 2 : 0], 0.02, 0.35, -0.5, 0.6, 1);
       if (pl.off <= 0 && Math.abs(pl.beta) > 0.2) for (const s of [1, -1]) {
-        const q = add(rear, scale(lft, s * REAR.wide * 1.1));
+        const q = add(rear, scale(lft, s * REAR.wide * R * 1.1));
         emit(q, up(0.04 + Math.abs(pl.beta) * 0.05), SMOKE, 0.04 + Math.abs(pl.beta) * 0.03, 0.8, 1.8, 0, 0.5);
       }
       if (pl.boostFor > 0 || pl.padFor > 0) emit(rear, [-pl.h[0] * 0.12 + jitter(0.03), -pl.h[1] * 0.12 + jitter(0.03), -pl.h[2] * 0.12 + jitter(0.03)], SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.024, 0.3, -0.6, 0, 1);
@@ -2491,8 +2508,8 @@
     for (const [c, obj] of [[car, aiCar], [me, playerCar]]) {          // a puff off one rear tyre; thinner off yours when the view is behind it
       if (Math.abs(c.slip) < T.smoke) continue;
       tv.set(0, 0, 1).applyQuaternion(obj.quaternion); fb.set(1, 0, 0).applyQuaternion(obj.quaternion);
-      const at = obj.position, nn = nrm.copy(at).normalize(), sx = (Math.random() < 0.5 ? -1 : 1) * REAR.wide;
-      emit([at.x - tv.x * REAR.back + fb.x * sx + nn.x * 0.008, at.y - tv.y * REAR.back + fb.y * sx + nn.y * 0.008, at.z - tv.z * REAR.back + fb.z * sx + nn.z * 0.008],
+      const at = obj.position, nn = nrm.copy(at).normalize(), sx = (Math.random() < 0.5 ? -1 : 1) * REAR.wide * R, bk = REAR.back * R;
+      emit([at.x - tv.x * bk + fb.x * sx + nn.x * 0.008, at.y - tv.y * bk + fb.y * sx + nn.y * 0.008, at.z - tv.z * bk + fb.z * sx + nn.z * 0.008],
         [nn.x * 0.04 + jitter(0.025), nn.y * 0.04 + jitter(0.025), nn.z * 0.04 + jitter(0.025)], SMOKE, 0.03 + Math.abs(c.slip) * 0.02, 0.8, 1.8, 0, 0.45 * (c === me ? 1 - near * 0.6 : 1));
     }
   }

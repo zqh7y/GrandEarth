@@ -17,6 +17,7 @@ function initView() {
   const scene = new T3.Scene();
   const camera = new T3.PerspectiveCamera(FOV, 9 / 16, 1, 40);
   const col = (hex) => new T3.Color(hex).convertSRGBToLinear();
+  const WHITE = new T3.Color(1, 1, 1);         // a copy coloured white looks as its model does
   const rgb = (hex) => { const c = new T3.Color(hex); return [c.r, c.g, c.b]; };
   const lin = (hex) => { const c = col(hex); return [c.r, c.g, c.b]; };
   const v3 = (a) => new T3.Vector3(a[0], a[1], a[2]);
@@ -27,7 +28,7 @@ function initView() {
   sun.position.set(-2.6, 3.8, 3.4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.7, near: 1, far: 12 });
+  Object.assign(sun.shadow.camera, { left: -1.7 * R, right: 1.7 * R, top: 1.7 * R, bottom: -1.7 * R, near: 1, far: 12 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.012;
   scene.add(sun);
@@ -43,14 +44,14 @@ function initView() {
     map.encoding = T3.sRGBEncoding;
     return map;
   };
-  const blob = new T3.Mesh(new T3.PlaneGeometry(2.3, 2.3), new T3.MeshBasicMaterial({
+  const blob = new T3.Mesh(new T3.PlaneGeometry(2.3 * R, 2.3 * R), new T3.MeshBasicMaterial({
     map: disc([[0, 'rgba(' + SCENE.floorShadow + ',0.26)'], [0.5, 'rgba(' + SCENE.floorShadow + ',0.09)'], [1, 'rgba(' + SCENE.floorShadow + ',0)']]),
     transparent: true, depthWrite: false
   }));
   blob.rotation.x = -Math.PI / 2;
-  blob.position.y = -1.2;
+  blob.position.y = -1.2 * R;
   scene.add(blob);
-  const halo = new T3.Mesh(new T3.PlaneGeometry(2.7, 2.7), new T3.MeshBasicMaterial({
+  const halo = new T3.Mesh(new T3.PlaneGeometry(2.7 * R, 2.7 * R), new T3.MeshBasicMaterial({
     map: disc([[0, 'rgba(' + SCENE.halo + ',0.6)'], [0.74, 'rgba(' + SCENE.halo + ',0.55)'], [1, 'rgba(' + SCENE.halo + ',0)']]),
     transparent: true, depthWrite: false
   }));
@@ -88,7 +89,7 @@ function initView() {
   const SEA_RIPPLE = 'normal = normalize(normal + 0.025 * vec3(sin(vObj.y * 150.0 + uTime * 2.1), sin(vObj.z * 138.0 - uTime * 1.8), sin(vObj.x * 144.0 + uTime * 2.3)));';
   // The swell: three trains of waves, calmer in the shallows, and now and then a surge that rolls out from a point far out
   // and washes up the beaches. The boats ride the same waves (swellAt, surgeHeight).
-  const WAVES = [[[0.6, 0.2, 0.77], 34, 1.5, 0.0016], [[-0.5, 0.8, 0.33], 49, 2.0, 0.0011], [[0.1, -0.6, 0.8], 67, 2.6, 0.0007]].map(([d, kk, w, a]) => [norm(d), kk, w, a]);
+  const WAVES = [[[0.6, 0.2, 0.77], 68, 1.5, 0.0016], [[-0.5, 0.8, 0.33], 98, 2.0, 0.0011], [[0.1, -0.6, 0.8], 134, 2.6, 0.0007]].map(([d, kk, w, a]) => [norm(d), kk, w, a]);
   const SWELL = WAVES.reduce((s, x) => s + x[3], 0);
   const surgeFrom = { value: new T3.Vector4(0, 1, 0, -1000) };          // where the surge set out from (xyz), and when (w)
   const swellAt = (p, t) => { let h = 0; for (const [d, kk, w, a] of WAVES) h += a * Math.sin(kk * (p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) - w * t); return h; };
@@ -121,6 +122,7 @@ function initView() {
     '  float x = (acos(c) - front) / ' + f4(LIFE.surge.width) + ';',
     '  float dh = ' + f4(LIFE.surge.height) + ' * exp(-x * x) * (-2.0 * x / ' + f4(LIFE.surge.width) + ') * ' + SURGE_UP + ';',
     '  g += uSurge.xyz * (-dh / sqrt(1.0 - c * c));',
+    '  g *= ' + f4(1 / R) + ';',                                   // height per radian, over the radius: height per unit of the surface
     '  g -= sd * dot(g, sd);',
     '  normal = normalize(normalMatrix * normalize(sd - g * step(0.0, vDepth)));',
     '}'
@@ -244,6 +246,7 @@ function initView() {
     water: lit(std(SCENE.base, { roughness: 0.2 }), true),
     scenery: tinted(glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-windows', SCENE.windowGlow, 1.5, true)),   // shading in the model, colour per piece; windows light up at night
     sway: tinted(blown(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-sway', SWAY)),   // the same, for trees and plants
+    rock: tinted(std(SCENE.base, { vertexColors: true, roughness: 0.9 })),   // and for rocks, which keep still (a material of their own: every copy is coloured)
     built: growing(glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-built', SCENE.windowGlow, 1.5, true)),   // buildings, baked into one model
     walker: tinted(walking(std(SCENE.base, { vertexColors: true, roughness: 0.9 })), true),
     fire: new T3.MeshBasicMaterial({ color: col(SCENE.fire), transparent: true, opacity: 0.92 }),
@@ -319,8 +322,8 @@ function initView() {
     puff: new T3.IcosahedronGeometry(0.06, 2),
     ball: new T3.SphereGeometry(1, 24, 16),
     post: new T3.CylinderGeometry(0.009, 0.009, 0.12, 8).translate(0, 0.06, 0),
-    beam: new T3.BoxGeometry((HW + 0.02) * 2 + 0.024, 0.028, 0.016).translate(0, 0.132, 0),
-    band: new T3.BoxGeometry((HW + 0.02) * 2 - 0.012, 0.01, 0.019).translate(0, 0.112, 0),
+    beam: new T3.BoxGeometry((HW * R + 0.02) * 2 + 0.024, 0.028, 0.016).translate(0, 0.132, 0),
+    band: new T3.BoxGeometry((HW * R + 0.02) * 2 - 0.012, 0.01, 0.019).translate(0, 0.112, 0),
     head: new T3.SphereGeometry(0.02, 14, 10),
     hull: slab([[-0.03, 0.013], [-0.022, 0], [0.02, 0], [0.036, 0.013]], 0.022, 0.003),
     sail: (() => {                                // a mainsail swung a little off the hull's line, and a jib
@@ -345,7 +348,7 @@ function initView() {
 
 
   {
-  /* the living world's models. Each stands on y = 0 and faces +z; sizes in planet radii. A part marked keep() keeps its
+  /* the living world's models. Each stands on y = 0 and faces +z; sizes in scene units. A part marked keep() keeps its
      own colour where the rest takes the colour given to each copy; legs and arms are marked with the height they swing from. */
   const tag = (g, key, v) => { g.setAttribute(key, new T3.BufferAttribute(new Float32Array(g.attributes.position.count).fill(v), 1)); return g; };
   const keep = (g) => tag(g, 'aKeep', 1), skin = (g) => tag(g, 'aKeep', 2), limb = (g, hip) => tag(g, 'aLeg', hip);
@@ -371,6 +374,9 @@ function initView() {
     // trees take their leaves' colour from each copy; the trunk keeps its own
     pine: join([shade(cone(0.058, 0.075, 0.035, 7), 0.68, 0.94), shade(cone(0.046, 0.07, 0.078, 7), 0.8, 1.02), shade(cone(0.032, 0.066, 0.12, 7), 0.9, 1.12), trunk()]),
     round: join([shade(roundBall(0.05, 1, 0, 0.088, 0, 1, 0.9, 1), 0.7, 1.12), shade(roundBall(0.034, 1, 0.034, 0.068, 0.014, 1, 0.9, 1), 0.68, 1), trunk()]),
+    // a rock, and a smaller one leaning on it, coloured by each copy
+    rock: join([shade(new T3.DodecahedronGeometry(0.011, 0).scale(1.25, 0.62, 1).translate(0, 0.0025, 0), 0.72, 1.08),
+      shade(new T3.DodecahedronGeometry(0.006, 0).scale(1.1, 0.75, 1).translate(0.011, 0.0015, 0.004), 0.7, 1)]),
     bush: join([shade(roundBall(0.012, 1, 0, 0.006, 0, 1.15, 0.75, 1), 0.7, 1.1), shade(roundBall(0.008, 0, 0.009, 0.004, 0.004, 1, 0.8, 1), 0.72, 1.02)]),
     tuft: join(ringOf(3, 0.0018, (x, z, a) => shade(new T3.ConeGeometry(0.0011, 0.009, 3, 1, true).translate(0, 0.0045, 0).rotateZ(0.25).rotateY(a).translate(x, 0, z), 0.55, 1.15))),
     flowers: join(ringOf(5, 0.005, (x, z, a, k) => shade(new T3.OctahedronGeometry(0.0021, 0).translate(x * (0.6 + (k % 2) * 0.5), 0.003 + (k % 3) * 0.0012, z), 0.95, 1.1))
@@ -531,8 +537,8 @@ function initView() {
       own(cyl(0.0009, 0.0011, 0.022, 6, 0, 0.089), C.gold, 0.9, 1.1),
       ...[0, 1, 2].map((k) => own(cyl(0.0022, 0.0022, 0.0008, 8, 0, 0.095 + k * 0.004), C.gold, 0.9, 1))
     ]),
-    streetTorii: torii(LIFE.street.w + LIFE.street.walk + 0.002, 0.04, 0.0018),
-    roadTorii: torii(HW + 0.014, 0.085, 0.0045),
+    streetTorii: torii((LIFE.street.w + LIFE.street.walk) * R + 0.002, 0.04, 0.0018),
+    roadTorii: torii(HW * R + 0.014, 0.085, 0.0045),
     lantern: join([
       own(cyl(0.0024, 0.003, 0.0015, 6), C.stone, 0.7, 0.85), own(cyl(0.0009, 0.0011, 0.006, 6, 0, 0.0015), C.stone, 0.8, 0.95),
       own(cyl(0.0024, 0.0018, 0.0012, 6, 0, 0.0075), C.stone, 0.85, 0.95), lights(own(box(0.0028, 0.0026, 0.0028, 0, 0.01, 0), C.lamp, 1, 1)),
@@ -716,9 +722,9 @@ function initView() {
   const dust = [[90, 1.16, 1.3, 3, 0.9], [70, 1.24, 1.42, 1.3, 0.6]].map(([n, r0, r1, rate, couple], s) => {
     const d = points(n, 0), rnd = mulberry32(91 + s);
     for (let i = 0; i < n; i++) {
-      const y = rnd() * 2 - 1, phi = rnd() * TAU, c = Math.sqrt(1 - y * y), r = r0 + rnd() * (r1 - r0);
+      const y = rnd() * 2 - 1, phi = rnd() * TAU, c = Math.sqrt(1 - y * y), r = (r0 + rnd() * (r1 - r0)) * R;
       d.a.pos.set([c * Math.cos(phi) * r, y * r, c * Math.sin(phi) * r], i * 3);
-      d.a.size[i] = 0.02 + rnd() * 0.035;
+      d.a.size[i] = (0.02 + rnd() * 0.035) * R;
       d.a.alpha[i] = 0.4 + rnd() * 0.6;
     }
     d.pts.visible = false;
