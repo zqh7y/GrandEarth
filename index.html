@@ -4684,6 +4684,9 @@ function initView() {
   const tagYou = $('#tagYou'), tagAi = $('#tagAi'), markEl = $('.wordmark'), soundEl = $('#sound');
   const wp = new T3.Vector3(), nrm = new T3.Vector3(), toCam = new T3.Vector3();
   const fa = new T3.Vector3(), fb = new T3.Vector3(), fc = new T3.Vector3();
+  // On the first screen: how fast the planet turns the cars back to its middle (a second, for each radian they are off
+  // it), at most, and how quickly its turn takes that up (a second)
+  const FOLLOW = { pull: 1.2, most: 0.8, rate: 3 };
   const youAt = { x: 0, y: 0, shown: 0, w: 0, h: 0 }, aiAt = { x: 0, y: 0, shown: 0, w: 0, h: 0 };
   const raceTags = rivalCars.map(() => {         // one name tag for each AI car in the race
     const el = make('div', 'tag'), text = make('span');
@@ -4929,7 +4932,10 @@ function initView() {
   }
 
   /* ---------- the race: the planet rolls under a camera that rides behind your car ---------- */
-  const VIEW = { back: 0.1, alt: 0.75, fov: 50, horizon: 0.27, lowest: 0.45 };   // how far behind (radians round the planet) and above the car the camera rides, and how far down the stage the planet's edge sits
+  // How high above the car the camera rides, its field of view, how far down the stage the planet's edge sits, and where
+  // the car is held: `car` of the way down the picture under the readout (a half: in its middle). How far behind the car
+  // the camera rides follows from these.
+  const VIEW = { alt: 0.75, fov: 50, horizon: 0.27, lowest: 0.45, car: 0.5 };
   const INTRO = 0.9, FLY = 1.5, BEAT = 0.8;    // seconds: the view settling in, the flight down from the first screen, and each count of 3, 2, 1
   let fly = null;                              // where the camera flies down from, when the race starts from the first screen
   // Where your car is held in the scene: on the upper front of the planet, heading away over the top, so that
@@ -4938,14 +4944,23 @@ function initView() {
   const nW = new T3.Vector3(0, Math.sin(HOLD), Math.cos(HOLD)), cW = new T3.Vector3(0, Math.cos(HOLD), -Math.sin(HOLD)), qRace = new T3.Quaternion();
   basisQuat([nW.x, nW.y, nW.z], [cW.x, cW.y, cW.z], qRace);
   let kick = 0, shake = 0;
+  // Seen from `alt` above the car's place and `b` (radians round the planet) behind it: how far below the planet's edge
+  // ahead the car shows, as an angle (each an angle from the car's up toward its front)
+  const edgeAt = (alt, b) => Math.PI - b - Math.asin(R / (R + alt));
+  const carBelowEdge = (alt, b) => Math.atan2((R + alt) * Math.sin(b), R - (R + alt) * Math.cos(b)) - edgeAt(alt, b);
   function raceCamera(k) {                     // k runs 0 to 1 as the view settles in from higher up
-    const alt = VIEW.alt * raceZoom * (1 + (1 - k) * 1.1), behind = VIEW.back * Math.sqrt(raceZoom) + (1 - k) * 0.06;
+    const alt = VIEW.alt * raceZoom * (1 + (1 - k) * 1.1), tan = Math.tan(VIEW.fov * Math.PI / 360);
+    // The planet's edge ahead sits under the readout, with room for the status line and the count, on any screen, and
+    // the car in the middle of the picture below it: the camera rides as far behind as puts them there.
+    const at = Math.min(VIEW.lowest, Math.max(VIEW.horizon, (hudEnd + U * 24) / H));
+    const top = Math.min(hudEnd / H, at), mid = top + (1 - top) * VIEW.car;
+    const want = Math.atan((1 - 2 * at) * tan) + Math.atan((2 * mid - 1) * tan);
+    let lo = 0.02, hi = 0.6;                   // the further behind, the nearer the car shows to the edge
+    for (let n = 0; n < 20; n++) { const b = (lo + hi) / 2; if (carBelowEdge(alt, b) > want) lo = b; else hi = b; }
+    const behind = (lo + hi) / 2 + (1 - k) * 0.06;
     camera.position.copy(nW).multiplyScalar(Math.cos(behind)).addScaledVector(cW, -Math.sin(behind)).multiplyScalar(R + alt);
     if (shake > 0.0005) { camera.position.x += jitter(shake); camera.position.y += jitter(shake); }
-    // Look so that the planet's edge ahead sits under the readout, with room for the status line and the count, on any screen.
-    const edge = Math.PI - behind - Math.asin(R / (R + alt));            // where the edge is, as an angle from the car's up toward its front
-    const at = Math.min(VIEW.lowest, Math.max(VIEW.horizon, (hudEnd + U * 24) / H));   // never so low that the car leaves a short screen
-    const look = edge + Math.atan((1 - 2 * at) * Math.tan(VIEW.fov * Math.PI / 360));
+    const look = edgeAt(alt, behind) + Math.atan((1 - 2 * at) * tan);
     wp.copy(camera.position).addScaledVector(nW, Math.cos(look)).addScaledVector(cW, Math.sin(look));
     camera.up.copy(cW);
     camera.lookAt(wp);
@@ -5665,21 +5680,20 @@ function initView() {
       const resting = calm || build || now < quietUntil;
       if (resting) target.set(0, 0, 0);
       else {
-        // Turn about the planet's own pole so the AI car stays near the front, a little left of centre.
-        target.copy(poleLocal).applyQuaternion(globe.quaternion);
-        aiCar.getWorldPosition(wp);
-        wp.normalize();
-        fa.copy(wp).addScaledVector(target, -wp.dot(target));
+        // Keep the two cars in the middle of the planet's face: turn the planet back under them as they run (the AI's
+        // car's own turn round the planet), and toward them by however far they are from the middle.
+        const at = trackAt(car.u);
+        fa.set(at.p[0], at.p[1], at.p[2]).applyQuaternion(globe.quaternion);
+        fb.set(at.t[0], at.t[1], at.t[2]).applyQuaternion(globe.quaternion);
+        target.crossVectors(fa, fb).multiplyScalar(-car.speed);
+        aiCar.getWorldPosition(wp); playerCar.getWorldPosition(fc);
+        wp.normalize().add(fc.normalize()).normalize();
         fb.copy(camera.position).normalize();
-        fb.addScaledVector(target, -fb.dot(target));
-        let chase = 0;
-        if (fa.lengthSq() > 0.02 && fb.lengthSq() > 0.05) {
-          fa.normalize(); fb.normalize();
-          chase = clamp((Math.atan2(target.dot(fc.crossVectors(fa, fb)), fa.dot(fb)) - 0.2) * 0.8, -0.5, 0.5);
-        }
-        target.multiplyScalar(chase - car.speed);
+        fa.crossVectors(wp, fb);
+        const off = Math.atan2(fa.length(), wp.dot(fb));
+        if (off > 1e-4) target.addScaledVector(fa.normalize(), Math.min(off * FOLLOW.pull, FOLLOW.most));
       }
-      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : 0.9)));
+      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : FOLLOW.rate)));
       const angle = omega.length() * dt;
       if (angle > 1e-6) globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(omega).normalize(), angle)).normalize();
     }
@@ -5851,7 +5865,7 @@ function initView() {
     keys(k) { rs.keys = k; },
     peek() {                                   // for tests
       return { zoom, near, closeOn, yaw, tilt: tiltNow, raceZoom, rpx: Rpx, fly: !!fly, tun: cur.tun[pl.i], deck: cur.E[pl.i], tally: rs.tally, phase: rs.phase, clock: rs.clock, left: rs.left, gates: rs.gates, lap: pl.lap, u: pl.u, lat: pl.lat, v: pl.v, beta: pl.beta, held: pl.held, steer: pl.car.s, drift: pl.car.drift, drifting: pl.drifting, off: pl.off, down: pl.down, charge: pl.charge, dist: pl.dist,
-        gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), slips: rivals.map((r) => +r.slip.toFixed(2)), duo: [car.slip, car.me ? car.me.slip : 0].map((x) => +x.toFixed(2)), me: pl.lap * M + pl.u,
+        gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), slips: rivals.map((r) => +r.slip.toFixed(2)), px: [aiCar, playerCar, globe].map((o) => { o.getWorldPosition(wp).project(camera); return [Math.round((wp.x + 1) * W / 2), Math.round((1 - wp.y) * H / 2)]; }), duo: [car.slip, car.me ? car.me.slip : 0].map((x) => +x.toFixed(2)), me: pl.lap * M + pl.u,
         front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
     }
   };

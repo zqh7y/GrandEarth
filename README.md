@@ -9,8 +9,10 @@ Open `index.html` in a browser. It is one self-contained page; it loads three.js
 so it needs a connection.
 
 - **First screen:** drag to spin the planet, scroll or pinch to zoom. Zoom all the way in to ride behind your car.
-  Your car and the AI's drift round the road together while you watch.
-- **Race:** press Race. Hold the left or right half of the screen to steer (or the arrow keys, A and D). Turn at speed
+  Your car and the AI's drift round the road together while you watch, and the planet turns to keep them in its
+  middle (spin it yourself and it waits a few seconds before it follows them again).
+- **Race:** press Race. The camera keeps your car in the middle of the picture, clear of your thumbs. Hold the left
+  or right half of the screen to steer (or the arrow keys, A and D). Turn at speed
   and the tail steps out into a drift: keep steering into the bend to hold the slide and tighten the line. Let go and
   the slide runs on, straight, to the next bend; hold the other side and the car swings over into a drift that way.
   Each drift you end or swing out of gives a boost. Hold both halves (or the down arrow, S) to brake; Space is the
