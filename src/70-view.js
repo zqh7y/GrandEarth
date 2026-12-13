@@ -1339,19 +1339,20 @@
     if (at !== hintAt) { hintAt = at; hint.style.top = at; }
   }
 
-  /* spinning the planet on the first screen; in the race the same finger is the drift */
+  /* spinning the planet on the first screen; in the race a finger on the left or right half of the picture steers */
   const omega = new T3.Vector3(), target = new T3.Vector3(), dq = new T3.Quaternion(), axis = new T3.Vector3();
   const AX = new T3.Vector3(1, 0, 0), AY = new T3.Vector3(0, 1, 0);
   let mode = 'menu';
-  const holds = new Set(), pts = new Map();
+  const holds = new Map(), pts = new Map();    // in the race: each finger down, and which half it is on (1 left, -1 right)
+  const half = (x) => { const box = canvas.getBoundingClientRect(); return x < box.left + box.width / 2 ? 1 : -1; };
   let dragId = null, dragTurn = 0, dragT0 = 0, lastX = 0, lastY = 0, lastT = 0, quietUntil = 0, focus = null, build = null, size = 1, pinch = null;
   const spinBy = (ax, ay) => {
     globe.quaternion.premultiply(dq.setFromAxisAngle(AX, ax)).premultiply(dq.setFromAxisAngle(AY, ay)).normalize();
   };
   const apart = () => { const [a, b] = [...pts.values()]; return Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])); };
   canvas.addEventListener('pointerdown', (e) => {
-    if (mode === 'race') {                     // any finger, anywhere: hold to drift
-      holds.add(e.pointerId);
+    if (mode === 'race') {                     // a finger on the left half steers left, on the right half right
+      holds.set(e.pointerId, half(e.clientX));
       try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
       wakeAudio();
       return;
@@ -1370,6 +1371,7 @@
     omega.set(0, 0, 0);
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (holds.has(e.pointerId)) { holds.set(e.pointerId, half(e.clientX)); return; }   // a finger slid over the middle steers the other way
     if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pinch) {
       if (pts.size >= 2) zoomGoal = clamp(pinch.z + Math.log(apart() / pinch.d) * ZOOM.pinch, 0, zoomCap());
@@ -1410,7 +1412,7 @@
     dragId = null;
     omega.set(0, 0, 0);
   });
-  canvas.addEventListener('contextmenu', (e) => { if (mode === 'race') e.preventDefault(); });   // a long press is a long drift
+  canvas.addEventListener('contextmenu', (e) => { if (mode === 'race') e.preventDefault(); });   // a long press is a long turn
   // The wheel zooms, and so does a pinch on a trackpad; a page that scrolls keeps its plain wheel.
   canvas.addEventListener('wheel', (e) => {
     const page = document.scrollingElement || document.documentElement;
@@ -1732,11 +1734,11 @@
   }
 
   const tell = (kind) => { rs.tally[kind] = (rs.tally[kind] || 0) + 1; rs.hooks.note(kind); };   // a word to the page, and a count of each kind
-  const rs = { tally: {}, phase: 'off', t: 0, n: 0, clock: 0, left: 0, gates: 0, key: false, paused: false, told: false, hudAt: 0, bumpAt: 0, low: false, hooks: null };
+  const rs = { tally: {}, phase: 'off', t: 0, n: 0, clock: 0, left: 0, gates: 0, keys: {}, paused: false, told: false, hudAt: 0, bumpAt: 0, low: false, hooks: null };
   // Your car. Its travel direction (d) and its heading (h) are apart by the slip angle (beta): in a drift the tail swings out.
-  const pl = { p: [0, 0, 1], d: [0, 1, 0], h: [0, 1, 0], cam: [0, 1, 0], v: 0, beta: 0, body: null, turn: 0, roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
-    i: 0, u: 0, lat: 0, lap: 0, charge: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
-    auto: false, held: false, drifting: false, botT: 0, sprayed: false };
+  const pl = { p: [0, 0, 1], d: [0, 1, 0], h: [0, 1, 0], cam: [0, 1, 0], v: 0, beta: 0, car: newCar(), roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
+    i: 0, u: 0, lat: 0, lap: 0, charge: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
+    auto: false, held: false, drifting: false, sprayed: false };
   const rivals = [];
   const progress = (c) => c.lap * M + c.u;
   let gateAt = [];                              // the samples of the road where the checkpoints stand
@@ -1750,21 +1752,21 @@
     holds.clear();
     globe.scale.setScalar(1); blob.scale.setScalar(1); halo.scale.setScalar(1);
     mode = 'race';
-    Object.assign(rs, { tally: {}, phase: 'intro', intro: fly ? FLY : INTRO, t: 0, n: 0, clock: 0, gates: 0, key: false, paused: false, told: false, hudAt: 0, bumpAt: -1, low: false, hooks });
+    Object.assign(rs, { tally: {}, phase: 'intro', intro: fly ? FLY : INTRO, t: 0, n: 0, clock: 0, gates: 0, keys: {}, paused: false, told: false, hudAt: 0, bumpAt: -1, low: false, hooks });
     job = null; queue.length = 0;
     const slots = [0.09, 0.17, 0.25, 0.33].map(back);
     rivals.length = 0;
     cur.rivals.forEach((r, k) => {
       const lane = k % 2 ? -LANE : LANE;
-      rivals.push({ obj: rivalCars[k], name: r.name, style: r.style, u: slots[k], lap: slots[k] > M / 2 ? -1 : 0, v: 0, lane, lat: lane, slip: 0, body: newBody(), turn: 0, sliding: false, roll: 0, pace: cur.lapTime / r.lap,
+      rivals.push({ obj: rivalCars[k], name: r.name, style: r.style, u: slots[k], lap: slots[k] > M / 2 ? -1 : 0, v: 0, lane, lat: lane, latV: 0, slip: 0, body: newBody(), turn: 0, sliding: false, roll: 0, pace: cur.lapTime / r.lap,
         wait: 0.05 + 0.1 * k, dist: cumGap(slots[3], slots[k]), tag: 0 });
       rivalCars[k].visible = true; rivalCars[k].scale.setScalar(fly ? 0.001 : 1);
       raceTags[k].text.textContent = r.name;
     });
     const at = trackAt(slots[3]);
-    Object.assign(pl, { p: norm(add(at.p, scale(cross(at.p, at.t), -LANE))), d: at.t.slice(), h: at.t.slice(), cam: at.t.slice(), v: 0, beta: 0, body: newBody(), turn: 0, roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
-      i: wrap(Math.floor(slots[3])), u: slots[3], lat: -LANE, lap: slots[3] > M / 2 ? -1 : 0, charge: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
-      auto: 'bot' in DEV, held: false, drifting: false, botT: 0, sprayed: false });
+    Object.assign(pl, { p: norm(add(at.p, scale(cross(at.p, at.t), -LANE))), d: at.t.slice(), h: at.t.slice(), cam: at.t.slice(), v: 0, beta: 0, car: newCar(), roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
+      i: wrap(Math.floor(slots[3])), u: slots[3], lat: -LANE, lap: slots[3] > M / 2 ? -1 : 0, charge: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
+      auto: 'bot' in DEV, held: false, drifting: false, sprayed: false });
     gateAt = cur.gatesOf(cur.st);
     const first = gateAt.reduce((b, g) => (wrap(g - pl.i) < wrap(b - pl.i) ? g : b), gateAt[0]);
     rs.left = RUN.start + cur.timeBetween(cur.st, pl.i, first);
@@ -1852,11 +1854,11 @@
     return { bend: bend / (w || 1), peak };
   }
   // The point the driver steers for: a little way down the road, on the inside of the bend coming up.
-  function pursue(st, i, v, line) {
+  function pursue(st, i, v, line, o) {
     let j = i, s = 0;
     const reach = 0.1 + v * 0.3;
     while (s < reach) { s += st.ds[j]; j = (j + 1) % M; }
-    const q = norm(add(st.P[j], scale(st.B[j], line))), p = pl.p, d = pl.d, left = cross(p, d);
+    const q = norm(add(st.P[j], scale(st.B[j], line))), p = o.p, d = o.d, left = cross(p, d);
     const w = sub(q, scale(p, dot(q, p))), len = Math.hypot(w[0], w[1], w[2]) || 1e-6;
     return 2 * dot(w, left) / (len * len);   // the curvature of the arc through the car and that point
   }
@@ -1896,54 +1898,182 @@
     s.slip = Math.abs(aRear);
   }
   const driftAngle = (alat, drifting) => (drifting ? Math.sign(alat) * (BODY.angle[0] + (BODY.angle[1] - BODY.angle[0]) * clamp(Math.abs(alat) / DRIVE.slide, 0, 1)) : alat * BODY.grip);
+  /* Your car, which you steer: a body on its tyres on the planet's face. It keeps its speed and its spin, and goes
+     where the grip of its front and rear tyres pushes it, the load moving between them as it brakes and pulls. The
+     steering asks for a turn and the front wheels find it, within what the tyres can give: ask too much at speed and the
+     front washes wide. Turn hard at speed (or pull the handbrake) and the tail steps out; the front wheels then
+     countersteer to hold the angle the steering asks for, as a driver would, and the slide rubs off speed. Let the
+     steering go and the tail comes back. */
+  const CAR = DRIVE.car;
+  function newCar(v = 0) { return { vx: v, vy: 0, r: 0, s: 0, delta: 0, drift: 0, driftT: 0, calm: 0, hardT: 0, rear: 1, kick: 0, th: 1, ax: 0, ay: 0, om: 0, front: 0, slip: 0, ang: 0 }; }
+  // One step in the car's own frame (x ahead, y to its left). steer: -1 to 1, left positive; brake, and hand the
+  // handbrake, each on or off; top: its top speed here; grip: the share of grip under it.
+  function carStep(c, dt, steer, brake, hand, top, grip) {
+    const C = CAR, D = C.drift, a = C.a, b = C.b, L = a + b, I = C.gyr;
+    const v = Math.hypot(c.vx, c.vy), fwd = Math.max(Math.abs(c.vx), C.floor);
+    const on = Math.abs(steer) > Math.abs(c.s) && Math.sign(steer) === Math.sign(c.s || steer);
+    const rate = on ? C.ramp[0] + (C.ramp[1] - C.ramp[0]) * clamp(v / C.ramp[3], 0, 1) : C.ramp[2];
+    c.s += clamp(steer - c.s, -rate * dt, rate * dt);
+    const ang = v > 0.03 ? Math.atan2(-c.vy, Math.abs(c.vx)) : 0;       // how far the nose points left of where the car goes
+    // a drift begins, holds, and ends
+    c.hardT = Math.abs(c.s) > 0.9 ? c.hardT + dt : 0;
+    c.calm = Math.max(0, c.calm - dt);
+    if (!c.drift) {
+      const hard = c.hardT > D.hard && v > D.speed && Math.abs(c.ay) > D.pull * DRIVE.grip * grip;
+      if ((hand && v > D.least) || hard || (!c.calm && Math.abs(c.slip) > D.loose && v > D.speed)) {
+        c.drift = Math.sign(hand || hard ? c.s || ang : ang || c.s) || 1;
+        c.kick = hand || hard ? C.rear.kickTime : 0;
+        c.driftT = 0;
+      }
+    }
+    if (c.drift && Math.sign(ang) === -c.drift && Math.abs(ang) > D.out * 2) c.drift = -c.drift;   // the tail swung over: now a drift the other way
+    const into = c.drift !== 0 && Math.sign(c.s) === c.drift && Math.abs(c.s) > 0.2;
+    if (c.drift) c.driftT += dt;
+    if (c.drift && (v < D.least || (c.driftT > D.least * 2.5 && !into && !hand && Math.abs(ang) < D.out))) { c.drift = 0; c.calm = D.calm; }
+    // the rear tyres let go in a drift, more for a moment as it breaks loose, and most under the handbrake
+    c.kick = Math.max(0, c.kick - dt);
+    const goal = hand ? C.rear.hand : !c.drift ? 1 : c.kick > 0 ? C.rear.kick : into ? C.rear.slide : C.rear.exit;
+    c.rear += (goal - c.rear) * (1 - Math.exp(-dt * (goal < c.rear ? C.rear.drop : C.rear.back)));
+    // the throttle: full, eased while a drift is held, lifted when the front cannot hold the turn, shut for the handbrake
+    const th = hand || brake ? 0 : c.drift ? (into ? D.throttle : 1) : c.front > 1.02 ? C.lift : 1;
+    c.th += (th - c.th) * (1 - Math.exp(-dt * 8));
+    // the load on each axle, and the pull along the car
+    const g = DRIVE.grip * grip;
+    const nf = g * Math.max(0.1, b / L - C.transfer * c.ax), nr = g * Math.max(0.1, a / L + C.transfer * c.ax);
+    let fx = c.th * DRIVE.power * Math.max(0, 1 - (c.vx / top) * (c.vx / top)) - (c.vx > top ? (c.vx - top) * 1.6 : 0) - (1 - c.th) * C.roll * c.vx;
+    // the brakes on all four, the handbrake on the rear; the rear's share of the pull along the car uses up its grip
+    const stop = (brake ? C.brake * g : 0) + (hand ? C.rear.pull * nr : 0), stopped = Math.sign(c.vx) * Math.min(Math.abs(c.vx) / dt * 0.5, stop);
+    const back = Math.max(0, fx) + (stop ? Math.abs(stopped) * ((hand ? C.rear.pull * nr : 0) + (brake ? C.brake * g * (1 - C.front) : 0)) / stop : 0);
+    fx -= stopped;
+    const capR = nr * c.rear, latR = Math.sqrt(Math.max(0, capR * capR - (C.circle * back) ** 2));
+    const aRear = Math.atan2(c.vy - b * c.r, fwd), fyr = -latR * tyre(aRear);
+    // the turn the steering asks for: gripping, its share of the tightest the tyres allow at this speed; in a drift,
+    // the travel's own turn and more, to bring the angle to the one the steering holds
+    const hold = into ? D.angle[0] + (D.angle[1] - D.angle[0]) * Math.abs(c.s) : 0;
+    const want = c.drift ? c.om + clamp(D.k * (c.drift * hold - ang), -D.swing, D.swing) : c.s * Math.min(C.klow * v, C.over * g / Math.max(v, 0.05));
+    // the front wheels: the pull they must give to make that turn, and the angle that gives it
+    const thF = Math.atan2(c.vy + a * c.r, fwd);
+    const need = (I * C.yaw[c.drift ? 1 : 0] * (want - c.r) + b * fyr) / a;
+    c.front = Math.abs(need) / nf;   // over 1: more than the front tyres can give
+    const aim = clamp(thF - tyreBack(-need / nf), -C.lock, C.lock);
+    c.delta += clamp(aim - c.delta, -C.rate * dt, C.rate * dt);
+    const fyf = -nf * tyre(thF - c.delta), cd = Math.cos(c.delta), sd = Math.sin(c.delta);
+    // the car answers: its spin, and its speed ahead and sideways
+    const FX = fx - fyf * sd, FY = fyr + fyf * cd, r0 = c.r;
+    c.r += dt * (a * fyf * cd - b * fyr) / I;
+    if (Math.abs(ang) > D.most) c.r += (c.om - Math.sign(ang) * 2 - c.r) * (1 - Math.exp(-dt * 10));   // never right round
+    const vx = c.vx;
+    c.vx += dt * (FX + c.vy * r0);
+    c.vy += dt * (FY - vx * r0);
+    const v2 = Math.max(c.vx * c.vx + c.vy * c.vy, 1e-4);
+    c.om = v2 > 1e-3 ? (FY * c.vx - FX * c.vy) / v2 : c.r;   // how fast the travel turns
+    c.ax += (FX - c.ax) * (1 - Math.exp(-dt * 8));
+    c.ay += (c.om * Math.sqrt(v2) - c.ay) * (1 - Math.exp(-dt * 12));
+    c.slip = aRear; c.ang = ang;
+  }
+  // The car rolls on along the planet's face for dt, its heading carried with it and turned by its spin.
+  function carMove(o, dt) {
+    const c = o.car, l = cross(o.p, o.h);
+    o.p = norm(add(o.p, scale(add(scale(o.h, c.vx), scale(l, c.vy)), dt)));
+    o.h = rotateTo(norm(sub(o.h, scale(o.p, dot(o.h, o.p)))), o.p, c.r * dt);
+  }
+  // Each corner of the car against a wall `wall` out from the road's middle (b the road's left, o.lat the car's middle
+  // left of it): pushed back out, and the corner's blow turns the whole car. Gives the speed of the worst blow.
+  function carWalls(o, b, wall) {
+    const c = o.car, [hl, hw] = CAR.half, W = CAR.wall;
+    let blow = 0;
+    for (let it = 0; it < 2; it++) {
+      const l = cross(o.p, o.h);
+      let worst = null;
+      for (const [x, y] of [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw]]) {
+        const lat = o.lat + x * dot(o.h, b) + y * dot(l, b), d = Math.abs(lat) - wall;
+        if (d > 0 && (!worst || d > worst.d)) worst = { x, y, d, side: Math.sign(lat) };
+      }
+      if (!worst) break;
+      const n = scale(b, -worst.side), { x, y } = worst;             // out of the wall, toward the road
+      o.p = norm(add(o.p, scale(n, worst.d)));
+      o.h = norm(sub(o.h, scale(o.p, dot(o.h, o.p))));
+      o.lat -= worst.side * worst.d;
+      const nx = dot(n, o.h), ny = dot(n, l), vcx = c.vx - c.r * y, vcy = c.vy + c.r * x, vn = vcx * nx + vcy * ny;
+      if (vn >= 0) continue;
+      const rn = x * ny - y * nx, j = -(1 + W.give) * vn / (1 + rn * rn / CAR.gyr);
+      const tx = -ny, ty = nx, rt = x * ty - y * tx, vt = vcx * tx + vcy * ty;
+      const jt = clamp(-vt / (1 + rt * rt / CAR.gyr), -W.rub * j, W.rub * j);
+      c.vx += j * nx + jt * tx; c.vy += j * ny + jt * ty;
+      c.r += (rn * j + rt * jt) / CAR.gyr;
+      blow = Math.max(blow, -vn);
+    }
+    return blow;
+  }
+  // The autopilot, for tests and for your car once the clock has run out: it steers for a point down the road as a
+  // person would, and brakes when the bend coming up is too tight for its speed.
+  // drifter: it comes into the tight bends faster, throws the car in with full steering and holds the slide. It passes
+  // the cars in front (others: each with u and lat) on the side away from them.
+  function autopilot(o, st, drifter, others = []) {
+    const c = o.car, v = Math.hypot(c.vx, c.vy), ahead = lookAhead(st, o.i, v + 0.1);
+    let line = clamp(ahead.bend * 0.0045, -0.03, 0.03);
+    for (const x of others) {
+      const gap = (wrap(x.u - o.u + M / 2) - M / 2) * st.ds[o.i];
+      if (gap > -0.15 && gap < 0.35 && Math.abs(x.lat - o.lat) < 0.075) line = x.lat > 0 ? -0.045 : 0.045;
+    }
+    const need = pursue(st, o.i, v, line, o);
+    const cap = Math.min(CAR.klow, CAR.over * DRIVE.grip / Math.max(v * v, 0.0025)), tight = Math.abs(ahead.peak) > 3.5;
+    let steer;
+    if (c.drift) steer = Math.sign(need) === c.drift && Math.abs(need) * v > Math.abs(c.om) * 0.9 ? c.drift : Math.sign(need) === -c.drift && Math.abs(need) > 1 ? -c.drift * 0.5 : 0;
+    else if (drifter && tight && Math.abs(need) > cap * 0.45) steer = Math.sign(need);
+    else steer = clamp(need / cap * 1.1, -1, 1);
+    const margin = drifter && tight ? 0.09 : 0.03;
+    return [steer, v > Math.sqrt(DRIVE.grip * 0.92 / Math.max(Math.abs(ahead.peak), 0.5)) + margin, false];
+  }
+  // What steers the car: a finger on the left or right half of the picture, or the keys. Both halves at once brake.
+  function controls() {
+    let l = !!rs.keys.left, r = !!rs.keys.right, both = false;
+    for (const side of holds.values()) { if (side > 0) l = true; else r = true; }
+    if ([...holds.values()].some((x) => x > 0) && [...holds.values()].some((x) => x < 0)) both = true;
+    return [both || (l && r) ? 0 : l ? 1 : r ? -1 : 0, both || !!rs.keys.brake, !!rs.keys.hand];
+  }
   function drive(h) {
-    const st = cur;
+    const st = cur, c = pl.car;
     if (pl.blink > 0) pl.blink -= h;
     if (pl.down > 0) {                          // off the road for good, or in the water: a moment later the car is back on the road
-      pl.down -= h; pl.v = 0;
+      pl.down -= h; c.vx = c.vy = c.r = 0; pl.v = 0;
       if (pl.fell) pl.sink += h * 0.09;
       if (pl.down <= 0) {
         const i = pl.i;
-        pl.p = st.P[i].slice(); pl.d = st.T[i].slice(); pl.h = st.T[i].slice(); pl.v = st.v[i] * 0.5;
-        pl.beta = pl.turn = pl.off = pl.wrong = pl.sink = pl.charge = 0; pl.body = newBody(); pl.fell = false; pl.blink = 1;
+        pl.p = st.P[i].slice(); pl.d = st.T[i].slice(); pl.h = st.T[i].slice(); pl.car = newCar(st.v[i] * 0.5); pl.v = pl.car.vx;
+        pl.beta = pl.off = pl.wrong = pl.stuck = pl.sink = pl.charge = 0; pl.fell = false; pl.blink = 1;
       }
       return;
     }
-    const uWas = pl.u;
     locate();
+    const i = pl.i, uWas = pl.u;
+    let [steer, brake, hand] = controls();
+    if (pl.auto) [steer, brake, hand] = autopilot(pl, st, DEV.bot === 'drift', rivals);
+    pl.held = steer !== 0 || brake || hand;
+    // the road under the car: grass off it, walls in a tunnel, on a bridge over land and in a cutting
+    const over = Math.abs(pl.lat) - (HW + 0.012), tube = st.tun[i] > 0.6, deck = st.E[i] > 0.008, wet = deck && st.bank[i] < 1;
+    const wall = tube ? CAR.walls.tube : (deck && !wet) || st.E[i] < -0.006 ? CAR.walls.side : 0;
+    let top = rs.phase === 'done' ? 0.02 : cur.vmax * 1.04;          // the clock ran out: the car rolls to a stop
+    if (pl.boostFor > 0) { pl.boostFor -= h; top *= 1 + pl.boost; }
+    if (pl.padFor > 0) { pl.padFor -= h; top *= 1 + DRIVE.pad.lift; }
+    if (over > 0) { top *= DRIVE.rough; if (!pl.off) tell('off'); pl.off += h; } else pl.off = 0;
+    const n = Math.ceil(h * CAR.steps - 1e-6), dt = h / n;
+    for (let k = 0; k < n; k++) { carStep(c, dt, steer, brake, hand, top, over > 0 ? CAR.grass : 1); carMove(pl, dt); }
+    locate();
+    if (wall) {
+      const blow = carWalls(pl, st.B[pl.i], wall);
+      if (blow > 0.06) { shake = Math.max(shake, Math.min(0.008, blow * 0.02)); if (rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); } }
+    }
+    pl.v = Math.hypot(c.vx, c.vy);
+    pl.d = pl.v > 0.01 ? norm(add(scale(pl.h, c.vx), scale(cross(pl.p, pl.h), c.vy))) : pl.h.slice();
+    pl.beta = c.ang; pl.steer = c.delta;
     if (rs.phase === 'go') gateAt.forEach((g, s) => { if (passed(uWas, pl.u, g)) { queue.push((s + 2) % SECTORS); checkpoint(g); } });
+    pl.dist += (wrap(pl.u - uWas + M / 2) - M / 2) * st.ds[pl.i];
 
-    const i = pl.i, b = st.B[i], v = pl.v, top0 = cur.vmax * 1.04;
-    const ahead = lookAhead(st, i, v), bend = ahead.bend, dir = Math.sign(0.45 * st.K[i] + 0.55 * bend) || 1;
-    // Where the car should go: the curvature of the arc onto the driving line a little way ahead.
-    const line = clamp(bend * 0.0045, -0.03, 0.03), need = pursue(st, i, v, line);
-    // Let go, the driver only follows gentle curves. Held, the driver turns hard into the bend coming up
-    // (on a straight, back toward the middle): a bend has to be timed, and let go of as the road opens.
-    const free = clamp(st.K[i], -KFREE, KFREE) + clamp(need - st.K[i], -1.3, 1.3);   // gentle curves, and back toward the line
-    const tight = Math.max(Math.abs(st.K[i]), Math.abs(bend) * 0.85);
-    const hard = tight > 1.2 ? dir * (1.15 * tight + 1.0) : Math.abs(need) < 0.4 ? 0 : Math.sign(need) * 2.2;
-    if (pl.auto) {                              // the autopilot: the same one finger, pressed whenever that brings the car nearer its line
-      pl.botT -= h;
-      if (DEV.bot === 'human') {                  // like a person: down when the bend needs it, up once the car points out of it
-        const go = pl.held ? Math.sign(need) === dir && Math.abs(need) > 0.7 : Math.abs(need) > KFREE * 0.9 && tight > 1.2;
-        if (go !== pl.held && pl.botT <= 0) { pl.held = go && rs.phase !== 'done'; pl.botT = 0.25; }
-      } else if (pl.botT <= 0) {
-        pl.held = rs.phase !== 'done' && Math.abs(hard - need) < Math.abs(free - need);
-        pl.botT = rs.phase === 'go' ? (DEV.bot === 'slow' ? 0.14 : Number(DEV.bot) || 0) : 0;
-      }
-    } else pl.held = rs.key || holds.size > 0;
-    const k = pl.held ? hard : free, ask = v * v * k;
-    // More than the tyres can grip: let go, the front washes wide; held, the tail breaks loose and the car
-    // slides round on all four tyres, nose in and tail out, and stays sideways while the finger stays down.
-    const drifting = pl.held && v > 0.12 && (Math.abs(ask) > DRIVE.grip * 0.85 || (pl.drifting && Math.abs(ask) > DRIVE.grip * 0.5));
-    const alat = clamp(ask, -(drifting ? DRIVE.slide : DRIVE.grip), drifting ? DRIVE.slide : DRIVE.grip);
-    const under = !drifting && Math.abs(ask) > DRIVE.grip;
-    const want = ask;
-
-
-    // a drift charges a boost; let go to use it
+    // a drift charges a boost; straighten up to use it
+    const drifting = c.drift !== 0 && Math.abs(c.ang) > 0.15;
     if (drifting) pl.charge += h;
-    else if (pl.charge > 0) {
+    else if (pl.charge > 0 && !c.drift) {
       if (pl.charge >= DRIVE.charge) {
         const big = pl.charge >= DRIVE.big;
         [pl.boost, pl.boostFor] = big ? DRIVE.boost.big : DRIVE.boost.small;
@@ -1952,51 +2082,21 @@
       pl.charge = 0;
     }
     pl.drifting = drifting;
+    pl.alon += (c.ax - pl.alon) * (1 - Math.exp(-h * 8));
+    pl.alat += (c.ay - pl.alat) * (1 - Math.exp(-h * 10));
 
-    // speed: the engine pulls less as the car nears its top speed; a gripping driver brakes for what is coming,
-    // a drifting one lets the slide rub the speed off
-    const over = Math.abs(pl.lat) - (HW + 0.012), tube = st.tun[i] > 0.6, deck = st.E[i] > 0.008, wet = deck && st.bank[i] < 1;
-    const wall = tube ? HW - 0.022 : (deck && !wet) || st.E[i] < -0.006 ? HW + 0.004 : 0;   // a tunnel's walls; a bridge's parapets over land; a cutting's walls
-    let top = top0;
-    if (pl.boostFor > 0) { pl.boostFor -= h; top *= 1 + pl.boost; }
-    if (pl.padFor > 0) { pl.padFor -= h; top *= 1 + DRIVE.pad.lift; }
-    if (over > 0) { top *= DRIVE.rough; if (!pl.off) tell('off'); pl.off += h; } else pl.off = 0;
-    let acc = v < top ? DRIVE.power * (1 - (v / top) * (v / top)) : -(v - top) * 1.6;
-    if (rs.phase === 'done') acc = -Math.min(v, 0.35);                            // the clock ran out: the car rolls to a stop
-    else if (drifting) acc -= DRIVE.scrub * Math.abs(Math.sin(pl.beta)) * v;
-    else if (under) acc = Math.min(acc, -DRIVE.brake * clamp(Math.abs(ask) - DRIVE.grip, 0, 1));   // the driver lifts off, a little late
-    pl.v = Math.max(0, v + acc * h);
-    pl.alon += (acc - pl.alon) * (1 - Math.exp(-h * 8));
-    pl.alat += (alat - pl.alat) * (1 - Math.exp(-h * 10));
-    pl.wrong = dot(pl.d, st.T[i]) < -0.2 ? pl.wrong + h : 0;
+    // over the side of a bridge into the water; too far off the road, facing back the way it came, or stuck: back on the road
+    pl.wrong = dot(pl.d, st.T[pl.i]) < -0.2 ? pl.wrong + h : 0;
+    pl.stuck = pl.v < CAR.stuck[0] && rs.phase === 'go' ? pl.stuck + h : 0;
+    const out = Math.abs(pl.lat) - (HW + 0.012);
+    if (wet && Math.abs(pl.lat) > HW + 0.03) { putBack(0.9, 'splash'); return; }
+    if (out > 0.094 || pl.wrong > 0.8 || pl.stuck > CAR.stuck[1]) { putBack(0.4, 'back'); return; }
 
-    if (wet && Math.abs(pl.lat) > HW + 0.03) { putBack(0.9, 'splash'); return; }                // over the side of a bridge, into the water
-    if (over > 0.094 || pl.wrong > 0.5 || (tube && over > 0.004)) { putBack(0.4, 'back'); return; }
-    if (wall && Math.abs(pl.lat) > wall) {                                                        // a wall: slide along it, losing speed
-      const side = Math.sign(pl.lat), out = dot(pl.d, b) * side;
-      pl.p = norm(sub(pl.p, scale(b, side * (Math.abs(pl.lat) - wall))));
-      if (out > 0) { pl.d = norm(sub(pl.d, scale(b, out * side))); pl.v *= 1 - Math.min(0.5, out * 2); }
-      pl.v *= 1 - 1.2 * h;
-      if (out > 0.05) pl.body.r -= side * out * 6;
-      shake = Math.max(shake, 0.004);
-    }
-
-    // move: the travel direction turns by the sideways pull, the car rolls on along it; the body turns over its tyres
-    pl.turn += (alat / Math.max(pl.v, 0.03) - pl.turn) * (1 - Math.exp(-h * BODY.turnIn));
-    const turn = pl.turn;
-    pl.d = rotateTo(pl.d, pl.p, turn * h);
-    pl.p = norm(add(pl.p, scale(pl.d, pl.v * h)));
-    pl.d = norm(sub(pl.d, scale(pl.p, dot(pl.d, pl.p))));
-    bodyStep(pl.body, h, pl.v, turn, driftAngle(alat, drifting) + (under ? Math.sign(ask) * BODY.grip : 0), drifting, pl.alon);
-    pl.beta = pl.body.beta;
-    pl.h = norm(rotateTo(pl.d, pl.p, pl.beta));
-    pl.dist += pl.v * h;
-
-    // the body on its springs: it rolls out of the bend and dips its nose under braking; the front wheels steer
-    pl.rollV += (150 * (clamp(alat * 0.055, -0.085, 0.085) - pl.roll) - 9 * pl.rollV) * h;
+    // the body on its springs: it rolls out of the bend and dips its nose under braking
+    const S = CAR.sway;
+    pl.rollV += (S.spring * (clamp(pl.alat * S.roll, -S.most, S.most) - pl.roll) - S.damp * pl.rollV) * h;
     pl.roll += pl.rollV * h;
-    pl.pitch += (clamp(-pl.alon * 0.09, -0.045, 0.045) - pl.pitch) * (1 - Math.exp(-h * 9));
-    pl.steer = pl.body.delta;
+    pl.pitch += (clamp(-pl.alon * S.pitch, -S.dip, S.dip) - pl.pitch) * (1 - Math.exp(-h * S.rate));
 
     if (pl.padFor <= 0.3) for (const cell of st.cells) {
       if (cell.pad >= 0 && Math.abs(wrap(pl.u - cell.pad + M / 2) - M / 2) < 2.2 && Math.abs(pl.lat) < HW) { pl.padFor = DRIVE.pad.time; tell('pad'); }
@@ -2010,15 +2110,16 @@
     const goal = rs.phase === 'done' ? 0 : cur.v[i] * r.pace * band;
     r.v += clamp(goal - r.v, -DRIVE.aiBrake * 1.4 * h, DRIVE.aiPower * 1.3 * h);
     let want = r.lane + raceLine(i);
-    for (const o of rivals) {                   // not through the car in front
+    for (const o of rivals.concat(pl.down > 0 ? [] : [pl])) {   // not through the car in front, yours included
       if (o === r) continue;
       const d = (wrap(o.u - r.u + M / 2) - M / 2) * cur.ds[i];
       if (d > 0 && d < 0.22 && Math.abs(o.lat - r.lat) < 0.045) want = o.lat > 0 ? -LANE : LANE;
       if (d > 0 && d < 0.125 && Math.abs(o.lat - r.lat) < 0.04) r.v = Math.min(r.v, o.v);
+      if (o === pl && Math.abs(d) < 0.14 && Math.abs(o.lat - r.lat) < 0.055) want = o.lat > r.lat ? -LANE * 1.2 : LANE * 1.2;   // alongside yours: room to race
     }
-    const dp = (wrap(pl.u - r.u + M / 2) - M / 2) * cur.ds[i], yields = Math.abs(dp) < 0.3 && Math.abs(pl.lat - r.lat) < 0.055;
-    if (yields) want = pl.lat > r.lat ? -LANE * 1.4 : LANE * 1.4;                // and room for you, right over on the kerb: with one finger you cannot steer round a car
-    r.lat += (clamp(want, -HW + 0.016, HW - 0.016) - r.lat) * (1 - Math.exp(-h * (yields ? 5 : 2.2)));
+    r.lat += (clamp(want, -HW + 0.016, HW - 0.016) - r.lat) * (1 - Math.exp(-h * 2.2)) + r.latV * h;   // and a knock carries it sideways
+    r.latV *= Math.exp(-h * HIT_SETTLE);
+    r.lat = clamp(r.lat, -HW - 0.01, HW + 0.01);
     r.u += r.v / cur.ds[i] * h;
     r.dist += r.v * h;
     if (r.u >= M) { r.u -= M; r.lap++; }
@@ -2029,18 +2130,46 @@
     bodyStep(r.body, h, r.v, r.turn, driftAngle(pull * AI_DRIFT.angle * flair, r.sliding), r.sliding, 0);
     r.slip = r.body.beta;
     r.roll += (clamp(pull * AI_DRIFT.roll.lean, -AI_DRIFT.roll.most, AI_DRIFT.roll.most) - r.roll) * (1 - Math.exp(-h * AI_DRIFT.roll.rate));
-    // touching: the car behind cannot drive through the one ahead, and doors push apart
-    if (pl.down > 0) return;
-    const at = trackAt(r.u), bb = cross(at.p, at.t), rp = norm(add(at.p, scale(bb, r.lat)));
-    const rel = sub(pl.p, rp), along = dot(rel, at.t), side = dot(rel, bb);
-    if (Math.abs(along) < 0.1 && Math.abs(side) < 0.04) {
-      const push = (0.04 - Math.abs(side)) * Math.min(1, h * 14) * (side < 0 ? -1 : 1);
-      pl.p = norm(add(pl.p, scale(bb, push)));
-      r.lat = clamp(r.lat - push, -HW + 0.016, HW - 0.016);
-      if (along < 0) pl.v *= 1 - 0.3 * h; else r.v *= 1 - 0.3 * h;        // the car behind loses a little speed
-      if (rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); pl.body.r += (side < 0 ? -1 : 1) * 1.5; }
-      shake = Math.max(shake, 0.003);
+    if (pl.down <= 0) carHit(r);
+  }
+  // Your car against a rival's, each a box the size of a car. Where they overlap they are pushed apart across the side
+  // they overlap least on, and the blow, at the corner that hit, turns your car and slows one while it speeds the other.
+  const HIT_SETTLE = 4;                        // how fast a knocked rival's sideways drift dies away (a second)
+  function carHit(r) {
+    const at = trackAt(r.u), p = pl.p, lt0 = cross(at.p, at.t), rp = norm(add(at.p, scale(lt0, r.lat))), d0 = sub(rp, p);
+    if (dot(d0, d0) > 0.0225) return;           // too far apart for the two boxes to touch
+    const [HL, HWc] = CAR.half, d = sub(d0, scale(p, dot(d0, p)));
+    const ha = pl.h, la = cross(p, ha), ht = norm(sub(at.t, scale(p, dot(at.t, p)))), lt = cross(p, ht);
+    const hb = add(scale(ht, Math.cos(r.slip)), scale(lt, Math.sin(r.slip))), lb = cross(p, hb);
+    let best = null;
+    for (const ax of [ha, la, hb, lb]) {
+      const reach = HL * (Math.abs(dot(ha, ax)) + Math.abs(dot(hb, ax))) + HWc * (Math.abs(dot(la, ax)) + Math.abs(dot(lb, ax)));
+      const gap = dot(d, ax), deep = reach - Math.abs(gap);
+      if (deep <= 0) return;                     // a side the boxes do not overlap on: no touch
+      if (!best || deep < best.deep) best = { n: gap < 0 ? scale(ax, -1) : ax, deep };
     }
+    const n = best.n, sg = (x) => (x < 0 ? -1 : 1);
+    // where they touch: their corner deepest into yours, if it is inside yours, else yours deepest into theirs
+    const theirs = sub(d, add(scale(hb, HL * sg(dot(hb, n))), scale(lb, HWc * sg(dot(lb, n)))));
+    const inside = Math.abs(dot(theirs, ha)) <= HL + 0.002 && Math.abs(dot(theirs, la)) <= HWc + 0.002;
+    const cp = inside ? theirs : add(scale(ha, HL * sg(dot(ha, n))), scale(la, HWc * sg(dot(la, n))));
+    pl.p = norm(add(p, scale(n, -best.deep * 0.5)));
+    pl.h = norm(sub(pl.h, scale(pl.p, dot(pl.h, pl.p))));
+    r.lat += dot(n, lt) * best.deep * 0.5;
+    r.u = (r.u + dot(n, ht) * best.deep * 0.5 / cur.ds[wrap(Math.floor(r.u))] + M) % M;
+    const c = pl.car, H = CAR.hit, x = dot(cp, ha), y = dot(cp, la), nx = dot(n, ha), ny = dot(n, la);
+    const vb = add(scale(ht, r.v), scale(lt, r.latV)), rvx = c.vx - c.r * y - dot(vb, ha), rvy = c.vy + c.r * x - dot(vb, la);
+    const vn = rvx * nx + rvy * ny;
+    if (vn <= 0) return;                         // already parting
+    const rn = x * ny - y * nx, j = (1 + H.give) * vn / (1 + 1 / H.mass + rn * rn / CAR.gyr);
+    const tx = -ny, ty = nx, rt = x * ty - y * tx, jt = clamp(-(rvx * tx + rvy * ty) / (1 + 1 / H.mass + rt * rt / CAR.gyr), -H.rub * j, H.rub * j);
+    c.vx += -j * nx + jt * tx; c.vy += -j * ny + jt * ty; c.r += (-rn * j + rt * jt) / CAR.gyr;
+    const J = sub(scale(n, j), scale(add(scale(ha, tx), scale(la, ty)), jt));   // the blow on theirs
+    r.v = Math.max(0, r.v + dot(J, ht) / H.mass);
+    r.latV += dot(J, lt) / H.mass;
+    r.body.r += clamp(dot(cross(sub(cp, d), J), p) / CAR.gyr / H.mass, -3, 3);
+    shake = Math.max(shake, Math.min(0.006, vn * 0.02));
+    if (vn > 0.04 && rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); }
   }
   function standings() {
     const rows = rivals.map((r) => ({ name: r.name, style: r.style, ai: true, dist: Math.max(0, r.dist) }));
@@ -2444,10 +2573,10 @@
     },
     inner() { return { scene, globe, world, renderer, camera, crowd }; },   // for tests
     leave() { leaveRace(); },
-    pause(on) { rs.paused = on; if (on) { holds.clear(); rs.key = false; } },
-    hold(on) { rs.key = on; },
+    pause(on) { rs.paused = on; if (on) { holds.clear(); rs.keys = {}; } },
+    keys(k) { rs.keys = k; },
     peek() {                                   // for tests
-      return { zoom, near, closeOn, yaw, tilt: tiltNow, raceZoom, rpx: Rpx, fly: !!fly, tun: cur.tun[pl.i], deck: cur.E[pl.i], tally: rs.tally, phase: rs.phase, clock: rs.clock, left: rs.left, gates: rs.gates, lap: pl.lap, u: pl.u, lat: pl.lat, v: pl.v, beta: pl.beta, held: pl.held, drifting: pl.drifting, off: pl.off, down: pl.down, charge: pl.charge, dist: pl.dist,
+      return { zoom, near, closeOn, yaw, tilt: tiltNow, raceZoom, rpx: Rpx, fly: !!fly, tun: cur.tun[pl.i], deck: cur.E[pl.i], tally: rs.tally, phase: rs.phase, clock: rs.clock, left: rs.left, gates: rs.gates, lap: pl.lap, u: pl.u, lat: pl.lat, v: pl.v, beta: pl.beta, held: pl.held, steer: pl.car.s, drift: pl.car.drift, drifting: pl.drifting, off: pl.off, down: pl.down, charge: pl.charge, dist: pl.dist,
         gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), me: pl.lap * M + pl.u,
         front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
     }

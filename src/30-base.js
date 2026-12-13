@@ -42,14 +42,13 @@ const DRIVE = {
   grip: 1.0,          // the most sideways pull the tyres give while they grip
   slide: 1.42,        // the most they give in a drift, with the tail out
   power: 0.44,        // the engine's pull from standstill; it fades toward top speed
-  brake: 0.3,         // how hard a gripping driver lifts off in a bend that is too fast for the tyres
-  scrub: 0.9,         // how much speed a drift rubs off, at a full slide
   aiGrip: 0.8, aiPower: 0.3, aiBrake: 0.5,  // the AI drivers: a little more careful in the bends
-  // a drift held this long (s) gives a boost when let go, and held for `big` a bigger one: extra top speed, for how long
+  // a drift held this long (s) gives a boost when it ends, and held for `big` a bigger one: extra top speed, for how long
   charge: 0.45, big: 1.0, boost: { small: [0.12, 0.7], big: [0.22, 1.0] },
   pad: { lift: 0.2, time: 0.9 },   // a boost pad: extra top speed, for how long
   rough: 0.5,         // off the road the top speed drops to this share
-  // The body over its tyres (per unit of mass): its front and rear axles' distance from its middle, how hard it is to
+  // The AI drivers' cars, and both cars on the first screen: the road picks where each travels, and its body turns over
+  // its tyres (per unit of mass): its front and rear axles' distance from its middle, how hard it is to
   // turn (its radius of gyration, squared), the tyres' grip curve (how stiff, and how it falls away past its peak), how
   // much load goes to the front under braking, and the most the body may turn off its travel before it is held.
   body: { a: 0.032, b: 0.034, gyr: 0.0011, stiff: 9, shape: 1.45, transfer: 0.18, most: 1.15,
@@ -62,9 +61,42 @@ const DRIVE = {
       // and the arcade's steadying hand on the turn (a second; in a drift, and gripping), so no slide whips the tail round
       steady: [1.5, 6] },
     // the angle a drift aims for, at the least and at the most the tyres pull; and a gripping car's, for each unit of pull
-    angle: [0.3, 0.68], grip: 0.05, slow: 0.15,
-    // how fast the travel takes up a new turn (a second): the body swings first, its path follows
-    turnIn: 10 }
+    angle: [0.3, 0.68], grip: 0.05, slow: 0.15 },
+  // Your car, which you steer: a body on its tyres that goes where their grip pushes it. Its axles' distance from its
+  // middle and how hard it is to turn (as the AI's body above); half its length and width, wheels and all, for what it hits.
+  car: { a: 0.032, b: 0.034, gyr: 0.0011, half: [0.055, 0.024],
+    // the steering: how fast it goes over (a second) standing, and from `ramp[3]` speed on, so a tap at speed only nudges
+    // the car; how fast it comes back to the middle; the front wheels' most angle (radians) and how fast they turn (radians
+    // a second); the tightest a slow car turns (1 / radius); and at speed, how much of the tyres' grip full steering asks
+    // for: a little more than they have, so a bend taken too fast runs wide
+    ramp: [5, 2.6, 8, 0.45], lock: 0.62, rate: 9, klow: 8.5, over: 1.12,
+    // how fast the wheels close on the turn the steering asks (a second; gripping, then in a drift), and below what speed
+    // the tyres' angles are reckoned as at that speed
+    yaw: [18, 12], floor: 0.08,
+    // load to the front for each unit of braking; how much of the rear's grip the engine's pull uses up; the throttle a
+    // driver leaves on when the front tyres cannot hold the turn; the drag with the throttle shut
+    transfer: 0.18, circle: 0.7, lift: 0.35, roll: 0.08,
+    // the brakes' pull, as a share of the grip, and how much of it the front wheels take
+    brake: 0.85, front: 0.65,
+    // the rear tyres' share of their grip: in a drift, for a moment as it breaks loose, as it straightens up, under the
+    // handbrake; how fast they let go and how fast they bite again (a second); and the handbrake's pull, a share of their grip
+    rear: { slide: 0.6, kick: 0.42, kickTime: 0.14, exit: 0.8, hand: 0.35, drop: 30, back: 5, pull: 0.75 },
+    // a drift: it starts once the car is this fast, the steering has been full this long (s) and the tyres pull this share
+    // of their grip, or when the tail has gone this far by itself (radians) and the last drift ended `calm` seconds ago;
+    // it ends below `least` speed, or, once it has lasted 2.5 times `least` seconds, when the steering no longer holds it and
+    // the angle is under `out`. Steered into, it holds an angle from the first to the second of `angle` (radians) as the
+    // steering goes from none to full, closing on it at `k` a second but turning at most `swing` faster than the travel,
+    // with the throttle at `throttle`, so the slide rubs off speed and the line tightens; never more than `most` sideways
+    drift: { speed: 0.26, hard: 0.15, pull: 0.72, loose: 0.32, calm: 0.3, least: 0.1, out: 0.12, angle: [0.38, 0.7], k: 3.5, swing: 2.4, throttle: 0.6, most: 1.15 },
+    // the grip left on the grass; a wall's and another car's bounce and rub, and the other cars' weight against yours
+    grass: 0.72, wall: { give: 0.25, rub: 0.35 }, hit: { give: 0.3, rub: 0.3, mass: 1.2 },
+    // how far from the road's middle a tunnel's walls stand at the car's height, and a bridge's parapets or a cutting's walls
+    walls: { tube: 0.074, side: 0.088 },
+    // steps of the car a second; below what speed, for how long (s), a car counts as stuck and is put back on the road
+    steps: 240, stuck: [0.05, 1.2],
+    // the body on its springs: it rolls out of a bend by `roll` for its pull, at most `most` (radians), on a spring this
+    // stiff and damped; it dips its nose by `pitch` for its braking, at most `dip`, taking it up at `rate` a second
+    sway: { roll: 0.055, most: 0.085, spring: 150, damp: 9, pitch: 0.09, dip: 0.045, rate: 9 } }
 };
 // The AI drivers' drifts: the least speed for one, how much of their grip a bend must ask before the tail goes, how much
 // sooner (and further) the drift artist goes, and their angle for the pull, as a share of a drift's widest.
@@ -78,7 +110,6 @@ const AI_DRIFT = { least: 0.2, from: 0.7, artist: 1.5, angle: 1.4, hold: 0.6, tu
 // sooner (`from` of the grip) and wider (`angle`) than in a race, for the show; smoke and marks past `smoke` of slide.
 // Driven in steps of `step` seconds, a puff every `puff`, and they find their line at `lane` a second.
 const TANDEM = { gap: 0.14, swap: 0.15, pull: 0.6, most: 0.1, pass: 0.16, close: 0.7, from: 0.5, angle: 1.9, smoke: 0.17, step: 1 / 120, puff: 0.05, lane: 3 };
-const KFREE = 1.6;   // the tightest curve a car follows by itself, with no finger down (1 / radius)
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
@@ -88,10 +119,10 @@ const KFREE = 1.6;   // the tightest curve a car follows by itself, with no fing
 const SKY = { day: 300, month: 95, decl: 0.28, sun: 0.13, moon: 0.085, wide: 0.42, top: -4, band: 0.34, depth: 0.92, fade: 0.08 };
 // The endless run: a clock that runs down, and a checkpoint at each quarter of the loop that adds time.
 const RUN = {
-  start: 12,          // seconds on the clock at the start, on top of the drive to the first checkpoint
+  start: 15,          // seconds on the clock at the start, on top of the drive to the first checkpoint
   bonus: 1.2,         // a checkpoint adds this share of the fastest AI's time to the next one ...
-  fade: 0.035,        // ... a little less at each checkpoint ...
-  least: 0.78,        // ... down to this share
+  fade: 0.025,        // ... a little less at each checkpoint ...
+  least: 0.9,         // ... down to this share
   low: 5              // seconds left when the clock turns urgent
 };
 // The living world: how thickly the land is filled in, and the sizes and speeds of what lives on it (planet radii, seconds).
@@ -148,7 +179,7 @@ const SEA = -0.016;    // the sea's surface, measured from the planet's radius
 const FOAM = 0.018;    // how deep the seabed is where the shore foam ends
 const DEFAULT_SEED = 2607;
 const PLACES = ['1st', '2nd', '3rd', '4th'];
-const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot holds for you), speed=4 (the race runs faster), area=N (the country turns over every N s), debug
+const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), debug
 
 const $ = (s, root = document) => root.querySelector(s);
 const make = (tag, cls, text) => {

@@ -3,7 +3,7 @@ const raceBtn = $('#race'), pauseBtn = $('#pause'), hud = $('#hud'), countEl = $
 const racePos = $('#racePos'), raceDist = $('#raceDist'), raceLeft = $('#raceLeft'), raceBest = $('#raceBest'), raceGates = $('#raceGates');
 const menuParts = [$('.info'), $('#actions')];
 const MENU_LABEL = canvas.getAttribute('aria-label');
-const RACE_LABEL = 'The run, seen from behind your car. Hold anywhere, or hold the space bar, to drift into the next bend; let go and the tyres grip again. Reach each checkpoint before the clock runs out.';
+const RACE_LABEL = 'The run, seen from behind your car. Hold the left or right half of the picture, or the arrow keys, to steer; turn hard at speed and the car drifts. Both halves, or the down arrow, brake; the space bar is the handbrake. Reach each checkpoint before the clock runs out.';
 const CUT_MS = parseFloat(getComputedStyle(stage).getPropertyValue('--fast')) * 1000 || 120;
 const ROAD_NOTE = 'AI is building new road';
 const NOTES = {
@@ -14,8 +14,18 @@ const NOTES = {
 let racing = false, raceOver = false, lastResult = null, makingRoad = false, roadNoteUntil = 0, lastSecond = 0, gatesNow = 0, distNow = 0;
 const kmOf = (units) => units * planet.kmPerUnit;
 let noteTimer = 0, cutTimer = 0, countTimer = 0;
-const keysDown = new Set();           // the keys that are the finger, while they are down
-const dropKeys = () => { keysDown.clear(); if (view) view.hold(false); };
+const keysDown = new Set();           // the driving keys, while they are down
+// What each driving key does: steer left or right, brake, or pull the handbrake. The up arrow does nothing, but is kept
+// from scrolling the page.
+const DRIVE_KEYS = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowDown: 'brake', s: 'brake', ' ': 'hand', ArrowUp: '' };
+const keyOf = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);   // A and a are one key, Shift or not
+const sendKeys = () => { const k = {}; keysDown.forEach((key) => { if (DRIVE_KEYS[key]) k[DRIVE_KEYS[key]] = true; }); if (view) view.keys(k); };
+// How to steer, in the words for the hand on this device: fingers on a touch screen, keys elsewhere.
+const steerNote = () => (matchMedia('(pointer: coarse)').matches ? 'Hold left or right to steer' : 'Steer with the arrow keys');
+const steerHow = () => (matchMedia('(pointer: coarse)').matches
+  ? 'Hold the left or right half to steer, and turn hard at speed to drift; hold both halves to brake.'
+  : 'Hold the left or right arrow to steer, and turn hard at speed to drift; the down arrow brakes and the space bar is the handbrake.');
+const dropKeys = () => { keysDown.clear(); if (view) view.keys({}); };
 let swallowSpace = false;            // a space bar held into a pause must not press the sheet's button when it is let go
 const write = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
@@ -74,7 +84,7 @@ const raceHooks = {
     clearTimeout(countTimer);
     if (!n) {
       countTimer = setTimeout(() => { countEl.hidden = true; }, 700);
-      raceNote('Hold to drift', 2600);
+      raceNote(steerNote(), 2600);
     }
   },
   hud(pos, dist, left) {
@@ -192,7 +202,7 @@ function pauseRace() {
   swallowSpace = keysDown.has(' ');
   dropKeys();
   view.pause(true);
-  openSheet('pause', canvas);          // back to the picture afterwards, so the space bar drifts at once
+  openSheet('pause', canvas);          // back to the picture afterwards, so the keys drive at once
 }
 
 // The two rows of buttons at the foot of a race sheet: one main action, and the links, as on the first screen.
@@ -216,7 +226,7 @@ SHEETS.pause = {
   build() {
     const frag = document.createDocumentFragment();
     frag.append(
-      make('p', 'sheet-note', formatKm(kmOf(distNow)) + ' and ' + gatesText(gatesNow) + ' on ' + planet.name + ' so far. Hold anywhere to drift into the next bend; let go and the tyres grip again.'),
+      make('p', 'sheet-note', formatKm(kmOf(distNow)) + ' and ' + gatesText(gatesNow) + ' on ' + planet.name + ' so far. ' + steerHow()),
       sheetActions('Resume', () => closeSheet(), 'Run', [['Restart', restartRace], ['Quit run', quitRace]]));
     return frag;
   },
@@ -257,22 +267,22 @@ document.querySelectorAll('[data-sheet]').forEach((btn) => {
 $('#sheetClose').addEventListener('click', closeSheet);
 scrim.addEventListener('click', closeSheet);
 
-// Keys: Escape closes a sheet or pauses; in a race, the space bar or an arrow key is the finger.
-const HOLD_KEYS = new Set([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+// Keys: Escape closes a sheet or pauses; in a race the arrow keys (or A, D and S) steer and brake, the space bar is the handbrake.
 document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && swallowSpace) { e.preventDefault(); return; }
   if (e.key === 'Escape') { if (sheet.open) closeSheet(); else pauseRace(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) { dropKeys(); return; }   // a shortcut, not driving; and a key let go under Cmd sends no keyup
   if (!racing || raceOver || sheet.open) return;
   if ((e.key === 'p' || e.key === 'P') && !e.repeat) { pauseRace(); return; }
-  if (!HOLD_KEYS.has(e.key)) return;
+  if (!(keyOf(e) in DRIVE_KEYS)) return;
   if (e.key === ' ' && e.target instanceof Element && e.target.closest('button')) return;   // on a button the space bar presses the button
   e.preventDefault();
-  keysDown.add(e.key);
-  view.hold(true);
+  keysDown.add(keyOf(e));
+  sendKeys();
 });
 document.addEventListener('keyup', (e) => {
   if (e.key === ' ' && swallowSpace) { e.preventDefault(); swallowSpace = false; return; }
-  if (keysDown.delete(e.key) && view) view.hold(keysDown.size > 0);
+  if (keysDown.delete(keyOf(e))) sendKeys();
 });
 
 if ('debug' in DEV) window.pebble = { view, planet: () => planet };
