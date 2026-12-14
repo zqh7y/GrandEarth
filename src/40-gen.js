@@ -1,28 +1,34 @@
 /* ---------- the planet generator: one seed makes one planet, its land, its road and its AI drivers ----------
    The road is a loop bent by waves. The waves and the land come in four overlapping quarters, so that during
    a race the AI can remake the quarter on the far side of the planet while nobody is looking at it. */
-/* ---------- a road you draw: a loop drawn on the screen, laid round the planet ----------
-   The drawing's middle (a point the loop goes round once, as far from the loop as can be) becomes the road's pole: the
-   way round the middle is the longitude, and the distance from it the latitude, the loop's average distance from the
-   middle on the equator and a drawing unit there a planet radius across, so the shape keeps its proportions; further in
-   or out it leans toward the poles, never past ROAD_SHAPE.reach. Seen from outside the planet over the pole, the road
-   has the drawing's shape. A corner too tight for the road is rounded off where it is, measured as it lies on the
-   planet. Cut into the four quarters where the loop runs most steadily round, exactly on the quarters' edges, with the
+/* ---------- a road you draw: a loop drawn on the screen, laid on the planet's face ----------
+   The drawing is laid on the planet like a map round its pole: the drawing's middle (a point the loop goes round once,
+   as far from the loop as can be) on the pole, the way round the middle the longitude, and the distance from it the
+   angle from the pole, in proportion, so the drawing keeps its shape; sized so that all of it faces you at once (its
+   furthest point DRAWN.edge from the pole, and the loop on average no further than DRAWN.mean). Seen from over the
+   pole, the road is the drawing, the right way round, its top toward longitude `up`. Before that the AI tidies it the
+   way a track is drawn: the finger's wobbles straightened out (anything within DRAWN.eps of the size from a straight line
+   is that line) and each corner rounded for a drift (on a radius DRAWN.round of the size, taking at most DRAWN.cut of the
+   straight either side); `outline` is the tidied loop as it lies, back on the screen, for showing. A corner too tight for the road is
+   rounded off where it is, measured as it lies on the planet. Cut into the four quarters where the loop runs most steadily round, exactly on the quarters' edges, with the
    level at each cut. { fail } when it makes no road: 'loop' (no loop: too few points, or no middle it goes round) or
    'tangle' (it crosses itself too often or too flat, or passes too close by itself, or one quarter would hold too much
    of it). pts: [x, y] on the screen, y down. */
-const DRAWN = { n: 720, smooth: 0.006, least: 6, room: 0.04, grid: 24, tight: 0.7, step: 4, passes: 900, bend: 0.02, most: 4.4, cross: 3, square: 45, clear: 0.09, apart: 0.45 };
+const FIT = { n: 112, reach: 1.75, road: 0.16, shore: [0.1, 0.3], infield: 0.08, deep: 0.24, sea: [0.28, 0.75] };   // how a drawn road shapes its land (see landOfRoad)
+const DRAWN = { edge: 1.1, mean: 0.9, eps: 0.03, round: 0.2, cut: 0.45, loops: 2, widen: 1.8, meant: 0.25, n: 720, smooth: 0.006, least: 6, room: 0.04, grid: 24, tight: 0.7, step: 4, passes: 900, bend: 0.02, most: 4.4, cross: 3, square: 45, clear: 0.09, apart: 0.45 };
 function roadOfDrawing(raw) {
   if (roadOfDrawing.last && roadOfDrawing.last.raw === raw) return roadOfDrawing.last.out;      // checked once, built once
-  const out = layDrawing(raw);
+  // with its Os kept if it can, else with them cut off, else as drawn
+  let out = null;
+  for (const keep of [DRAWN.loops, 0, -1]) { out = layDrawing(raw, keep); if (!out.fail) break; }
   roadOfDrawing.last = { raw, out };
   return out;
 }
-function layDrawing(raw) {
-  const n = DRAWN.n, span = TAU / SECTORS, reach = ROAD_SHAPE.reach, h = DRAWN.step, no = (why) => ({ fail: why });
+function layDrawing(raw, keep = DRAWN.loops) {
+  const n = DRAWN.n, span = TAU / SECTORS, h = DRAWN.step, no = (why) => ({ fail: why });
   if (!raw || raw.length < DRAWN.least || !raw.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return no('loop');
   const gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const closed = raw.map(([x, y]) => [-x, y]);       // mirrored: longitude runs the other way round seen from outside the planet
+  const closed = raw.map(([x, y]) => [-x, y]);       // mirrored: seen from over the pole, longitude runs clockwise
   closed.push(closed[0]);
   let total = 0;
   for (let i = 1; i < closed.length; i++) total += gap(closed[i - 1], closed[i]);
@@ -41,9 +47,12 @@ function layDrawing(raw) {
     for (let k = -w; k <= w; k++) { const g = Math.exp(-2 * k * k / (w * w)), q = pts[(i + k + n) % n]; x += q[0] * g; y += q[1] * g; t += g; }
     return [x / t, y / t];
   });
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), size = Math.max(x1 - x0, y1 - y0);
+  const box = (P) => { const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; };
+  let [x0, x1, y0, y1] = box(pts);
+  const size = Math.max(x1 - x0, y1 - y0);
   if (!(size > 0)) return no('loop');
+  pts = tidyLoop(pts, size, n, keep);
+  [x0, x1, y0, y1] = box(pts);
   // the middle (the winding counted on the screen, y down)
   const winding = (c) => {
     let a = 0;
@@ -61,7 +70,7 @@ function layDrawing(raw) {
   if (!mid || mid.room < size * DRAWN.room) return no('loop');
   if (mid.turns > 0) pts.reverse();              // round the middle the way the road runs: anticlockwise as drawn
   const c = mid.c;
-  // laid round the planet: the longitude (unbroken round the loop) and latitude of each point
+  // laid on the planet: the longitude (unbroken round the loop) and latitude of each point
   const lay = () => {
     const az = [], rho = [];
     for (const p of pts) { rho.push(gap(p, c)); az.push(Math.atan2(c[1] - p[1], p[0] - c[0])); }
@@ -69,7 +78,8 @@ function layDrawing(raw) {
     let mean = 0, along = 0;
     for (let i = 0; i < n; i++) { const s = gap(pts[i], pts[(i + 1) % n]); mean += rho[i] * s; along += s; }
     mean /= along;
-    return { az, lat: rho.map((r) => reach * Math.tanh((1 - r / mean) / reach)) };
+    const s = Math.min(DRAWN.edge / Math.max(...rho), DRAWN.mean / mean);   // radians of the planet to a unit of the drawing
+    return { az, lat: rho.map((r) => Math.PI / 2 - r * s), s };
   };
   // a corner too tight for the road, as it lies on the planet, is rounded off there, on the planet, and the rest kept
   const laid = lay(), W = Math.round((laid.az[n - 1] - laid.az[0]) / TAU);
@@ -154,7 +164,7 @@ function layDrawing(raw) {
         bad += (q - a <= 0 ? 10 : 0) + 50 * Math.abs(lat[(i + 3) % n] - 2 * lat[i] + lat[(i - 3 + n) % n]);
       }
     }
-    if (!best || bad < best.bad) best = { bad, quarters };
+    if (!best || bad < best.bad) best = { bad, quarters, start: az[0] + rot };
   }
   if (!best) return no('long');
   // where it crosses itself there must be room for a bridge: a few crossings, steep enough, apart; and nowhere may it
@@ -165,16 +175,13 @@ function layDrawing(raw) {
   for (let k = 1; k < L; k++) S.push(S[k - 1] + lenOf(flat[k - 1], flat[k]));
   const loopLen = S[L - 1];
   const along = (a, b) => { const d = Math.abs(S[a] - S[b]); return Math.min(d, loopLen - d); };
-  const xings = [];
+  const xings = [], at3 = flat.map(([lo, la]) => [Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo)]);
   for (let a = 0; a < L - 1; a++) for (let b = a + 2; b < L - 1; b++) {
     if (along(a, b) < DRAWN.apart) continue;
-    const p = flat[a], q = flat[b];
-    let dx = q[0] - p[0];
-    dx -= TAU * Math.round(dx / TAU);
-    dx *= Math.cos((p[1] + q[1]) / 2);
-    const dy = q[1] - p[1];
-    if (dx * dx + dy * dy > DRAWN.clear * DRAWN.clear) continue;
-    const ux = (flat[a + 1][0] - p[0]) * Math.cos(p[1]), uy = flat[a + 1][1] - p[1], vx = (flat[b + 1][0] - q[0]) * Math.cos(q[1]), vy = flat[b + 1][1] - q[1];
+    const p = at3[a], d = sub(at3[b], p);
+    if (dot(d, d) > DRAWN.clear * DRAWN.clear) continue;
+    const [e1, e2] = frameAt(p), U = sub(at3[a + 1], p), V = sub(at3[b + 1], at3[b]);   // flat on the planet at p
+    const dx = dot(d, e1), dy = dot(d, e2), ux = dot(U, e1), uy = dot(U, e2), vx = dot(V, e1), vy = dot(V, e2);
     const den = ux * vy - uy * vx, sA = den ? (dx * vy - dy * vx) / den : -1, sB = den ? (dx * uy - dy * ux) / den : -1;
     const hit = sA >= 0 && sA <= 1 && sB >= 0 && sB <= 1;
     const near = xings.find((x) => along(a, x.a) < DRAWN.apart && along(b, x.b) < DRAWN.apart);
@@ -188,7 +195,137 @@ function layDrawing(raw) {
     for (let k = 1; k < q.length; k++) S.push(S[k - 1] + lenOf(q[k - 1], q[k]));
     return { lon, ys: la, S, top: Math.max(...la), low: Math.min(...la), big: 0, crossings: 0 };
   });
-  return { parts, levels: parts.map((q) => q.ys[0]) };
+  const up = Math.PI / 2 - best.start;            // the longitude the drawing's top lies toward
+  const outline = az.map((a, i) => { const r = (Math.PI / 2 - lat[i]) / laid.s; return [-(c[0] + r * Math.cos(a)), c[1] - r * Math.sin(a)]; });
+  return { parts, levels: parts.map((q) => q.ys[0]), up: up - TAU * Math.floor(up / TAU), outline };
+}
+// An O drawn in the road (a small loop where it crosses itself) is kept and made big enough for a car to drift round:
+// widened from the crossing, so it still crosses at the same angle. Only the biggest DRAWN.loops are; a curl too small
+// to be meant (a shake of the finger) is cut off at its crossing. Closed loop in, closed loop out, n points evenly spaced.
+// keep: how many Os to keep (-1: leave the loop as drawn).
+function openLoops(pts, n, keep) {
+  if (keep < 0) return { pts, mask: new Uint8Array(pts.length) };
+  const m = pts.length, gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), S = [0];
+  for (let i = 1; i <= m; i++) S.push(S[i - 1] + gap(pts[i - 1], pts[i % m]));
+  const total = S[m];
+  // the least loop a car can take, on the screen: the tightest bend the road allows, at about the scale it will be laid
+  const cx = pts.reduce((a, p) => a + p[0], 0) / m, cy = pts.reduce((a, p) => a + p[1], 0) / m, rho = pts.map((p) => Math.hypot(p[0] - cx, p[1] - cy));
+  const scale = Math.min(DRAWN.edge / Math.max(...rho), DRAWN.mean / (rho.reduce((a, r) => a + r, 0) / m));
+  const need = TAU / (KMAX * DRAWN.tight * scale) * DRAWN.widen;
+  const found = [];
+  for (let i = 0; i < m; i++) {
+    const p = pts[i], q = pts[(i + 1) % m];
+    for (let j = i + 2; j < m; j++) {
+      if (i === 0 && j === m - 1) continue;
+      const r = pts[j], t = pts[(j + 1) % m];
+      if (Math.max(r[0], t[0]) < Math.min(p[0], q[0]) || Math.min(r[0], t[0]) > Math.max(p[0], q[0]) || Math.max(r[1], t[1]) < Math.min(p[1], q[1]) || Math.min(r[1], t[1]) > Math.max(p[1], q[1])) continue;
+      const den = (q[0] - p[0]) * (t[1] - r[1]) - (q[1] - p[1]) * (t[0] - r[0]);
+      if (!den) continue;
+      const a = ((r[0] - p[0]) * (t[1] - r[1]) - (r[1] - p[1]) * (t[0] - r[0])) / den, b = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / den;
+      if (a < 0 || a >= 1 || b < 0 || b >= 1) continue;
+      const len = S[j] - S[i + 1];
+      if (len < total * 0.4) found.push({ i, j, len, x: [p[0] + (q[0] - p[0]) * a, p[1] + (q[1] - p[1]) * a] });
+    }
+  }
+  if (!found.length) return { pts, mask: new Uint8Array(m) };
+  found.sort((a, b) => b.len - a.len);
+  // how tight the line bends at k (1 / its radius), over a few points either side
+  const bendAt = (k, h = 6) => {
+    const p = pts[k], a = pts[(k - h + m) % m], c = pts[(k + h) % m], ax = a[0] - p[0], ay = a[1] - p[1], bx = c[0] - p[0], by = c[1] - p[1];
+    return 2 * Math.abs(ax * by - ay * bx) / (Math.hypot(ax, ay) * Math.hypot(bx, by) * Math.hypot(bx - ax, by - ay) || 1e-12);
+  };
+  const least = 1 / (KMAX * DRAWN.tight * scale);
+  const cut = new Uint8Array(m), inO = new Uint8Array(m), moved = pts.map((p) => p.slice()), taken = [];
+  let kept = 0;
+  for (const o of found) {
+    if (taken.some(([a, b]) => o.i < b && o.j > a)) continue;            // inside or across one already done
+    taken.push([o.i, o.j + 1]);
+    if (kept < keep && o.len > need * DRAWN.meant) {
+      kept++;
+      let tight = 0;
+      for (let k = o.i + 1; k <= o.j; k++) tight = Math.max(tight, bendAt(k));
+      const f = Math.max(1, need / o.len, tight * least * DRAWN.widen);
+      for (let k = o.i + 1; k <= o.j; k++) { moved[k] = [o.x[0] + (pts[k][0] - o.x[0]) * f, o.x[1] + (pts[k][1] - o.x[1]) * f]; inO[k] = 1; }
+    } else for (let k = o.i + 1; k <= o.j; k++) cut[k] = 1;
+  }
+  const out = [], flag = [];
+  moved.forEach((p, k) => { if (!cut[k]) { out.push(p); flag.push(inO[k]); } });
+  out.push(out[0]); flag.push(flag[0]);
+  let len = 0;
+  for (let i = 1; i < out.length; i++) len += gap(out[i - 1], out[i]);
+  const res = [], mask = new Uint8Array(n);
+  for (let k = 0, j = 0, acc = 0; k < n; k++) {
+    const want = (k / n) * len;
+    while (j < out.length - 2 && acc + gap(out[j], out[j + 1]) < want) { acc += gap(out[j], out[j + 1]); j++; }
+    const f = Math.min(1, (want - acc) / (gap(out[j], out[j + 1]) || 1e-9));
+    res.push([out[j][0] + (out[j + 1][0] - out[j][0]) * f, out[j][1] + (out[j + 1][1] - out[j][1]) * f]);
+    mask[k] = flag[j] && flag[j + 1] ? 1 : 0;
+  }
+  return { pts: res, mask };
+}
+// The AI's tidy drawing of a loop (closed, evenly spaced): its wobbles straightened, its corners rounded; n points again.
+function tidyLoop(pts, size, n, loops) {
+  const opened = openLoops(pts, n, loops), mask = opened.mask;
+  pts = opened.pts;
+  const m = pts.length, eps = DRAWN.eps * size, gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const off = (p, a, b) => {                       // how far p is from the line a to b
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+    if (!l) return gap(p, a);
+    const t = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l, 0, 1);
+    return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
+  };
+  // the corners: from the two points furthest apart, each side kept straight until a point strays more than eps
+  let i0 = 0, i1 = 0, far = -1;
+  const mx = pts.reduce((s, p) => s + p[0], 0) / m, my = pts.reduce((s, p) => s + p[1], 0) / m;
+  pts.forEach((p, i) => { const d = Math.hypot(p[0] - mx, p[1] - my); if (d > far) { far = d; i0 = i; } });
+  far = -1;
+  pts.forEach((p, i) => { const d = gap(p, pts[i0]); if (d > far) { far = d; i1 = i; } });
+  const at = (k) => pts[((k % m) + m) % m], keep = new Set([i0, i1]);
+  const span = (a, b) => {                         // a to b, round the loop forward
+    if (b - a < 2) return;
+    let best = -1, bi = -1;
+    for (let k = a + 1; k < b; k++) { const d = off(at(k), at(a), at(b)); if (d > best) { best = d; bi = k; } }
+    if (best > eps) { keep.add(((bi % m) + m) % m); span(a, bi); span(bi, b); }
+  };
+  const lo = Math.min(i0, i1), hi = Math.max(i0, i1);
+  span(lo, hi); span(hi, lo + m);
+  for (let k = 0; k < m; k += 3) if (mask[k]) keep.add(k);     // an O keeps its own round shape
+  const order = [...keep].sort((a, b) => a - b);
+  let V = order.map((k) => pts[k]), held = order.map((k) => mask[k]);
+  // a corner that hardly turns is no corner
+  for (let again = true; again && V.length > 3;) {
+    again = false;
+    for (let j = 0; j < V.length && V.length > 3; j++) {
+      const a = V[(j + V.length - 1) % V.length], b = V[j], c = V[(j + 1) % V.length];
+      if (!held[j] && off(b, a, c) < eps * 0.5) { V.splice(j, 1); held.splice(j, 1); again = true; break; }
+    }
+  }
+  if (V.length < 3) return pts;
+  // each corner rounded on a curve that leaves the straights where they meet it
+  const out = [], v = V.length;
+  for (let j = 0; j < v; j++) {
+    const a = V[(j + v - 1) % v], b = V[j], c = V[(j + 1) % v], la = gap(a, b), lc = gap(b, c);
+    if (!la || !lc) continue;
+    const ux = (a[0] - b[0]) / la, uy = (a[1] - b[1]) / la, vx = (c[0] - b[0]) / lc, vy = (c[1] - b[1]) / lc;
+    const turn = Math.PI - Math.acos(clamp(ux * vx + uy * vy, -1, 1));
+    const d = Math.min(DRAWN.cut * la, DRAWN.cut * lc, DRAWN.round * size * Math.tan(Math.min(turn, 3.0) / 2));
+    const p = [b[0] + ux * d, b[1] + uy * d], q = [b[0] + vx * d, b[1] + vy * d];
+    for (let k = 0; k <= 10; k++) {
+      const t = k / 10, s = 1 - t;
+      out.push([s * s * p[0] + 2 * s * t * b[0] + t * t * q[0], s * s * p[1] + 2 * s * t * b[1] + t * t * q[1]]);
+    }
+  }
+  out.push(out[0]);
+  let total = 0;
+  for (let i = 1; i < out.length; i++) total += gap(out[i - 1], out[i]);
+  const res = [];
+  for (let k = 0, j = 0, acc = 0; k < n; k++) {
+    const want = (k / n) * total;
+    while (j < out.length - 2 && acc + gap(out[j], out[j + 1]) < want) { acc += gap(out[j], out[j + 1]); j++; }
+    const f = Math.min(1, (want - acc) / (gap(out[j], out[j + 1]) || 1e-9));
+    res.push([out[j][0] + (out[j + 1][0] - out[j][0]) * f, out[j][1] + (out[j + 1][1] - out[j][1]) * f]);
+  }
+  return res;
 }
 
 function genPlanet(seed, drawing = null) {
@@ -407,12 +544,13 @@ function genPlanet(seed, drawing = null) {
     const f = clamp((u - S[lo]) / ((S[hi] - S[lo]) || 1), 0, 1), x = lon[lo] + (lon[hi] - lon[lo]) * f, y = ys[lo] + (ys[hi] - ys[lo]) * f;
     return [d + Math.min(1, sec.amp) * (x - d), plain + sec.amp * (y - plain)];
   };
+  const LAT_MOST = drawn ? 1.53 : 1.1;           // how near a pole the road may run: a drawn road goes round its pole
   const layTrack = (sectors, i0) => {
     const P = new Array(M), T = new Array(M), B = new Array(M), ds = new Array(M), cum = new Array(M + 1);
     let off = 0;                                   // how far any sample strays round the loop from its own place, in samples
     for (let i = 0; i < M; i++) {
       const th = TAU * (i + i0) / M, [s, d] = ownerOf(th), [dl, y] = placeOf(sectors[s], d), lon = th + dl - d;
-      const lat = clamp(tilt.a * Math.sin(lon + tilt.p) + y, -1.1, 1.1);
+      const lat = clamp(tilt.a * Math.sin(lon + tilt.p) + y, -LAT_MOST, LAT_MOST);
       const c = Math.cos(lat);
       P[i] = [c * Math.cos(lon), Math.sin(lat), c * Math.sin(lon)];
       off = Math.max(off, Math.abs(dl - d) * M / TAU);
@@ -487,6 +625,38 @@ function genPlanet(seed, drawing = null) {
   const arcLen = (st, a, n) => { let s = 0; for (let j = 0; j < n; j++) s += st.ds[wrap(a + j)]; return s; };
 
   /* the land: sea, beaches, rolling plains and mountains. The road runs on flat land, on a bridge or in a tunnel. */
+  // A road you drew shapes its planet (`fit`): land all along the road and in the loop it closes, the open sea further
+  // out, where the land's own hills still break through as islands. Worked out once, on a grid round the pole (the
+  // drawing's middle) laid out as the drawing was, by the angle from the pole and the longitude.
+  let fit = null;
+  const landOfRoad = (P) => {
+    const N = FIT.n, G = FIT.reach, cell = 2 * G / N, ring = [], flat = [];
+    for (let i = 0; i < M; i += 4) {
+      const p = P[i], r = Math.acos(clamp(p[1], -1, 1)), a = Math.atan2(p[2], p[0]);
+      ring.push(p); flat.push([r * Math.cos(a), r * Math.sin(a)]);
+    }
+    const field = new Float32Array((N + 1) * (N + 1));
+    for (let gy = 0; gy <= N; gy++) for (let gx = 0; gx <= N; gx++) {
+      const X = -G + gx * cell, Y = -G + gy * cell, r = Math.hypot(X, Y), a = Math.atan2(Y, X), sr = Math.sin(r);
+      const q = [sr * Math.cos(a), Math.cos(r), sr * Math.sin(a)];
+      let best = -2;
+      for (const p of ring) { const d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2]; if (d > best) best = d; }
+      const d = Math.acos(Math.min(1, best));
+      let inn = false;
+      for (let i = 0, j = flat.length - 1; i < flat.length; j = i++) {
+        const [xi, yi] = flat[i], [xj, yj] = flat[j];
+        if ((yi > Y) !== (yj > Y) && X < (xj - xi) * (Y - yi) / (yj - yi) + xi) inn = !inn;
+      }
+      field[gy * (N + 1) + gx] = FIT.road * (1 - smooth(FIT.shore[0], FIT.shore[1], d)) + (inn ? FIT.infield : -FIT.deep * smooth(FIT.sea[0], FIT.sea[1], d));
+    }
+    return (p) => {
+      const r = Math.acos(clamp(p[1], -1, 1));
+      if (r >= G - cell) return -FIT.deep;
+      const a = Math.atan2(p[2], p[0]), fx = (r * Math.cos(a) + G) / cell, fy = (r * Math.sin(a) + G) / cell;
+      const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, k = iy * (N + 1) + ix;
+      return (field[k] * (1 - tx) + field[k + 1] * tx) * (1 - ty) + (field[k + N + 1] * (1 - tx) + field[k + N + 2] * tx) * ty;
+    };
+  };
   const levelOf = (sectors, p) => {              // above 0 is land
     let sum = 0, sq = 0, rest = 1;
     for (let s = 0; s < SECTORS; s++) {
@@ -496,7 +666,7 @@ function genPlanet(seed, drawing = null) {
       rest -= w; sum += w * sectors[s].noise(p, freq); sq += w * w;
     }
     if (rest > 0.001) { sum += rest * polar(p, freq); sq += rest * rest; }
-    return sum / Math.sqrt(sq) - sea;
+    return sum / Math.sqrt(sq) - sea + (fit ? fit(p) : 0);
   };
   // How Japanese the land is here, 0 to 1: the quarters' kinds, each weighed by how near its middle the place is.
   const areaOf = (sectors, p) => {
@@ -1278,6 +1448,7 @@ function genPlanet(seed, drawing = null) {
   for (let i = 0; i < M; i++) if (!crossAt.some((x) => Math.abs(wrap(i - x + M / 2) - M / 2) < 130) && (i0 < 0 || still[i] < still[i0])) i0 = i;
   if (i0 < 0) i0 = 0;
   const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [], pods: [] }, layTrack(sectors, i0));
+  if (drawn) fit = landOfRoad(st.P);             // the land takes the shape of the road you drew
   profile(st);
   features(st, Array.from({ length: PIECES }, (_, c) => c), mulberry32(mixSeed(60, 0)));
   growAll(st, () => true, 1, mulberry32(mixSeed(80, 0)));
@@ -1346,7 +1517,7 @@ function genPlanet(seed, drawing = null) {
   const skyRnd = mulberry32(seed * 7919 + 17);
   const heavens = { tilt: 0.3 + skyRnd() * 0.3, toward: skyRnd() * TAU, hour: 8.5 + skyRnd() * 4, moonTilt: 0.35 + skyRnd() * 0.5, moonToward: skyRnd() * TAU, moonPhase: skyRnd() * TAU };
   const data = {
-    seed, drawn: !!drawn, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, planes, rivals,
+    seed, drawn: !!drawn, up: drawn ? drawn.up : 0, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, planes, rivals,
     lapTime, corners: st.cornerAt.length, cornerAt: st.cornerAt, lengthKm: st.L * radiusM / 1000, topKmh: vmax * radiusM * 3.6,
     kmPerUnit: radiusM / 1000, parKm: par * radiusM / 1000, vmax,
     terrainOf, lapOf, gatesOf, timeBetween, bonusShare,

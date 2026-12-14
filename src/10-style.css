@@ -152,6 +152,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transition:opacity var(--slow) var(--ease-out),transform var(--slow) var(--ease-out);
 }
 .sketch path.is-gone{opacity:0;transform:scale(var(--drop))}     /* the loop drops onto the planet as the AI starts on its road */
+.sketch .ghost{stroke-dasharray:1;animation:trace var(--idle) var(--ease-out) infinite}   /* an example loop, drawing itself, until a finger starts */
+.sketch .ghost.is-gone{animation:none}
 @media (max-height:559px){
   #scene{touch-action:pan-y}      /* the page scrolls here: up and down swipes scroll, sideways ones spin */
 }
@@ -441,6 +443,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @keyframes count-in{from{scale:var(--count-from);opacity:0}}
 @keyframes turn{to{transform:rotate(360deg)}}
 @keyframes nudge{0%,70%,100%{transform:none}85%{transform:translateX(var(--u))}}
+@keyframes trace{0%{stroke-dashoffset:1;opacity:0}12%{opacity:var(--dim)}70%{stroke-dashoffset:0;opacity:var(--dim)}100%{stroke-dashoffset:0;opacity:0}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none !important;transition:none !important}
+  .sketch .ghost{opacity:var(--dim)}                   /* the example loop stands still, drawn */
 }

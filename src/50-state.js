@@ -17,6 +17,8 @@ function planetOf(s, d) {
   return genPlanet(s);
 }
 let planet = planetOf(seed, drawing);
+// No road yet: the planet's land alone, waiting for you to draw a track on it. So it starts, the first time.
+let roadless = !drawing && store.get('bare', true) !== false;
 let building = false, hintDone = false, statusMode = 'hint';
 const records = (() => { const r = store.get('runs', {}); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; })();
 // Runs are kept per planet, and per road drawn on it.
@@ -52,9 +54,9 @@ function renderInfo() {
   $('#planetNo').textContent = planet.seed;
   $('#planetKind').textContent = kindOf(planet);
   $('#planetName').textContent = planet.name;
-  $('#bestLap').textContent = formatKm(bestRunOf(planet));
-  $('#bestBy').textContent = bestRunOf(planet) > planet.parKm ? 'You' : planet.rivals[0].name + ', AI';
-  $('#lapLen').textContent = formatKm(planet.lengthKm);
+  $('#bestLap').textContent = roadless ? '-.-- km' : formatKm(bestRunOf(planet));
+  $('#bestBy').textContent = roadless ? 'Draw your track' : bestRunOf(planet) > planet.parKm ? 'You' : planet.rivals[0].name + ', AI';
+  $('#lapLen').textContent = formatKm(roadless ? 0 : planet.lengthKm);
   $('#tagAiText').textContent = planet.rivals[0].name + ' · AI';
 }
 function applyPaint() {
@@ -85,10 +87,11 @@ const gatesText = (n) => n + (n === 1 ? ' checkpoint' : ' checkpoints');
 const CLOSE_HINT = 'Drag to look around';
 let closeView = false;
 let drawingOn = false;           // the pencil is on: a finger draws a road on the top half
-const DRAW_HINT = 'Draw a loop';
-const kindOf = (p) => (p.drawn ? 'Your road' : 'AI-made planet');
+const DRAW_HINT = 'Draw a loop', FIRST_HINT = 'Draw your race track', PENCIL_HINT = 'Tap the pencil to draw your track';
+const kindOf = (p) => (roadless ? 'No road yet' : p.drawn ? 'Your road' : 'AI-made planet');
 function restStatus() {
-  if (drawingOn) setStatus('draw', DRAW_HINT, '');
+  if (drawingOn) setStatus('draw', roadless ? FIRST_HINT : DRAW_HINT, '');
+  else if (roadless) setStatus('draw', PENCIL_HINT, '');
   else if (closeView) setStatus('hint', CLOSE_HINT, '');
   else if (hintDone) setStatus('off');
   else setStatus('hint', restHint(), '');
@@ -164,9 +167,7 @@ function buildHooks(data) {
     },
     step(i) { tone(380 + i * 42, 0.05, 0.04); },
     done() {
-      building = false;
-      newBtn.removeAttribute('aria-disabled');
-      drawBtn.removeAttribute('aria-disabled');
+      busy(false);
       renderInfo();
       countUp($('#bestLap'), bestRunOf(data), 700, formatKm);
       restStatus();
@@ -193,15 +194,16 @@ let opener = null;
 
 function rivalsContent() {
   const frag = document.createDocumentFragment();
-  frag.append(make('p', 'sheet-note', 'Every run on this planet is with these three AI drivers. Each one drives its own way; the time is one loop of the road at its pace.'));
+  frag.append(make('p', 'sheet-note', roadless ? 'These three AI drivers race on ' + planet.name + ' once it has a road. Draw your track first.'
+    : 'Every run on this planet is with these three AI drivers. Each one drives its own way; the time is one loop of the road at its pace.'));
   const list = make('ul', 'rows');
   planet.rivals.forEach((r, i) => {
     const li = make('li');
-    li.append(make('span', 'rank', String(i + 1).padStart(2, '0')));
+    li.append(make('span', 'rank', roadless ? '––' : String(i + 1).padStart(2, '0')));
     const who = make('div', 'who'), nm = make('strong', null, r.name);
     nm.append(make('span', 'badge', 'AI'));
-    who.append(nm, make('span', null, i === 0 ? r.style + '. On track now.' : r.style + '.'));
-    li.append(who, make('span', 'time', formatLap(r.lap)));
+    who.append(nm, make('span', null, i === 0 && !roadless ? r.style + '. On track now.' : r.style + '.'));
+    li.append(who, roadless ? make('span', 'time is-empty', 'No road yet') : make('span', 'time', formatLap(r.lap)));
     list.append(li);
   });
   frag.append(list);
@@ -227,20 +229,20 @@ function garageContent() {
   return frag;
 }
 function recordsContent() {
-  const frag = document.createDocumentFragment(), mine = recordOf(runKey(planet));
-  frag.append(make('p', 'sheet-note', mine && planet.drawn ? 'Your longest run on the road you drew round ' + planet.name + '.' : mine
+  const frag = document.createDocumentFragment(), mine = roadless ? null : recordOf(runKey(planet));
+  frag.append(make('p', 'sheet-note', roadless ? 'No road on ' + planet.name + ' yet. Draw your track, and your longest run on it shows here.' : mine && planet.drawn ? 'Your longest run on the road you drew round ' + planet.name + '.' : mine
     ? 'Your longest run on ' + planet.name + '. The AI builds new road on the far side while you drive, so the road never ends and never repeats.'
     : 'Your longest run on each planet shows here after your first run.'));
   const list = make('ul', 'rows');
   const ai = make('li'), aiWho = make('div', 'who'), aiName = make('strong', null, planet.rivals[0].name);
   aiName.append(make('span', 'badge', 'AI'));
-  aiWho.append(aiName, make('span', null, 'Par for ' + planet.name + ', the fastest AI.'));
-  ai.append(make('span', 'rank'), aiWho, make('span', 'time', formatKm(planet.parKm)));
+  aiWho.append(aiName, make('span', null, roadless ? 'Sets the par once there is a road.' : 'Par for ' + planet.name + ', the fastest AI.'));
+  ai.append(make('span', 'rank'), aiWho, roadless ? make('span', 'time is-empty', 'No road yet') : make('span', 'time', formatKm(planet.parKm)));
   const you = make('li'), youWho = make('div', 'who');
   youWho.append(make('strong', null, 'You'), make('span', null, mine ? gatesText(mine.gates) + ', finished ' + PLACES[mine.place - 1] + '.' : planet.name + '.'));
   you.append(make('span', 'rank'), youWho, make('span', mine ? 'time' : 'time is-empty', mine ? formatKm(mine.km) : 'No run yet'));
   const first = mine && mine.km > planet.parKm ? you : ai, second = first === you ? ai : you;
-  first.firstChild.textContent = '01';
+  first.firstChild.textContent = roadless ? '––' : '01';
   second.firstChild.textContent = mine ? '02' : '––';
   list.append(first, second);
   frag.append(list);

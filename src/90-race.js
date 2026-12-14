@@ -172,6 +172,7 @@ function startRace() {
   if (racing) return;
   if (!view) { say('The race needs the 3D planet, which could not load here.'); return; }
   if (building) { say('The AI is still building this planet. One moment.'); return; }
+  if (roadless) { say('Draw your track first, or let the AI make one with New planet.'); if (!drawingOn) drawMode(true); return; }
   blip(880, 0.1);
   beginRace(true);
 }

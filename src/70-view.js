@@ -1458,6 +1458,20 @@
   const holds = new Map(), pts = new Map();    // in the race: each finger down, and which half it is on (1 left, -1 right)
   const half = (x) => { const box = canvas.getBoundingClientRect(); return x < box.left + box.width / 2 ? 1 : -1; };
   let dragId = null, dragTurn = 0, dragT0 = 0, lastX = 0, lastY = 0, lastT = 0, quietUntil = 0, focus = null, build = null, size = 1, pinch = null;
+  // A road you drew is shown as you drew it: the planet turned so the drawing faces you, its top at the top, and held
+  // there, zoomed out to the whole planet, until you turn it yourself.
+  let showing = false, bareShow = false;            // bareShow: the land alone, waiting for a road to be drawn on it
+  const qShow = new T3.Quaternion(), mDraw = new T3.Matrix4(), mView = new T3.Matrix4();
+  const vC = new T3.Vector3(), vUp = new T3.Vector3(), vN = new T3.Vector3(), vU = new T3.Vector3(), vS = new T3.Vector3(), vT = new T3.Vector3();
+  function drawnPose(out) {
+    vC.copy(camera.position).normalize();                        // toward you
+    vUp.set(0, 1, 0).addScaledVector(vC, -vC.y).normalize();     // the screen's up, square to that
+    vN.set(0, 1, 0); vU.set(Math.cos(cur.up), 0, Math.sin(cur.up));   // the drawing's middle, and its top, on the planet
+    mDraw.makeBasis(vU, vN, vS.crossVectors(vU, vN));
+    mView.makeBasis(vUp, vC, vT.crossVectors(vUp, vC));
+    return out.setFromRotationMatrix(mView.multiply(mDraw.transpose()));
+  }
+  const showDrawn = (data) => { showing = !!data.drawn; if (showing) zoomGoal = 0; };
   const spinBy = (ax, ay) => {
     globe.quaternion.premultiply(dq.setFromAxisAngle(AX, ax)).premultiply(dq.setFromAxisAngle(AY, ay)).normalize();
   };
@@ -1501,6 +1515,7 @@
     lastX = e.clientX; lastY = e.clientY; lastT = now;
     spinBy(ax, ay);
     dragTurn += Math.hypot(ax, ay);
+    if (dragTurn > 0.02) showing = false;      // turned by hand: the planet is yours to turn
     omega.set(omega.x * 0.5 + ax / dt * 0.5, omega.y * 0.5 + ay / dt * 0.5, 0);
   });
   const release = (e) => {
@@ -1552,7 +1567,7 @@
     const push = { ArrowLeft: [0, -1.5], ArrowRight: [0, 1.5], ArrowUp: [-1.5, 0], ArrowDown: [1.5, 0] }[e.key];
     if (!push) return;
     e.preventDefault();
-    focus = null;
+    focus = null; showing = false;
     omega.x += push[0]; omega.y += push[1];
     onTurned();
     quietUntil = performance.now() + 4500;
@@ -1583,7 +1598,7 @@
     obj.getWorldPosition(wp);
     nrm.copy(wp).normalize();
     toCam.copy(camera.position).sub(wp).normalize();
-    out.shown = build ? 0 : clamp((nrm.dot(toCam) - 0.1) / 0.2, 0, 1);
+    out.shown = build || bareShow ? 0 : clamp((nrm.dot(toCam) - 0.1) / 0.2, 0, 1);
     wp.addScaledVector(nrm, 0.02).project(camera);
     if (wp.z > 1) out.shown = 0;                 // behind the camera
     out.x = (wp.x * 0.5 + 0.5) * W; out.y = (-wp.y * 0.5 + 0.5) * H;
@@ -1607,13 +1622,14 @@
       if (b.t >= 0.22) { showPlanet(b.next, true); b.phase = 'land'; b.t = 0; b.hooks.phase('land'); }
     } else if (b.phase === 'land') {
       size = easeOutBack(clamp(b.t / 0.7, 0, 1), 0.8);
-      if (b.t >= 0.7) { size = 1; b.phase = 'road'; b.t = 0; head.visible = true; b.hooks.phase('road'); }
+      if (b.t >= 0.7 && b.bare) { size = 1; build = null; bareShow = true; quietUntil = now + 900; b.hooks.done(); }   // a planet for a road you will draw
+      else if (b.t >= 0.7) { size = 1; b.phase = 'road'; b.t = 0; head.visible = true; b.hooks.phase('road'); }
     } else if (b.phase === 'road') {
       const p = easeInOut(clamp(b.t / 3, 0, 1)), u = Math.min(p * M, M - 0.001), at = trackAt(u);
       setRoad(u);
       head.position.set(at.p[0], at.p[1], at.p[2]).multiplyScalar(R + 0.04 * R + at.e);
-      if (dragId === null && now >= quietUntil && !closeOn) {
-        globe.quaternion.slerp(poseAt(at.p, qAim), 1 - Math.exp(-dt * 9));   // keep the builder at the front
+      if (!showing && dragId === null && now >= quietUntil && !closeOn) {
+        globe.quaternion.slerp(poseAt(at.p, qAim), 1 - Math.exp(-dt * 9));   // keep the builder at the front (a drawn road: watch it drawn)
         omega.set(0, 0, 0);
       }
       for (let i = 0; i < 2; i++) {
@@ -1627,7 +1643,7 @@
       if (b.t >= 3) {
         setRoad(M); head.visible = false;
         gate.visible = road.check.visible = true; gate.scale.setScalar(0.001);
-        focus = { from: globe.quaternion.clone(), t: 0, dur: 0.5 };
+        if (!showing) focus = { from: globe.quaternion.clone(), t: 0, dur: 0.5 };
         b.phase = 'decor'; b.t = 0; b.hooks.phase('decor');
       }
     } else if (b.phase === 'decor') {
@@ -1887,7 +1903,7 @@
   function startRace(hooks, flying) {
     // From the first screen the camera flies down to your car; from a restart (behind a blink) it settles in from above.
     fly = flying && !reduceMotion.matches ? { pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: camera.fov, near: camera.near, far: camera.far, x: offX, y: offY, globe: globe.quaternion.clone() } : null;
-    build = null; focus = null; dragId = null; spinning = false; pinch = null;
+    build = null; focus = null; dragId = null; spinning = false; pinch = null; showing = bareShow = false;
     pts.clear();
     omega.set(0, 0, 0);
     holds.clear();
@@ -2639,8 +2655,11 @@
       globe.quaternion.copy(focus.from).slerp(poseAt(cur.P[0], qStart), easeInOut(k));
       omega.set(0, 0, 0);
       if (k >= 1) { focus = null; quietUntil = now + 3500; }
+    } else if (showing && !dragging && !closeOn && cur) {
+      globe.quaternion.slerp(drawnPose(qShow), 1 - Math.exp(-dt * (build ? 4 : 2.5)));
+      omega.set(0, 0, 0);
     } else if (!dragging && !steered && !closeOn) {
-      const resting = calm || build || now < quietUntil;
+      const resting = calm || build || bareShow || now < quietUntil;
       if (resting) target.set(0, 0, 0);
       else {
         // Keep the two cars in the middle of the planet's face: turn the planet back under them as they run (the AI's
@@ -2697,7 +2716,7 @@
       if (tickAcc > 0.45) { tickAcc = 0; onSpinTick(spinS, dragging); }
     } else if (spinning) { spinning = false; onSpinEnd(); }
 
-    if (!calm && cur && !build) duel(dt);
+    if (!calm && cur && !build && !bareShow) duel(dt);
   }
   // The first screen's show: the AI's car and yours drift in tandem, as at a drift event: the chase car follows the lead
   // car's line close behind, and now and then they change places (the lead eases off and the chase passes). Both are
@@ -2785,7 +2804,8 @@
     requestAnimationFrame(frame);
   }
 
-  showPlanet(planet, false);
+  showPlanet(planet, roadless);
+  if (roadless) { bareShow = showing = true; zoomGoal = zoom = 0; globe.quaternion.copy(drawnPose(qShow)); qPrev.copy(globe.quaternion); }
   layout();
   if ('ResizeObserver' in window) { const ro = new ResizeObserver(layout); ro.observe(stage); ro.observe(slot); }
   else window.addEventListener('resize', layout);
@@ -2794,8 +2814,10 @@
 
   return {
     setPaint(hex) { mat.player.color.copy(col(hex)); },
-    showNow(data) { showPlanet(data, false); },
-    build(data, hooks) { focus = null; zoomGoal = Math.min(zoomGoal, ZOOM.rest); build = { phase: 'out', t: 0, step: -1, next: data, hooks }; },
+    showNow(data) { bareShow = false; showPlanet(data, false); showDrawn(data); },
+    bareNow(data) { showPlanet(data, true); bareShow = showing = true; zoomGoal = 0; globe.quaternion.copy(drawnPose(qShow)); qPrev.copy(globe.quaternion); },
+    bare(data, hooks) { focus = null; bareShow = false; showing = true; zoomGoal = 0; build = { phase: 'out', t: 0, step: -1, next: data, hooks, bare: true }; },   // the land alone, popped in
+    build(data, hooks) { focus = null; bareShow = false; zoomGoal = Math.min(zoomGoal, ZOOM.rest); showDrawn(data); build = { phase: 'out', t: 0, step: -1, next: data, hooks }; },
     race(hooks, flying) { startRace(hooks, flying); },
     country(area, quarters = [0, 1, 2, 3]) {                                    // for tests: the quarters remade as this kind of country, at once
       for (const q of quarters) { const pl = cur.plan(q, area); pl.steps.forEach((f) => f()); cur.adopt(pl.st); }

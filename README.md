@@ -19,12 +19,18 @@ so it needs a connection.
   the slide runs on, straight, to the next bend; hold the other side and the car swings over into a drift that way.
   Each drift you end or swing out of gives a boost. Hold both halves (or the down arrow, S) to brake; Space is the
   handbrake. Reach each checkpoint before the clock runs out. P or Escape pauses.
+- **The first time:** the planet has land and no road yet. Draw your race track on it: a faded example loop shows
+  how, and Race waits (it says so) until there is a track.
 - **Draw your road:** tap the pencil, just left of the sound button, and draw a closed loop with your finger across
-  the top half of the screen. The AI lays a road of that shape round the planet, rounding off corners too tight to
-  drive, and builds the world around it. A line that does not close, a loop too small, or a tangle too knotted gets a
+  the top half of the screen. In about a second you see the AI tidy your line into a race track: the wobbles
+  straightened, each corner rounded for a drift, and an O you drew in it widened until a car can drift round it (with
+  a bridge where the road crosses itself). Then the track drops onto the planet, facing you, and the AI builds the road
+  and a world that fits it: land all along the road and in the loop it closes, open sea further out with islands, and
+  the villages and woods on that land. A line that does not close, a loop too small, or a tangle too knotted gets a
   short hint to try again. Your road is kept until you make a new planet; tap the pencil again (or Escape) to stop
   drawing.
-- **New planet:** the AI makes a new world, with a new road, every time.
+- **New planet:** choose: draw the track yourself on a new planet's bare land, or let the AI make the whole planet,
+  with its own road.
 
 ## What is in it
 
