@@ -55,8 +55,9 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
 - **New planet:** choose: draw the track yourself on a new planet's bare land, or let the AI make the whole planet,
   with its own road.
 - **Settings beside the planet:** swipe left on the sky around the planet or on its name (or two fingers sideways on
-  a trackpad). The view pans to the right as if the screen went on: the earth stays in view on the left, fading softly
-  under the settings, which sit on the same sky (by night as well). The settings: sound
+  a trackpad). The view pans to the right as if the screen went on: the earth stays in view on the left and goes on
+  behind the settings, which sit on a frosted glass pane on the same sky (dark glass by night), so the planet shows
+  through, blurred, and the words stay easy to read. The car name tags fade out as you pan. The settings: sound
   (the same switch as the one in the corner), graphics (Auto, which makes the picture lighter when the phone slows
   down, or held at High, Medium, Low or Lowest) and your car's paint; each is kept for next time. Tap the planet,
   swipe back, or press Escape to return. A drag on the planet itself still spins it.
