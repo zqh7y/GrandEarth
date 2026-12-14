@@ -52,6 +52,14 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   planet's edge, swipe back, or press Escape to return. A drag on the planet itself still spins it.
 - **After a race:** run again, back to the planet, a new planet, or your records.
 
+## Install it as an app
+
+`app/` is the same game as an installable web app: `app/index.html` (made by `build.sh`), a manifest (full screen,
+portrait, white), icons, and an offline worker that keeps the last copy so the game opens with no connection. Put the
+`app/` folder on any https web host and open it on an Android phone: Chrome offers **Install app**, and it opens
+full screen from its own icon. The same folder is what a Google Play wrapper (a Trusted Web Activity, made with
+Google's Bubblewrap tool) would point at. The icons are drawn by `tools/icons.js` (`node tools/icons.js app/icons`, needs Playwright).
+
 ## What is in it
 
 - An endless road: while you race, the AI remakes the far side of the planet out of sight, so the road never repeats.
