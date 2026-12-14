@@ -5,7 +5,8 @@ function initView() {
   let renderer;
   try { renderer = new T3.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
   catch (e) { return null; }
-  let qLevel = clamp('quality' in DEV ? Math.round(+DEV.quality) || 0 : store.get('quality', 0) - 1, 0, QUALITY.steps.length - 1);   // see QUALITY
+  const qHeld = store.get('qualityHeld', null);   // a step chosen in the settings, held (null: auto)
+  let qLevel = clamp('quality' in DEV ? Math.round(+DEV.quality) || 0 : qHeld != null ? qHeld : store.get('quality', 0) - 1, 0, QUALITY.steps.length - 1);   // see QUALITY
   let DPR = Math.min(window.devicePixelRatio || 1, QUALITY.steps[qLevel].dpr);
   renderer.setPixelRatio(DPR);
   renderer.outputEncoding = T3.sRGBEncoding;
@@ -897,17 +898,56 @@ function initView() {
   const SMOKE = rgb(SCENE.smoke), SPARKS = SCENE.spark.map(rgb);
   const jitter = (s) => (Math.random() - 0.5) * 2 * s;
 
+  // The two cars, after two drift favourites of the 1990s, with no maker's names or badges: yours a low rotary coupe
+  // (a round nose with lamps that pop up after dark, a bubble of glass, a hoop wing, round tail lamps in a dark panel),
+  // the AI's a long German saloon (a long bonnet, four round lamps under a straight brow, a chrome line along its
+  // sides, slim tail lamps). Model units: z forward, y up, x across; the saloon's length is what the cars hit with,
+  // the coupe a little shorter inside it. Each car's parts of one material are made one shape.
+  const flat = (g) => (g.index ? g.toNonIndexed() : g);
+  const one = (parts) => join(parts.map(flat), ['position', 'normal']);
+  const lens = (r, x, y, z) => new T3.CylinderGeometry(r, r, 0.002, 12).rotateX(Math.PI / 2).translate(x, y, z);   // a round lamp facing along z
+  const both = (f) => [f(1), f(-1)];
   const carGeo = {
-    body: slab([[-0.062, 0.01], [0.062, 0.01], [0.064, 0.02], [0.05, 0.027], [-0.056, 0.029], [-0.064, 0.024]], 0.05, 0.004),
-    cabin: slab([[-0.046, 0.028], [0.024, 0.027], [0.008, 0.043], [-0.032, 0.043]], 0.042, 0.003),
-    roof: slab([[-0.031, 0.0425], [0.007, 0.0425], [0.005, 0.046], [-0.03, 0.046]], 0.036, 0),
-    wing: new T3.BoxGeometry(0.05, 0.003, 0.012),
-    strut: new T3.BoxGeometry(0.003, 0.012, 0.006),
     wheel: new T3.CylinderGeometry(0.0125, 0.0125, 0.011, 14).rotateZ(Math.PI / 2),
     hub: new T3.CylinderGeometry(0.006, 0.006, 0.0125, 10).rotateZ(Math.PI / 2),
-    lamp: new T3.BoxGeometry(0.011, 0.005, 0.002),
-    tail: new T3.BoxGeometry(0.012, 0.004, 0.002)
+    coupe: {
+      paint: one([
+        slab([[-0.057, 0.01], [0.055, 0.01], [0.059, 0.0145], [0.057, 0.0195], [0.045, 0.0232], [0.03, 0.0248], [0.006, 0.0265], [-0.03, 0.0276], [-0.048, 0.0286], [-0.056, 0.0296], [-0.059, 0.024], [-0.058, 0.014]], 0.05, 0.005),
+        ...both((sd) => slab([[0.018, 0.02], [0.054, 0.02], [0.052, 0.0242], [0.036, 0.0268], [0.022, 0.0266]], 0.012, 0.003).translate(sd * 0.019, 0, 0)),   // the front wings, over the wheels
+        slab([[-0.022, 0.0384], [-0.006, 0.0378], [-0.008, 0.0405], [-0.02, 0.041]], 0.032, 0.001),             // the roof
+        box(0.044, 0.0025, 0.009, 0, 0.0337, -0.052),                                                             // the hoop wing
+        ...both((sd) => box(0.003, 0.0065, 0.008, sd * 0.0205, 0.0305, -0.052)),
+        ...both((sd) => box(0.004, 0.003, 0.005, sd * 0.024, 0.0295, 0.004))                                     // mirrors
+      ]),
+      dark: one([box(0.026, 0.0045, 0.002, 0, 0.0128, 0.0585), box(0.046, 0.0075, 0.002, 0, 0.0232, -0.0585)]),   // the mouth; the tail panel
+      glass: slab([[-0.05, 0.028], [0.006, 0.0265], [0.0, 0.0335], [-0.008, 0.0385], [-0.02, 0.0402], [-0.032, 0.0384], [-0.043, 0.0334]], 0.04, 0.004),   // a bubble
+      lamp: one(both((sd) => box(0.008, 0.002, 0.002, sd * 0.0175, 0.0128, 0.0582))),                            // the little lamps under the nose
+      tail: one([...both((sd) => lens(0.0027, sd * 0.0095, 0.0232, -0.0592)), ...both((sd) => lens(0.0027, sd * 0.0165, 0.0232, -0.0592))]),
+      wheels: [0.035, -0.036], track: 0.0235,
+      pop: { at: [0.019, 0.027, 0.0355], tilt: 0.15, lid: box(0.011, 0.0045, 0.0105, 0, -0.00225, 0.00525), lamp: box(0.0094, 0.0006, 0.0086, 0, -0.0048, 0.00525) }
+    },
+    saloon: {
+      paint: one([
+        slab([[-0.063, 0.01], [0.061, 0.01], [0.064, 0.014], [0.0635, 0.0222], [0.058, 0.0248], [0.022, 0.0272], [-0.038, 0.0282], [-0.052, 0.0286], [-0.0625, 0.0276], [-0.064, 0.022], [-0.063, 0.013]], 0.052, 0.003),
+        slab([[-0.03, 0.0432], [0.009, 0.0432], [0.007, 0.0462], [-0.028, 0.0462]], 0.04, 0.001),               // the roof
+        box(0.0446, 0.0145, 0.003, 0, 0.0352, -0.008),                                                           // the pillar between the doors
+        ...both((sd) => box(0.004, 0.003, 0.005, sd * 0.0255, 0.0305, 0.016))                                    // mirrors
+      ]),
+      dark: one([box(0.011, 0.0046, 0.002, 0, 0.0196, 0.0638), box(0.03, 0.003, 0.002, 0, 0.0128, 0.0633)]),     // the grille; the intake
+      chrome: one([
+        box(0.0136, 0.0064, 0.0016, 0, 0.0196, 0.0632),                                                           // round the grille
+        ...both((sd) => box(0.0012, 0.0012, 0.1, sd * 0.0262, 0.0236, -0.001)),                                   // the line along each side
+        box(0.012, 0.0028, 0.002, 0, 0.0235, -0.0638)                                                             // between the tail lamps
+      ]),
+      glass: slab([[-0.043, 0.0278], [0.023, 0.0268], [0.008, 0.0436], [-0.029, 0.0436]], 0.044, 0.002),
+      lamp: one([...both((sd) => lens(0.0032, sd * 0.0115, 0.0196, 0.0639)), ...both((sd) => lens(0.0032, sd * 0.0193, 0.0196, 0.0639))]),
+      tail: one([...both((sd) => box(0.0175, 0.0045, 0.002, sd * 0.0155, 0.0235, -0.0638)), ...both((sd) => box(0.002, 0.0045, 0.007, sd * 0.0257, 0.0235, -0.0605))]),
+      wheels: [0.037, -0.039], track: 0.0235
+    }
   };
+  // The coupe's lamps: up where it is dark (the sun this low over the car, as a share of the way round), how long they
+  // take to go up or down (seconds), and how far they turn up (radians)
+  const POP = { dark: 0.04, secs: 0.5, turn: 1.45 };
   // Headlights on the road ahead, only where it is night: a fan of light that bends down with the planet.
   const beamGeo = (() => {
     const g = new T3.BufferGeometry(), pos = [], uv = [], idx = [], N = 10, z0 = 0.064, z1 = 0.4, Rl = R / 0.86;
@@ -931,26 +971,34 @@ function initView() {
       ' float a = across * along * nightHere * 0.5; if (a < 0.003) discard; gl_FragColor = vec4(uBeam * a, 1.0); }',
     ...GLOW
   });
-  // A car: the body rolls and pitches on its springs over the wheels; the front wheels steer.
+  // A car: the body rolls and pitches on its springs over the wheels; the front wheels steer. kind: 'coupe' or 'saloon'.
   const CG = 0.018;                                // the height the body rolls and pitches about
-  function makeCar(bodyMat) {
-    const car = new T3.Group(), g = new T3.Group(), body = new T3.Group(), shell = new T3.Group();
+  function makeCar(bodyMat, kind) {
+    const K = carGeo[kind], car = new T3.Group(), g = new T3.Group(), body = new T3.Group(), shell = new T3.Group();
     g.scale.setScalar(0.86);                       // leaves room in the lane on both sides
     car.add(g); g.add(body); body.add(shell);
     body.position.y = CG; shell.position.y = -CG;
     const part = (shape, m, x = 0, y = 0, z = 0, into = shell) => { const mesh = shadowed(new T3.Mesh(shape, m)); mesh.position.set(x, y, z); into.add(mesh); return mesh; };
-    part(carGeo.body, bodyMat);
-    part(carGeo.cabin, mat.glass);
-    part(carGeo.roof, bodyMat);
-    part(carGeo.wing, bodyMat, 0, 0.041, -0.058);
-    const front = [];
+    part(K.paint, bodyMat);
+    part(K.dark, mat.dark);
+    part(K.glass, mat.glass);
+    part(K.lamp, mat.lamp);
+    part(K.tail, mat.tail);
+    if (K.chrome) part(K.chrome, mat.hub);
+    const front = [], pops = [];
     [1, -1].forEach((side) => {
-      part(carGeo.strut, bodyMat, side * 0.018, 0.034, -0.058);
-      part(carGeo.lamp, mat.lamp, side * 0.016, 0.02, 0.0635);
-      part(carGeo.tail, mat.tail, side * 0.016, 0.024, -0.0635);
-      [0.037, -0.039].forEach((z) => {
+      if (K.pop) {                                 // a lamp that lies flat in the bonnet, its glass underneath, and turns up on its back edge
+        const hinge = new T3.Group();
+        hinge.position.set(side * K.pop.at[0], K.pop.at[1], K.pop.at[2]);
+        hinge.rotation.x = K.pop.tilt;              // down the bonnet's slope
+        shell.add(hinge);
+        part(K.pop.lid, bodyMat, 0, 0, 0, hinge);
+        part(K.pop.lamp, mat.lamp, 0, 0, 0, hinge);
+        pops.push(hinge);
+      }
+      K.wheels.forEach((z) => {
         const hub = new T3.Group();
-        hub.position.set(side * 0.0235, 0.0125, z);
+        hub.position.set(side * K.track, 0.0125, z);
         g.add(hub);
         part(carGeo.wheel, mat.dark, 0, 0, 0, hub);
         part(carGeo.hub, mat.hub, side * 0.0006, 0, 0, hub);
@@ -960,8 +1008,20 @@ function initView() {
     const beam = new T3.Mesh(beamGeo, beamMat);
     beam.renderOrder = 2; beam.frustumCulled = false;
     g.add(beam);
-    car.userData = { body, front, roll: 0, pitch: 0, steer: 0 };
+    car.userData = { body, front, pops, tilt: K.pop ? K.pop.tilt : 0, pop: 0, popAt: 0, roll: 0, pitch: 0, steer: 0 };
     return car;
+  }
+  // The coupe's lamps go up where it is dark and fold away by day; sun: the sun's direction in the car's own frame
+  // of reference (where the cars stand on the planet), as the car's place is.
+  function popLamps(car, sun) {
+    const u = car.userData;
+    if (!u.pops.length) return;
+    const now = performance.now(), dt = Math.min(0.1, (now - (u.popAt || now)) / 1000), p = car.position;
+    u.popAt = now;
+    const dark = (p.x * sun.x + p.y * sun.y + p.z * sun.z) / (p.length() || 1) < POP.dark;
+    u.pop = clamp(u.pop + (dark ? dt : -dt) / POP.secs, 0, 1);
+    const turn = u.tilt - POP.turn * smooth(0, 1, u.pop);
+    for (const h of u.pops) h.rotation.x = turn;
   }
   // Lean a car's body and turn its front wheels: roll and pitch in radians, steer in radians.
   function poseCar(car, roll, pitch, steer) {

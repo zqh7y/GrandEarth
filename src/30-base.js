@@ -69,7 +69,7 @@ const OCEAN = { deep: 0.62, clear: 18, gap: 34, high: 0.05, secs: 16, ahead: 0.0
 // gap over `slow` ms takes a step down; a step that does not make the frames quicker (a phone held to 30 a second, or
 // a slow script, not slow drawing) is taken back, and judging stops. The step reached is kept for next time, less one,
 // so one busy moment does not keep the picture plain for good.
-const QUALITY = { settle: 4, window: 3, slow: 26, gain: 0.9, steps: [{ dpr: 2, shadow: 2048 }, { dpr: 1.5, shadow: 1024 }, { dpr: 1.2, shadow: 1024 }, { dpr: 1, shadow: 0 }] };
+const QUALITY = { settle: 4, window: 3, slow: 26, gain: 0.9, steps: [{ dpr: 2, shadow: 2048, name: 'High' }, { dpr: 1.5, shadow: 1024, name: 'Medium' }, { dpr: 1.2, shadow: 1024, name: 'Low' }, { dpr: 1, shadow: 0, name: 'Lowest' }] };   // name: as the settings call it
 const MORPH = { first: 30, every: 75, secs: 36, width: 0.09, ragged: 0.5, puff: 5 };
 // Cherry petals in Japan, round your car in a race: the chance of one each puff of the trail, how far ahead and to each
 // side, how high, how fast the wind carries them across, their size, life, and how fast they fall.

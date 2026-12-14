@@ -364,6 +364,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .chip-btn::after{content:"";position:absolute;inset:calc(var(--u) * -2) 0}
 .chip-btn svg{width:calc(var(--u) * 3);height:calc(var(--u) * 3)}
+.chip-btn.is-text{padding:0 calc(var(--u) * 3)}
 .chip-btn[aria-disabled="true"]{opacity:var(--dim);cursor:default}
 .chip-btn[aria-disabled="true"] svg{animation:turn var(--loop) linear infinite}
 .planet-name{
@@ -459,7 +460,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .window{
   position:absolute;top:0;bottom:0;
   left:calc((1 - var(--aside)) * 100% + var(--u) * 4);right:calc(var(--u) * 4);
-  display:grid;align-content:center;justify-items:center;
+  display:grid;grid-template-columns:minmax(0, 1fr);align-content:center;justify-items:center;   /* the pane as wide as the window, whatever it holds */
   pointer-events:none;
   transform:translateX(calc((1 - var(--pan)) * var(--aside) * 100cqw)) translate(var(--wx, 0px), var(--wy, 0px)) rotateY(calc((1 - var(--pan)) * var(--aside-turn)));
 }
@@ -472,6 +473,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   box-shadow:var(--shadow-frame);
 }
 .window-pane:focus-visible{outline-offset:var(--u)}
+/* the window's settings: padded and titled as a sheet is, in its rows (no rank: the name, and its switch) */
+.settings{padding:calc(var(--u) * 5) var(--gutter) calc(var(--u) * 6);container-type:inline-size}   /* the pane grows to hold them, from its 3:4 */
+.settings .sheet-title{margin-bottom:calc(var(--u) * 2)}
+.rows.is-settings li{grid-template-columns:1fr auto}
+.settings .chip-btn svg{color:var(--accent)}
+@container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name */
+  .rows.is-settings li{grid-template-columns:1fr;gap:calc(var(--u) * 3)}
+  .rows.is-settings li > button{justify-self:start}
+}
 .window-bar{
   width:calc(var(--u) * 24);height:var(--tap);
   display:grid;place-items:center;

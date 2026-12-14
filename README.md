@@ -56,8 +56,10 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   with its own road.
 - **The window beside the planet:** swipe left on the sky around the planet or on its name (or two fingers sideways on
   a trackpad). The planet's screen steps aside, its right edge still showing on the left, and a window swings in beside
-  it, floating like an app in a VR headset; drag the bar under it to move it anywhere. It is empty for now. Tap the
-  planet's edge, swipe back, or press Escape to return. A drag on the planet itself still spins it.
+  it, floating like an app in a VR headset; drag the bar under it to move it anywhere. It holds the settings: sound
+  (the same switch as the one in the corner), graphics (Auto, which makes the picture lighter when the phone slows
+  down, or held at High, Medium, Low or Lowest) and your car's paint; each is kept for next time. Tap the planet's edge,
+  swipe back, or press Escape to return. A drag on the planet itself still spins it.
 - **After a race:** run again, back to the planet, a new planet, or your records.
 
 ## Install it as an app
@@ -85,6 +87,11 @@ Google's Bubblewrap tool) would point at. The icons are drawn by `tools/icons.js
   the throttle foot eases off when the slide gets big. The handbrake locks the rear wheels. How far the car slides, the
   speed it keeps and how soon it straightens all come out of the tyres. A gentle touch makes a gentle turn, held full
   steering a long drift of about 40 degrees.
+- Two cars after 1990s drift favourites, with no makers' names or badges: yours a low rotary coupe (a low nose, front
+  wings over the wheels, a bubble of glass, a hoop wing, four round tail lamps in a dark panel, and headlamps that pop
+  up out of the bonnet after dark and fold away by day), and the AI's a long German saloon (four round headlamps, a
+  long glasshouse, a chrome line along each side, slim tail lamps). Only the look differs: both drive with the same
+  physics.
 - Car-shaped collisions: a corner that clips a wall or another car turns your car, and knocks theirs aside.
 - Trained AI drivers: every AI car is a small neural network at the wheel of a car exactly like yours (same tyres,
   same walls, same bumps). It sees its speed and slide, where it is on the road, the bends and the road ahead, the

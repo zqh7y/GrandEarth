@@ -84,7 +84,34 @@
 <section class="space" id="space" aria-label="Window" inert>
   <button class="peek" id="peek" type="button" aria-label="Back to the planet"></button>
   <div class="window" id="window">
-    <div class="window-pane" id="windowPane" tabindex="-1" role="region" aria-label="Empty window"></div>
+    <div class="window-pane" id="windowPane" tabindex="-1" role="region" aria-labelledby="settingsTitle">
+      <div class="settings">
+        <h2 class="sheet-title" id="settingsTitle">Settings</h2>
+        <ul class="rows is-settings">
+          <li>
+            <div class="who"><strong>Sound</strong><span id="setSoundNote">Game sounds.</span></div>
+            <button class="icon-btn" id="setSound" type="button" aria-pressed="true" aria-label="Sound" aria-describedby="setSoundNote">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3.5 7.8h2.7L10 4.6v10.8l-3.8-3.2H3.5z"/>
+          <g class="is-on"><path d="M12.8 7.6a3.4 3.4 0 0 1 0 4.8"/><path d="M14.9 5.5a6.4 6.4 0 0 1 0 9"/></g>
+          <g class="is-off"><path d="M13 8l4 4"/><path d="M17 8l-4 4"/></g>
+        </svg>
+            </button>
+          </li>
+          <li>
+            <div class="who"><strong>Graphics</strong><span id="setQualityNote">Lighter when your phone slows down.</span></div>
+            <button class="chip-btn is-text" id="setQuality" type="button" aria-describedby="setQualityNote">Auto</button>
+          </li>
+          <li>
+            <div class="who"><strong>Your car</strong><span id="setPaintNote">Rotary coupe.</span></div>
+            <button class="chip-btn" id="setPaint" type="button" aria-describedby="setPaintNote">
+              <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="currentColor"/></svg>
+              <span id="setPaintName">Vermilion</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
     <button class="window-bar" id="windowBar" type="button" aria-label="Move window. Arrow keys move it"></button>
   </div>
 </section>

@@ -60,6 +60,7 @@ function renderInfo() {
 }
 function applyPaint() {
   stage.style.setProperty('--accent', paint.hex);
+  $('#space').style.setProperty('--accent', paint.hex);   // the settings' paint swatch
   if (view) view.setPaint(paint.hex);
 }
 

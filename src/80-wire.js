@@ -14,17 +14,46 @@ renderInfo();
 restStatus();
 applyPaint();
 
-const soundBtn = $('#sound');
+const soundBtn = $('#sound'), soundBtns = [soundBtn, $('#setSound')];   // the header's, and the same switch in the settings
 const showSound = () => {
-  soundBtn.setAttribute('aria-pressed', String(soundOn));
-  soundBtn.setAttribute('aria-label', soundOn ? 'Sound is on. Turn sound off' : 'Sound is off. Turn sound on');
+  for (const b of soundBtns) {
+    b.setAttribute('aria-pressed', String(soundOn));
+    b.setAttribute('aria-label', soundOn ? 'Sound is on. Turn sound off' : 'Sound is off. Turn sound on');
+  }
 };
 showSound();
-soundBtn.addEventListener('click', () => {
+for (const b of soundBtns) b.addEventListener('click', () => {
   soundOn = !soundOn;
   store.set('sound', soundOn);
   showSound();
   blip(740, 0.08);
+});
+
+// The settings in the window: graphics, auto or held at one step, and your car's paint; a tap moves each to the next.
+const qualityBtn = $('#setQuality'), paintBtn = $('#setPaint');
+let qualityHeld = store.get('qualityHeld', null);
+const showSettings = () => {
+  const q = qualityHeld == null ? 'Auto' : QUALITY.steps[qualityHeld].name;
+  qualityBtn.textContent = q;
+  qualityBtn.setAttribute('aria-label', 'Graphics quality is ' + q + '. Change the graphics quality');
+  $('#setQualityNote').textContent = qualityHeld == null ? 'Lighter when your phone slows down.' : 'Held here, even if it slows down.';
+  $('#setPaintName').textContent = paint.name;
+  paintBtn.setAttribute('aria-label', 'Your car is ' + paint.name + '. Change the paint');
+};
+showSettings();
+qualityBtn.addEventListener('click', () => {
+  qualityHeld = qualityHeld == null ? 0 : qualityHeld + 1 < QUALITY.steps.length ? qualityHeld + 1 : null;
+  store.set('qualityHeld', qualityHeld);
+  if (view) view.holdQuality(qualityHeld);
+  showSettings();
+  blip(600, 0.06);
+});
+paintBtn.addEventListener('click', () => {
+  paint = PAINTS[(PAINTS.indexOf(paint) + 1) % PAINTS.length];
+  store.set('paint', paint.id);
+  applyPaint();
+  showSettings();
+  blip(600, 0.06);
 });
 
 // New planet: you choose who makes the road, you (on the new planet's bare land) or the AI (the whole planet).

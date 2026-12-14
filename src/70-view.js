@@ -1,8 +1,8 @@
   const globe = new T3.Group();       // everything the player spins
   scene.add(globe);
   scene.add(sun.target);
-  const playerCar = makeCar(mat.player), aiCar = makeCar(mat.rival);
-  const rivalCars = [aiCar, makeCar(mat.rival), makeCar(mat.rival)];
+  const playerCar = makeCar(mat.player, 'coupe'), aiCar = makeCar(mat.rival, 'saloon');   // yours the coupe, the AI's the saloon
+  const rivalCars = [aiCar, makeCar(mat.rival, 'saloon'), makeCar(mat.rival, 'saloon')];
   const head = new T3.Mesh(geo.head, new T3.MeshBasicMaterial({ color: col(SCENE.builder) }));
   head.scale.setScalar(R);                     // the AI's builder, sized for the whole planet in view
   head.visible = rivalCars[1].visible = rivalCars[2].visible = false;
@@ -1394,6 +1394,7 @@
     basisQuat(o.p, o.h, obj.quaternion);
     obj.position.set(o.p[0], o.p[1], o.p[2]).multiplyScalar(R + 0.006 + e);
     poseCar(obj, calm ? 0 : o.roll, calm ? 0 : o.pitch, o.car.delta);
+    popLamps(obj, sunL);
   }
   // An AI driver with a body on springs, as the cars in the show and the race have: u along the road (samples), lat across.
   const aiBody = (st, u, lat, v) => Object.assign(aiNewCar(st, wrap(Math.floor(u)), lat, v), { roll: 0, rollV: 0, pitch: 0, alat: 0, alon: 0, blink: 0 });
@@ -2938,6 +2939,7 @@
     basisQuat(pl.p, pl.h, playerCar.quaternion);
     playerCar.position.set(pl.p[0] * rr, pl.p[1] * rr, pl.p[2] * rr);
     poseCar(playerCar, calm ? 0 : pl.roll, calm ? 0 : pl.pitch, pl.steer);
+    popLamps(playerCar, sunL);
     playerCar.visible = pl.down > 0 ? pl.fell : !(pl.blink > 0 && Math.floor(pl.blink * 10) % 2);
     for (const r of rivals) { showCar(r.obj, r, calm); r.obj.visible = r.down <= 0 && !(r.blink > 0 && Math.floor(r.blink * 10) % 2); }
 
@@ -3116,7 +3118,7 @@
   let costJs = 0, costDraw = 0, costMax = 0;                // for tests: milliseconds a frame spends in our own code, and handing the scene over to draw
   // Auto quality (QUALITY): the gaps between frames, judged a few seconds at a time
   const qGaps = [];
-  let qFrom = performance.now() + QUALITY.settle * 1000, qWas = 0, qDone = 'quality' in DEV;
+  let qFrom = performance.now() + QUALITY.settle * 1000, qWas = 0, qDone = 'quality' in DEV || qHeld != null;
   function setQuality(k) {
     qLevel = k;
     const q = QUALITY.steps[k];
@@ -3199,6 +3201,10 @@
 
   return {
     setPaint(hex) { mat.player.color.copy(col(hex)); },
+    holdQuality(k) {                           // the settings: hold a step of QUALITY, or (null) let auto quality choose again
+      if (k == null) { setQuality(clamp(store.get('quality', 0) - 1, 0, QUALITY.steps.length - 1)); qDone = 'quality' in DEV; qWas = 0; qGaps.length = 0; qFrom = performance.now() + QUALITY.settle * 1000; return; }
+      setQuality(k); qDone = true;
+    },
     showNow(data) { bareShow = false; showPlanet(data, false); showDrawn(data); },
     bareNow(data) { showPlanet(data, true); bareShow = showing = true; zoomGoal = 0; globe.quaternion.copy(drawnPose(qShow)); qPrev.copy(globe.quaternion); },
     bare(data, hooks) { focus = null; bareShow = false; showing = true; zoomGoal = 0; build = { phase: 'out', t: 0, step: -1, next: data, hooks, bare: true }; },   // the land alone, popped in
