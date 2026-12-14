@@ -30,10 +30,12 @@ so it needs a connection.
   (or move to it with Tab) to see it big; tap the one you meant and the AI builds it, or just draw again. However
   small you draw it, the track is laid round the whole planet, and the AI builds the road and a world
   that fits it all the way round: land along the road and in the loop it closes, sea further out with islands, and the
-  villages and woods on that land. Draw anything you like: spirals, flowers, knots, letters, zigzags, a loop through
-  a loop. The AI keeps as much of your idea as a car can drive (loops get bridges, roads that run close are eased
-  apart, a drawing too long for the planet is laid smaller, and if nothing else works, its outline), and only when none
-  of its readings makes a road (a line that goes back over itself, or a tiny scribble) does it ask you to draw again.
+  villages and woods on that land. Draw anything you like: spirals, flowers, stars, knots, letters, zigzags, a loop
+  through a loop, even a plain line. Every drawing makes a road, and the AI keeps as much of your idea as a car can
+  drive: loops get bridges, roads that run close are eased apart, a tail drawn past where the loop closed is dropped, a
+  line left open becomes a road round your stroke (up one side and back down the other), and a drawing that crosses
+  itself a lot (a star, petals through one middle) is read by its silhouette, its thin parts made just wide enough to
+  turn round. Of its readings, only the ones that look like your drawing are shown.
   Your road (and the way you picked) is kept until you make a new planet; tap the pencil again (or Escape) to stop
   drawing.
 - **New planet:** choose: draw the track yourself on a new planet's bare land, or let the AI make the whole planet,

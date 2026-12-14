@@ -976,7 +976,7 @@ const formatLeft = (t) => {             // the run's clock: minutes, seconds and
    'tangle' (it crosses itself too often or too flat, or passes too close by itself, or one quarter would hold too much
    of it). pts: [x, y] on the screen, y down. */
 const FIT = { n: 160, reach: Math.PI, road: 0.16, shore: [0.1, 0.3], infield: 0.08, deep: 0.24, sea: [0.28, 0.75] };   // how a drawn road shapes its land (see landOfRoad)
-const DRAWN = { edge: 2.0, mean: 1.4, cut: 0.45, loops: 6, widen: 1.8, meant: 0.25, n: 720, smooth: 0.006, least: 6, room: 0.04, grid: 24, tight: 0.7, step: 4, passes: 900, bend: 0.02, most: 4.4, cross: 8, square: 30, clear: 0.09, side: 0.055, grow: 2.2, stuck: 600, apart: 0.45, spread: 30 };
+const DRAWN = { edge: 2.0, mean: 1.4, cut: 0.45, loops: 6, widen: 1.8, meant: 0.25, n: 720, smooth: 0.006, least: 6, room: 0.04, grid: 24, tight: 0.7, step: 4, passes: 900, bend: 0.02, most: 4.4, cross: 8, square: 30, clear: 0.09, side: 0.055, grow: 1.7, stuck: 600, apart: 0.45, spread: 30, ends: 0.06, thin: 0.45, like: 0.8, slim: 0.03, soft: [0, 3, 7, 14], reach: 0.7, open: 0.25, tails: 0.3, paint: 150, bigger: 1.25 };
 // However it is drawn, the AI tries to keep your idea: round the middle with the most room first; if one quarter of the
 // planet would hold too much of it, round a middle that shares it out more evenly; then laid smaller, step by step.
 const FITS = [{ even: false, shrink: 1 }, { even: true, shrink: 1 }, { even: true, shrink: 0.85 }, { even: true, shrink: 0.72 }, { even: true, shrink: 0.6 }];
@@ -989,15 +989,263 @@ function roadOfDrawing(raw, look = 'drift') {
   if (was && was.raw === raw && was.outs[look]) return was.outs[look];      // checked once, built once
   if (!was || was.raw !== raw) roadOfDrawing.last = { raw, outs: {} };
   // with its loops kept if it can, else with them cut off, else as drawn; each laid as FITS says, until one fits
-  let out = null;
-  for (const keep of [DRAWN.loops, 0, -1]) {
-    for (const fit of FITS) { out = layDrawing(raw, keep, TIDY[look] || TIDY.drift, fit); if (out.fail !== 'long') break; }
-    if (!out.fail) break;
+  // the line, its silhouette, and what a road is held up to (the silhouette: a road needs none of the crossings inside)
+  const seen = roadOfDrawing.last;
+  if (!seen.line) {
+    seen.line = endsOf(raw);
+    const L = seen.line, xs = L.map((p) => p[0]), ys = L.map((p) => p[1]);
+    seen.open = Math.hypot(L[0][0] - L[L.length - 1][0], L[0][1] - L[L.length - 1][1]) > Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * DRAWN.open;
+    seen.outer = outerOf(seen.line);
+    const area = (Q) => { let a = 0; for (let i = 0; i < Q.length; i++) { const p = Q[i], q = Q[(i + 1) % Q.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
+    const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    if (area(seen.outer) < size * size * DRAWN.slim) { seen.outer = null; seen.open = true; }   // it closes in next to nothing (a line, or one drawn back over itself): a stroke
   }
-  // nothing fits: its outline, all the way round it, which always makes a road
-  if (out.fail && out.fail !== 'loop') { const o = layDrawing(hullOf(raw), -1, TIDY[look] || TIDY.drift, FITS[0]); if (!o.fail) out = o; }
+  const line = seen.line, outer = seen.outer, like = (o) => likeness(o.outline, outer || line), tidy = TIDY[look] || TIDY.drift;
+  const lay = (pts, keeps) => {
+    let o = { fail: 'loop' };
+    for (const keep of keeps) {
+      for (const fit of FITS) { o = layDrawing(pts, keep, tidy, fit); if (o.fail !== 'long') break; }
+      if (!o.fail) break;
+    }
+    if (!o.fail) o.like = like(o);
+    return o;
+  };
+  // a stroke left open (its ends far apart): read as drawn, the road goes round the stroke itself, up one side and back
+  const open = seen.open, round = open ? lay(widened(line, true), [-1]) : null;
+  let out = round && !round.fail && round.like >= DRAWN.like && (look === 'drawn' || !outer) ? round : lay(line, [DRAWN.loops, 0, -1]);
+  // too little of the drawing in it (petals through one middle, a star's points, a knot's lobes cut off): the drawing's
+  // silhouette, its outer edge all the way round, if that keeps more of it: its thin parts widened for a road, else
+  // softened till it is one
+  if (outer && (out.fail || out.like < DRAWN.like)) {
+    for (const soft of [-1].concat(DRAWN.soft)) {
+      const o = lay(soft < 0 ? widened(outer, false) : soft ? softened(outer, soft) : outer, [-1]);
+      if (!o.fail) { if (out.fail || o.like > out.like) out = o; if (o.like >= DRAWN.like) break; }
+    }
+  }
+  if (round && !round.fail && (out.fail || round.like > out.like)) out = round;
+  // nothing fits: its outline, all the way round it; failing that (a line, or a line drawn back over itself), a ring
+  // round it. Every drawing makes a road.
+  for (const last of [hullOf, ringOf]) {
+    if (!out.fail) break;
+    const o = layDrawing(last(line), -1, tidy, FITS[0]);
+    if (!o.fail) out = Object.assign(o, { rough: true, like: like(o) });
+  }
   roadOfDrawing.last.outs[look] = out;
   return out;
+}
+// The drawing's silhouette: its outer edge, all the way round (petals, points and lobes kept, the crossings inside
+// left out). One loop, no crossings.
+const outerOf = (raw) => paintedOuter(raw, 0, true);
+// The outer edge of everything within `reach` of a line (closed: the line joined end to start), found by painting the
+// line on a fine grid, filling what it closes in, and walking round the edge of that; sure where a line runs back
+// over itself or only touches itself, which walking the line itself is not.
+function paintedOuter(raw, reach, closed) {
+  const xs = raw.map((p) => p[0]), ys = raw.map((p) => p[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), size = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0) || 1e-6;
+  const N = DRAWN.paint, cell = (size + 2 * reach) / (N - 8), rc = Math.max(1, reach / cell), G = N + Math.ceil(2 * rc) + 8, ox = x0 - reach - 4 * cell, oy = y0 - reach - 4 * cell;
+  const on = new Uint8Array(G * G), r2 = rc * rc, R = Math.ceil(rc);
+  const stamp = (x, y) => {
+    const cx = (x - ox) / cell, cy = (y - oy) / cell;
+    for (let j = Math.max(0, Math.floor(cy - R)); j <= Math.min(G - 1, Math.ceil(cy + R)); j++)
+      for (let i = Math.max(0, Math.floor(cx - R)); i <= Math.min(G - 1, Math.ceil(cx + R)); i++) if ((i + 0.5 - cx) ** 2 + (j + 0.5 - cy) ** 2 <= r2) on[j * G + i] = 1;
+  };
+  const m = raw.length;
+  for (let k = 0; k < (closed ? m : m - 1); k++) {
+    const p = raw[k], q = raw[(k + 1) % m], steps = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / (cell * 0.5)));
+    for (let t = 0; t < steps; t++) stamp(p[0] + (q[0] - p[0]) * t / steps, p[1] + (q[1] - p[1]) * t / steps);
+  }
+  // outside: reached from the grid's edge without crossing the line; everything else is in
+  const out = new Uint8Array(G * G), stack = [0];
+  out[0] = 1;
+  while (stack.length) {
+    const c = stack.pop(), i = c % G, j = (c - i) / G;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di, b = j + dj, d = b * G + a;
+      if (a >= 0 && b >= 0 && a < G && b < G && !out[d] && !on[d]) { out[d] = 1; stack.push(d); }
+    }
+  }
+  const inside = (i, j) => i >= 0 && j >= 0 && i < G && j < G && !out[j * G + i];
+  // round the edge of the inside, along the cells' sides, keeping it on the right
+  let start = -1;
+  for (let c = 0; c < G * G && start < 0; c++) if (!out[c]) start = c;
+  if (start < 0) return raw;
+  const si = start % G, sj = (start - si) / G, corners = [];
+  let x = si, y = sj, dir = 0;                              // at the cell's top-left corner, going right along its top
+  const D = [[1, 0], [0, 1], [-1, 0], [0, -1]];             // right, down, left, up (y down)
+  for (let steps = 0; steps < 8 * G * G; steps++) {
+    corners.push([x, y]);
+    x += D[dir][0]; y += D[dir][1];
+    if (x === si && y === sj && steps > 0) break;
+    // the cells either side of the way on, ahead: keep the inside on the right, the outside on the left
+    for (const turn of [3, 0, 1, 2]) {                     // left first (round the outside), then straight, right, back
+      const nd = (dir + turn) % 4;
+      // the cell to the right of the step from (x,y) in direction nd, and the one to its left
+      const rc0 = nd === 0 ? [x, y] : nd === 1 ? [x - 1, y] : nd === 2 ? [x - 1, y - 1] : [x, y - 1];
+      const lc0 = nd === 0 ? [x, y - 1] : nd === 1 ? [x, y] : nd === 2 ? [x - 1, y] : [x - 1, y - 1];
+      if (inside(rc0[0], rc0[1]) && !inside(lc0[0], lc0[1])) { dir = nd; break; }
+    }
+  }
+  // on the grid's own scale, smoothed off its steps, back to the drawing's
+  const pts = corners.map(([i, j]) => [ox + i * cell, oy + j * cell]), w = 2, n = pts.length;
+  return pts.map((_, k) => {
+    let sx = 0, sy = 0, st = 0;
+    for (let d = -2 * w; d <= 2 * w; d++) { const g = Math.exp(-d * d / (2 * w * w)), q = pts[(k + d + n * 4) % n]; sx += q[0] * g; sy += q[1] * g; st += g; }
+    return [sx / st, sy / st];
+  });
+}
+// Everything within reach of a line, as its outer edge: a road all the way round it. Thin parts (petals, points, the
+// strokes of an open line) get just wide enough for a car to turn round their ends, instead of being cut off.
+// open: the line is a stroke with two ends (the road goes up one side and back down the other).
+function widened(pts, open) {
+  const ring = open ? pts.concat(pts.slice(1, -1).reverse()) : pts.slice();
+  let a2 = 0;
+  for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+  if (!open && a2 > 0) ring.reverse();                     // walked so that its outside is on the left
+  const reachOf = (Q) => {                                 // as far as two roads side by side need, at the scale it will lie
+    const m = Q.length, cx = Q.reduce((a, p) => a + p[0], 0) / m, cy = Q.reduce((a, p) => a + p[1], 0) / m, rho = Q.map((p) => Math.hypot(p[0] - cx, p[1] - cy));
+    const scale = Math.min(DRAWN.edge / Math.max(...rho), DRAWN.mean / (rho.reduce((x, r) => x + r, 0) / m));
+    return Math.max(1 / (KMAX * DRAWN.tight * scale), DRAWN.side / scale) * DRAWN.reach;
+  };
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), wide = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * DRAWN.room * 1.5;   // room for a middle, even round a straight line
+  const offset = (d) => {
+    const m = ring.length, out = [];
+    for (let i = 0; i < m; i++) {
+      const o = ring[(i - 1 + m) % m], p = ring[i], q = ring[(i + 1) % m];
+      const ax = p[0] - o[0], ay = p[1] - o[1], bx = q[0] - p[0], by = q[1] - p[1], la = Math.hypot(ax, ay) || 1e-9, lb = Math.hypot(bx, by) || 1e-9;
+      const na = Math.atan2(ax / la, -ay / la);           // the left of the way in, as an angle
+      let turn = Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+      if (turn > Math.PI - 1e-6) turn = -Math.PI;          // back the way it came (an end): round it
+      out.push([p[0] + Math.cos(na) * d, p[1] + Math.sin(na) * d]);
+      if (turn < 0) { const k = Math.ceil(-turn / 0.3); for (let j = 1; j <= k; j++) { const t = na + turn * j / k; out.push([p[0] + Math.cos(t) * d, p[1] + Math.sin(t) * d]); } }
+    }
+    return out;
+  };
+  let d = Math.max(wide, reachOf(ring)), W = paintedOuter(pts, d, !open);
+  const d2 = Math.max(wide, reachOf(W));                                   // the wider line lies a little smaller: once more at that scale
+  if (d2 > d * 1.1) { d = d2; W = paintedOuter(pts, d, !open); }
+  return W;
+}
+// A closed line blurred along itself over `w` of its points either side: sharp points become round ones.
+function softened(pts, w) {
+  const m = pts.length;
+  return pts.map((_, i) => {
+    let x = 0, y = 0, t = 0;
+    for (let k = -2 * w; k <= 2 * w; k++) { const g = Math.exp(-k * k / (2 * w * w)), q = pts[(i + k + m * 4) % m]; x += q[0] * g; y += q[1] * g; t += g; }
+    return [x / t, y / t];
+  });
+}
+// How much of the drawing a road keeps: the share of the drawing's points with the road near them; less for a road
+// grown much bigger than the drawing.
+function likeness(road, line) {
+  const span = (P) => { const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)); };
+  const size = span(line), near = (size * 0.08) ** 2, R = road.filter((_, i) => i % 2 === 0);
+  let kept = 0;
+  for (const p of line) { for (const q of R) if ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 < near) { kept++; break; } }
+  return kept / line.length / Math.max(1, span(road) / size / DRAWN.bigger);
+}
+// The drawing's silhouette: its outer edge, walked all the way round. Where the line crosses itself the walk takes
+// the outermost way on, so petals, points and lobes are kept and the crossings inside are left out. One loop, no crossings.
+function walkedOuter(raw) {
+  const n = 400, gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const ring = raw.concat([raw[0]]), S = [0];
+  for (let i = 1; i < ring.length; i++) S.push(S[i - 1] + gap(ring[i - 1], ring[i]));
+  if (!(S[S.length - 1] > 0)) return raw;
+  const P = [];
+  for (let k = 0, j = 0; k < n; k++) {
+    const want = k / n * S[S.length - 1];
+    while (j < ring.length - 2 && S[j + 1] < want) j++;
+    const f = Math.min(1, (want - S[j]) / (S[j + 1] - S[j] || 1e-9));
+    P.push([ring[j][0] + (ring[j + 1][0] - ring[j][0]) * f, ring[j][1] + (ring[j + 1][1] - ring[j][1]) * f]);
+  }
+  const crossAt = (p, q, r, t) => {
+    const den = (q[0] - p[0]) * (t[1] - r[1]) - (q[1] - p[1]) * (t[0] - r[0]);
+    if (!den) return null;
+    const a = ((r[0] - p[0]) * (t[1] - r[1]) - (r[1] - p[1]) * (t[0] - r[0])) / den, b = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / den;
+    return a > 0 && a < 1 && b > 0 && b < 1 ? [a, b] : null;
+  };
+  // every crossing, on both the stretches that make it
+  const on = P.map(() => []);
+  let id = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) {
+    if (i === 0 && j === n - 1) continue;
+    const p = P[i], q = P[i + 1], r = P[j], t = P[(j + 1) % n];
+    if (Math.max(r[0], t[0]) < Math.min(p[0], q[0]) || Math.min(r[0], t[0]) > Math.max(p[0], q[0]) || Math.max(r[1], t[1]) < Math.min(p[1], q[1]) || Math.min(r[1], t[1]) > Math.max(p[1], q[1])) continue;
+    const c = crossAt(p, q, r, t);
+    if (!c) continue;
+    const x = [p[0] + (q[0] - p[0]) * c[0], p[1] + (q[1] - p[1]) * c[0]];
+    on[i].push({ t: c[0], x, id }); on[j].push({ t: c[1], x, id }); id++;
+  }
+  if (!id) return P;
+  const seq = [], at = Array.from({ length: id }, () => []);
+  P.forEach((p, i) => { seq.push({ p, node: -1 }); for (const c of on[i].sort((a, b) => a.t - b.t)) { at[c.id].push(seq.length); seq.push({ p: c.x, node: c.id }); } });
+  const L = seq.length, wrap = (k) => ((k % L) + L) % L;
+  const walk = (start, dir, turn) => {
+    const out = [];
+    let k = start, d = dir;
+    for (let steps = 0; steps < 3 * L; steps++) {
+      out.push(seq[k].p);
+      let nk = wrap(k + d);
+      if (nk === start && steps > 0) return out;
+      const s = seq[nk];
+      if (s.node >= 0) {                          // a crossing: on by the way that turns most to the outside
+        const vin = [s.p[0] - seq[k].p[0], s.p[1] - seq[k].p[1]];
+        let best = null;
+        for (const o of at[s.node]) for (const dd of [1, -1]) {
+          if (o === nk && dd === -d) continue;     // not back the way it came
+          const q = seq[wrap(o + dd)].p, v = [q[0] - s.p[0], q[1] - s.p[1]];
+          const ang = Math.atan2(vin[0] * v[1] - vin[1] * v[0], vin[0] * v[0] + vin[1] * v[1]) * turn;
+          if (!best || ang > best[0]) best = [ang, o, dd];
+        }
+        out.push(s.p);
+        k = best[1]; d = best[2];
+        if (k === start) return out;
+        continue;
+      }
+      k = nk;
+    }
+    return null;
+  };
+  const area = (Q) => { let a = 0; for (let i = 0; i < Q.length; i++) { const p = Q[i], q = Q[(i + 1) % Q.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a) / 2; };
+  const simple = (Q) => { const m = Q.length; for (let i = 0; i < m; i++) for (let j = i + 2; j < m; j++) { if (i === 0 && j === m - 1) continue; if (crossAt(Q[i], Q[(i + 1) % m], Q[j], Q[(j + 1) % m])) return false; } return true; };
+  let start = 0;
+  seq.forEach((s, k) => { if (s.node < 0 && s.p[0] < seq[start].p[0]) start = k; });
+  let best = null;
+  for (const dir of [1, -1]) for (const turn of [1, -1]) {
+    const Q = walk(start, dir, turn);
+    if (!Q || Q.length < 8) continue;
+    const a = area(Q);
+    if ((!best || a > best[0]) && simple(Q)) best = [a, Q];
+  }
+  return best ? best[1] : P;
+}
+// A line whose ends do not meet: if it runs back by itself near its ends (a tail drawn on past where the loop closed,
+// or a start overshot), the loop is the part between, the tails dropped; else the ends are joined as they are.
+function endsOf(raw) {
+  const m = raw.length, gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (m < DRAWN.least) return raw;
+  const xs = raw.map((p) => p[0]), ys = raw.map((p) => p[1]), size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const near = size * DRAWN.ends;
+  if (gap(raw[0], raw[m - 1]) <= near) return raw;
+  const S = [0];
+  for (let i = 1; i < m; i++) S.push(S[i - 1] + gap(raw[i - 1], raw[i]));
+  let best = null;
+  for (let i = 0; i < m && S[i] < S[m - 1] * DRAWN.tails; i++) {
+    for (let j = m - 1; j > i && S[m - 1] - S[j] < S[m - 1] * DRAWN.tails; j--) {
+      if (S[j] - S[i] < S[m - 1] * (1 - DRAWN.tails)) break;
+      if (gap(raw[i], raw[j]) <= near && (!best || S[j] - S[i] > best[2])) { best = [i, j, S[j] - S[i]]; break; }
+    }
+  }
+  return best ? raw.slice(best[0], best[1] + 1) : raw;
+}
+// A ring round the line, along its longest way and at least DRAWN.thin of that across: for a drawing with no loop in it.
+function ringOf(raw) {
+  const m = raw.length, cx = raw.reduce((a, p) => a + p[0], 0) / m, cy = raw.reduce((a, p) => a + p[1], 0) / m;
+  let xx = 0, xy = 0, yy = 0;
+  for (const [x, y] of raw) { xx += (x - cx) ** 2; xy += (x - cx) * (y - cy); yy += (y - cy) ** 2; }
+  const ang = 0.5 * Math.atan2(2 * xy, xx - yy), ux = Math.cos(ang), uy = Math.sin(ang);
+  let a = 0, b = 0;
+  for (const [x, y] of raw) { a = Math.max(a, Math.abs((x - cx) * ux + (y - cy) * uy)); b = Math.max(b, Math.abs(-(x - cx) * uy + (y - cy) * ux)); }
+  a = Math.max(a, 1e-3); b = Math.max(b, a * DRAWN.thin);
+  return Array.from({ length: Math.max(64, m) }, (_, k) => { const t = k / Math.max(64, m) * TAU, p = a * Math.cos(t), q = b * Math.sin(t); return [cx + p * ux - q * uy, cy + p * uy + q * ux]; });
 }
 // The line's convex outline, as many points round it as the line had.
 function hullOf(raw) {
@@ -1251,7 +1499,8 @@ function openLoops(pts, n, keep, shrink = 1) {
     if (kept < keep && o.len > need * DRAWN.meant) {
       kept++;
       let tight = 0, f = 1;
-      for (let k = o.i + 1; k <= o.j; k++) tight = Math.max(tight, bendAt(k));
+      const h = Math.max(6, Math.round((o.j - o.i) / 14));             // over a stretch of the loop: the finger's shake is no bend
+      for (let k = o.i + 1; k <= o.j; k++) tight = Math.max(tight, bendAt(k, h));
       // far from the middle the planet squeezes the drawing across (sin r / r), so an O out there is made bigger still
       for (let it = 0; it < 3; it++) {
         let gx = 0, gy = 0;
@@ -6775,7 +7024,7 @@ const drawBtn = $('#draw'), sketch = $('#sketch'), sketchPath = $('#sketchPath')
 const SKETCH = {
   shape: 1000, hold: 200, n: 180,             // the AI's tidying of your line, shown: how long (ms), the pause after, how many points
   swap: 450, same: 0.025,                      // a move to another reading (ms); readings closer than this share of the size look the same, small: one
-  step: 3, least: 0.12,                        // the line's least step (px), and the least size of a drawing (a share of the width)
+  step: 3, least: 0.03, worse: 0.2,           // the line's least step (px); a drawing smaller than this share of the width is a tap; readings that keep this much less of it than the best are not shown
   why: {                                       // what to say when a drawing makes no road: on the status line, and aloud
     small: ['Draw a bigger loop', 'That loop is too small. Draw a bigger loop.'],
     loop: ['Draw a closed loop', 'That line is not a loop. Draw a closed loop.'],
@@ -6855,7 +7104,7 @@ sketch.addEventListener('pointerup', (e) => {
     live.textContent = tell;
     blip(300, 0.08);
   };
-  if (!big) { refuse('small'); return; }
+  if (!big) { sketchPath.classList.add('is-gone'); showGhost(roadless); restStatus(); return; }   // a tap, not a drawing
   // The loop closes. The AI reads it a few ways and tidies your line into its best guess before your eyes (straighter,
   // with corners to drift); then you tap the reading you meant, under it, or draw again.
   busy(true);
@@ -6873,12 +7122,16 @@ let reading = null;
 function readingsOf(shares, w, done) {
   const reads = [];
   const next = (k) => {
-    if (k === LOOKS.length) { done(reads); return; }
+    if (k === LOOKS.length) {                    // the ones that keep much less of the drawing than the best are dropped
+      const good = reads.some((r) => !r.rough), best = Math.max(...reads.map((r) => (r.rough && good ? 0 : r.like)));
+      done(reads.filter((r) => !(r.rough && good) && r.like >= best - SKETCH.worse));
+      return;
+    }
     const l = LOOKS[k], out = roadOfDrawing(shares, l.id);
-    if (!out.fail) {
+    if (!out.fail && !(out.rough && reads.some((r) => !r.rough))) {
       const pts = loopOf(out.outline.map(([x, y]) => [x * w, y * w]), SKETCH.n);
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-      if (!reads.some((r) => { const b = matchLoop(r.pts, pts); return r.pts.reduce((s, p, i) => s + Math.hypot(p[0] - b[i][0], p[1] - b[i][1]), 0) / SKETCH.n < SKETCH.same * size; })) reads.push({ id: l.id, name: l.name, pts });
+      if (!reads.some((r) => { const b = matchLoop(r.pts, pts); return r.pts.reduce((s, p, i) => s + Math.hypot(p[0] - b[i][0], p[1] - b[i][1]), 0) / SKETCH.n < SKETCH.same * size; })) reads.push({ id: l.id, name: l.name, pts, rough: !!out.rough, like: out.like || 0 });
     }
     setTimeout(() => next(k + 1), 0);
   };

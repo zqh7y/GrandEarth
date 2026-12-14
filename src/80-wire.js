@@ -103,7 +103,7 @@ const drawBtn = $('#draw'), sketch = $('#sketch'), sketchPath = $('#sketchPath')
 const SKETCH = {
   shape: 1000, hold: 200, n: 180,             // the AI's tidying of your line, shown: how long (ms), the pause after, how many points
   swap: 450, same: 0.025,                      // a move to another reading (ms); readings closer than this share of the size look the same, small: one
-  step: 3, least: 0.12,                        // the line's least step (px), and the least size of a drawing (a share of the width)
+  step: 3, least: 0.03, worse: 0.2,           // the line's least step (px); a drawing smaller than this share of the width is a tap; readings that keep this much less of it than the best are not shown
   why: {                                       // what to say when a drawing makes no road: on the status line, and aloud
     small: ['Draw a bigger loop', 'That loop is too small. Draw a bigger loop.'],
     loop: ['Draw a closed loop', 'That line is not a loop. Draw a closed loop.'],
@@ -183,7 +183,7 @@ sketch.addEventListener('pointerup', (e) => {
     live.textContent = tell;
     blip(300, 0.08);
   };
-  if (!big) { refuse('small'); return; }
+  if (!big) { sketchPath.classList.add('is-gone'); showGhost(roadless); restStatus(); return; }   // a tap, not a drawing
   // The loop closes. The AI reads it a few ways and tidies your line into its best guess before your eyes (straighter,
   // with corners to drift); then you tap the reading you meant, under it, or draw again.
   busy(true);
@@ -201,12 +201,16 @@ let reading = null;
 function readingsOf(shares, w, done) {
   const reads = [];
   const next = (k) => {
-    if (k === LOOKS.length) { done(reads); return; }
+    if (k === LOOKS.length) {                    // the ones that keep much less of the drawing than the best are dropped
+      const good = reads.some((r) => !r.rough), best = Math.max(...reads.map((r) => (r.rough && good ? 0 : r.like)));
+      done(reads.filter((r) => !(r.rough && good) && r.like >= best - SKETCH.worse));
+      return;
+    }
     const l = LOOKS[k], out = roadOfDrawing(shares, l.id);
-    if (!out.fail) {
+    if (!out.fail && !(out.rough && reads.some((r) => !r.rough))) {
       const pts = loopOf(out.outline.map(([x, y]) => [x * w, y * w]), SKETCH.n);
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-      if (!reads.some((r) => { const b = matchLoop(r.pts, pts); return r.pts.reduce((s, p, i) => s + Math.hypot(p[0] - b[i][0], p[1] - b[i][1]), 0) / SKETCH.n < SKETCH.same * size; })) reads.push({ id: l.id, name: l.name, pts });
+      if (!reads.some((r) => { const b = matchLoop(r.pts, pts); return r.pts.reduce((s, p, i) => s + Math.hypot(p[0] - b[i][0], p[1] - b[i][1]), 0) / SKETCH.n < SKETCH.same * size; })) reads.push({ id: l.id, name: l.name, pts, rough: !!out.rough, like: out.like || 0 });
     }
     setTimeout(() => next(k + 1), 0);
   };
