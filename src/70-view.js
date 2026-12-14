@@ -1184,9 +1184,9 @@
     return out.premultiply(qL.setFromAxisAngle(XA, -tiltNow));     // rolled up as far as the zoom has rolled the planet
   }
 
-  // The first screen's two cars: the AI's, and yours (`me`), which runs the road with it until a race starts. `parked`
-  // is where yours is, for the close look and the clock.
-  const car = { u: 0, lat: LANE, slip: 0, roll: 0, speed: 0, body: null, sliding: false, turn: 0, parked: 0, me: null, t: 0 };
+  // The first screen's two cars: the AI's, and yours (`me`), which the AI drives on the road with it until a race starts.
+  // Each is a whole car, as in a race. `parked` is where yours is, for the close look and the clock.
+  const car = { parked: 0, me: null, t: 0 };
   function trackAt(u) {
     const i0 = wrap(Math.floor(u)), i1 = (i0 + 1) % M, f = u - Math.floor(u);
     return { p: norm(lerp(cur.P[i0], cur.P[i1], f)), t: norm(lerp(cur.T[i0], cur.T[i1], f)), e: cur.E[i0] + (cur.E[i1] - cur.E[i0]) * f };
@@ -1197,12 +1197,16 @@
     while (left > 0 && i > 0) { i--; left -= cur.ds[i]; }
     return i - left / cur.ds[i];
   }
-  function placeCar(obj, u, lat, slip) {
-    let { p, t, e } = trackAt(u), b = cross(p, t);
-    if (lat) { p = norm(add(p, scale(b, lat))); t = norm(sub(t, scale(p, dot(t, p)))); b = cross(p, t); }
-    basisQuat(p, add(scale(t, Math.cos(slip)), scale(b, Math.sin(slip))), obj.quaternion);
-    obj.position.set(p[0], p[1], p[2]).multiplyScalar(R + 0.006 + e);
+  // A car's model where its driver's car is: on the road's height there, pointing where its body points, leaning on its
+  // springs and its front wheels turned.
+  function showCar(obj, o, calm) {
+    const e = trackAt(o.u).e;
+    basisQuat(o.p, o.h, obj.quaternion);
+    obj.position.set(o.p[0], o.p[1], o.p[2]).multiplyScalar(R + 0.006 + e);
+    poseCar(obj, calm ? 0 : o.roll, calm ? 0 : o.pitch, o.car.delta);
   }
+  // An AI driver with a body on springs, as the cars in the show and the race have: u along the road (samples), lat across.
+  const aiBody = (st, u, lat, v) => Object.assign(aiNewCar(st, wrap(Math.floor(u)), lat, v), { roll: 0, rollV: 0, pitch: 0, alat: 0, alon: 0, blink: 0 });
 
   const qPrev = new T3.Quaternion();
   function showPlanet(data, bare) {            // bare: land only, ready for the AI to build on
@@ -1226,11 +1230,12 @@
     poseAt(data.P[0], qStart);
     globe.quaternion.copy(qStart);
     qPrev.copy(qStart); qUser.copy(qStart);
-    car.u = back(0.3); car.lat = LANE; car.slip = 0; car.roll = 0; car.speed = data.v[Math.floor(car.u)]; car.body = newBody(); car.turn = 0; car.t = 0;
-    car.me = { u: back(0.165), lat: -LANE, speed: data.v[Math.floor(back(0.165))], slip: 0, roll: 0, body: newBody(), sliding: false, turn: 0 };   // yours starts from its place on the grid
+    Object.assign(car, aiBody(data, back(0.3), LANE, data.v[Math.floor(back(0.3))]), { t: 0 });
+    car.me = aiBody(data, back(0.165), -LANE, data.v[Math.floor(back(0.165))]);   // yours starts from its place on the grid
     car.parked = car.me.u;
-    placeCar(playerCar, car.parked, -LANE, 0);
-    placeCar(aiCar, car.u, LANE, 0);
+    skids.clear();
+    showCar(playerCar, car.me, true);
+    showCar(aiCar, car, true);
     skyOf(data);
     setRoad(bare ? 0 : M);
     setScenery(bare ? 0 : 1);
@@ -1620,8 +1625,9 @@
       sendGround();
       job.part = 2;
     } else if (job.part === 2) {               // the new road; its bridges and tunnels follow, one piece a frame (all out of sight)
-      const before = cur.st.cells;
+      const before = cur.st.cells, was = { P: cur.P, T: cur.T, B: cur.B };
       cur.adopt(st);
+      rivals.forEach((r, k) => { if (onNewRoad(r, was)) skids.lift(4 + k * 2); });
       layRoad(cur);
       job.redo = st.cells.map((cell, c) => (cell === before[c] ? -1 : c)).filter((c) => c >= 0);
       job.part = 2.5;
@@ -1638,6 +1644,19 @@
       job.scenery.shift()();
       if (!job.scenery.length) { job = null; tell('made'); }
     }
+  }
+
+  // The road was remade under an AI car (one far ahead of you or far behind): it goes on from the same place on the
+  // new road, as far across it and at the same angle to it, at the same speed.
+  function onNewRoad(o, was) {
+    const i = o.i, q = was.P[i], n = cur.P[i];
+    if (q[0] === n[0] && q[1] === n[1] && q[2] === n[2]) return false;
+    const a = Math.atan2(dot(o.h, was.B[i]), dot(o.h, was.T[i]));
+    o.p = norm(add(n, scale(cur.B[i], o.lat)));
+    o.h = norm(add(scale(cur.T[i], Math.cos(a)), scale(cur.B[i], Math.sin(a))));
+    o.h = norm(sub(o.h, scale(o.p, dot(o.h, o.p))));
+    locateOn(o, cur);
+    return true;
   }
 
   /* ---------- the sky: the sun and the moon on their rounds, and the hour on the planet ---------- */
@@ -1819,11 +1838,12 @@
     rivals.length = 0;
     cur.rivals.forEach((r, k) => {
       const lane = k % 2 ? -LANE : LANE;
-      rivals.push({ obj: rivalCars[k], name: r.name, style: r.style, u: slots[k], lap: slots[k] > M / 2 ? -1 : 0, v: 0, lane, lat: lane, latV: 0, slip: 0, body: newBody(), turn: 0, sliding: false, roll: 0, pace: cur.lapTime / r.lap,
-        wait: 0.05 + 0.1 * k, dist: cumGap(slots[3], slots[k]), tag: 0 });
+      rivals.push(Object.assign(aiBody(cur, slots[k], lane, 0), { obj: rivalCars[k], name: r.name, style: r.style, lap: slots[k] > M / 2 ? -1 : 0, slip: 0, pace: cur.lapTime / r.lap,
+        wait: 0.05 + 0.1 * k, dist: cumGap(slots[3], slots[k]), tag: 0 }));
       rivalCars[k].visible = true; rivalCars[k].scale.setScalar(fly ? 0.001 : 1);
       raceTags[k].text.textContent = r.name;
     });
+    for (const r of rivals) showCar(r.obj, r, true);
     const at = trackAt(slots[3]);
     Object.assign(pl, { p: norm(add(at.p, scale(cross(at.p, at.t), -LANE))), d: at.t.slice(), h: at.t.slice(), cam: at.t.slice(), v: 0, beta: 0, car: newCar(), roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
       i: wrap(Math.floor(slots[3])), u: slots[3], lat: -LANE, lap: slots[3] > M / 2 ? -1 : 0, charge: 0, flips: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
@@ -1852,10 +1872,6 @@
     skids.clear();
     placeGates(false);
     poseCar(playerCar, 0, 0, 0);
-    // the show goes on from where the race left both cars
-    const ai = rivals.find((r) => r.obj === aiCar);
-    if (ai) Object.assign(car, { u: wrap(ai.u), lat: ai.lat, speed: ai.v, body: newBody(), turn: 0 });
-    if (car.me) Object.assign(car.me, { u: wrap(pl.u), lat: pl.lat, speed: pl.v, body: newBody(), turn: 0 });
     sunFor(false); skyFor(false);
     fly = null;
     zoom = zoomGoal = ZOOM.rest;                 // back on the first screen as it first looks
@@ -1867,20 +1883,7 @@
   const cumGap = (a, b) => { const d = cumAt(b) - cumAt(a); return ((d % cur.L) + cur.L) % cur.L; };   // road from a forward to b
 
   // Where the car is on the road: the nearest sample, how far along it, and how far to the left of the middle.
-  function locate() {
-    const P = cur.P, p = pl.p, was = pl.i;
-    let bi = was, best = -2;
-    for (let j = -6; j <= 14; j++) {
-      const i = wrap(was + j), q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-      if (d > best) { best = d; bi = i; }
-    }
-    if (bi < was - M / 2) pl.lap++; else if (bi > was + M / 2) pl.lap--;
-    pl.i = bi;
-    const q = P[bi], t = cur.T[bi], b = cur.B[bi], rx = p[0] - q[0], ry = p[1] - q[1], rz = p[2] - q[2];
-    const along = rx * t[0] + ry * t[1] + rz * t[2];
-    pl.lat = rx * b[0] + ry * b[1] + rz * b[2];
-    pl.u = bi + clamp(along / cur.ds[along < 0 ? (bi + M - 1) % M : bi], -0.5, 0.5);
-  }
+  const locate = () => locateOn(pl, cur);
   const passed = (a, b, c) => {                // did a move from a to b cross sample c, going forward?
     const step = wrap(b - a + M / 2) - M / 2, d = wrap(c - a);
     return step > 0 && d > 0 && d <= step;
@@ -1927,54 +1930,6 @@
     const l = cross(p, v), c = Math.cos(ang), s = Math.sin(ang);
     return [v[0] * c + l[0] * s, v[1] * c + l[1] * s, v[2] * c + l[2] * s];
   };
-  /* A car's body over its tyres. The arcade side picks where the car travels; the body turns on its own weight, pushed
-     by what its front and rear tyres grip, and a countersteer assist holds the angle as a good driver would. In a drift
-     the rear gives way (more for a moment as the weight comes off it), the nose swings in and the front wheels steer
-     against the slide; let go, and the tail comes back, swinging a little past. */
-  const BODY = DRIVE.body;
-  function newBody() { return { beta: 0, r: 0, delta: 0, aim: 0, rear: 1, kick: 0, was: false, slip: 0 }; }
-  const tyre = (a) => Math.sin(BODY.shape * Math.atan(BODY.stiff * a));                   // a share of the peak grip, at a slip angle
-  const tyreBack = (f) => Math.tan(Math.asin(clamp(f, -0.98, 0.98)) / BODY.shape) / BODY.stiff;   // and the slip angle for a share, on the gripping side
-  // One step: v the speed, w how fast the travel turns (rad/s), want the angle the assist aims for, ax the pull along the car.
-  function bodyStep(s, h, v, w, want, drifting, ax) {
-    const B = BODY, A = B.assist, L = B.a + B.b, sp = Math.max(v, B.slow);
-    if (drifting && !s.was) s.kick = B.rear.kickTime;
-    s.was = drifting;
-    s.kick = Math.max(0, s.kick - h);
-    const goal = !drifting ? 1 : s.kick > 0 ? B.rear.kick : B.rear.slide;
-    s.rear += (goal - s.rear) * (1 - Math.exp(-h * (goal < s.rear ? B.rear.drop : B.rear.back)));
-    const nf = DRIVE.grip * Math.max(0.1, B.b / L - B.transfer * ax), nr = DRIVE.grip * Math.max(0.1, B.a / L + B.transfer * ax) * s.rear;
-    const vx = sp * Math.cos(s.beta), vy = -sp * Math.sin(s.beta);
-    const aFront = Math.atan2(vy + B.a * s.r, Math.abs(vx)), aRear = Math.atan2(vy - B.b * s.r, Math.abs(vx));
-    const fr = -nr * tyre(aRear);
-    const [k1, k2] = drifting ? A.drift : A.grip;                     // the turn it wants: the travel's, and more to close on the angle
-    const ffWant = (B.gyr * k2 * (w + k1 * (want - s.beta) - s.r) + B.b * fr) / B.a;
-    s.aim += (clamp(aFront - tyreBack(-ffWant / nf), -A.lock, A.lock) - s.aim) * (1 - Math.exp(-h / A.react));
-    s.delta += clamp(s.aim - s.delta, -A.rate * h, A.rate * h);
-    const ff = -nf * tyre(aFront - s.delta);
-    s.r += h * (B.a * ff * Math.cos(s.delta) - B.b * fr) / B.gyr;
-    s.r += (w + k1 * (want - s.beta) - s.r) * (1 - Math.exp(-h * (drifting ? A.steady[0] : A.steady[1])));   // and a steadying hand, more once gripping
-    s.beta += h * (s.r - w);
-    if (Math.abs(s.beta) > B.most) { s.beta = Math.sign(s.beta) * B.most; s.r = w; }   // never right round: the arcade side of it
-    s.slip = Math.abs(aRear);
-  }
-  const driftAngle = (alat, drifting) => (drifting ? Math.sign(alat) * (BODY.angle[0] + (BODY.angle[1] - BODY.angle[0]) * clamp(Math.abs(alat) / DRIVE.slide, 0, 1)) : alat * BODY.grip);
-  // An AI car's drift (and the first screen's two): whether its tail is out, and the angle its body is to hold. A bend
-  // that asks more than `from` of its grip throws the tail out as far as it pulls; out of the bend the slide runs on, and
-  // on a longer straight the tail swings from side to side, thrown the other way just before the next bend so it swings
-  // into it. Only a car going slowly grips. c keeps its side, and the time since its last bend and its last swing.
-  function aiDrift(c, i, v, h, from, angle) {
-    const A = AI_DRIFT, edge = DRIVE.aiGrip * from, pull = v * v * cur.K[i];
-    c.sliding = v > A.least;
-    if (!c.sliding) { c.since = c.swung = 0; return driftAngle(pull * angle, false); }
-    if (Math.abs(pull) > edge) { c.side = Math.sign(pull); c.since = c.swung = 0; return driftAngle(pull * angle, true); }
-    c.since = (c.since || 0) + h;
-    let next = 0;
-    for (let k = 1, n = Math.ceil(v * A.feint / cur.ds[i]); k <= n && !next; k++) { const K = cur.K[(i + k) % M]; if (v * v * Math.abs(K) > edge) next = Math.sign(K); }
-    if (next) c.side = -next;
-    else if (c.since > A.link) { c.swung = (c.swung || 0) + h; if (c.swung > A.swing) { c.side = -(c.side || 1); c.swung = 0; } }
-    return (c.side || 1) * BODY.angle[0] * A.sway;
-  }
   /* Your car, which you steer: a body on its tyres on the planet's face. It keeps its speed and its spin, and goes
      where the grip of its front and rear tyres pushes it, the load moving between them as it brakes and pulls. The
      steering asks for a turn and the front wheels find it, within what the tyres can give: ask too much at speed and the
@@ -2126,6 +2081,157 @@
     const margin = drifter && tight ? 0.045 : 0.015;
     return [steer, v > Math.sqrt(CAR.grip * 0.92 / Math.max(Math.abs(ahead.peak), 1)) + margin, false];
   }
+  /* ---------- the AI drivers: a small neural network at the wheel of the same car as yours ----------
+     It drives by the same rules, on the same tyres, with the same brakes and handbrake, the same walls and the same
+     boosts. Its weights were learned by driving: first by copying the autopilot, then over many hours of racing on many
+     planets, kept where it got further, cleaner, smoother and more sideways. */
+  // The car's place on the road: the nearest sample, a little back or well ahead of where it was, how far left of the
+  // middle it is, and its laps.
+  function locateOn(o, st) {
+    const P = st.P, p = o.p, was = o.i;
+    let bi = was, best = -2;
+    for (let j = -6; j <= 14; j++) {
+      const i = wrap(was + j), q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+      if (d > best) { best = d; bi = i; }
+    }
+    if (bi < was - M / 2) o.lap++; else if (bi > was + M / 2) o.lap--;
+    o.i = bi;
+    const q = P[bi], t = st.T[bi], b = st.B[bi], rx = p[0] - q[0], ry = p[1] - q[1], rz = p[2] - q[2];
+    const along = rx * t[0] + ry * t[1] + rz * t[2];
+    o.lat = rx * b[0] + ry * b[1] + rz * b[2];
+    o.u = bi + clamp(along / st.ds[along < 0 ? (bi + M - 1) % M : bi], -0.5, 0.5);
+  }
+  // The walls at a sample of the road, as far out from its middle as they stand: a tunnel's, a bridge's parapets over
+  // land, a cutting's or a canyon's; none in the open.
+  function wallAt(st, i) {
+    const deck = st.E[i] > 0.008, wet = deck && st.bank[i] < 1;
+    return st.tun[i] > 0.6 ? CAR.walls.tube : (deck && !wet) || st.E[i] < -0.006 ? CAR.walls.side : st.gorge && st.gorge[i] > 0.5 ? CAR.walls.canyon : 0;
+  }
+  // What the AI sees, each a number about 1 at most: its speed, and as a share of its top speed; how far the car is
+  // sideways to where it goes, how fast it turns and its travel turns; where it is across the road and which way it
+  // points along it; its drift, its steering and its front wheels; the bends at AI.bends down the road and where the
+  // road's middle lies at AI.aims, as seen from the car; walls beside it and grass under it; and the nearest car round
+  // it (AI.traffic behind to ahead): how far along, how far across and how much faster.
+  function aiSee(o, st, others, top) {
+    const c = o.car, v = Math.hypot(c.vx, c.vy), i = o.i, t = st.T[i], b = st.B[i], p = o.p, h = o.h, l = cross(p, h);
+    const x = [v / 0.25, v / Math.max(top, 0.02), c.ang, c.r * 0.25, c.om * 0.25, o.lat / HW, Math.atan2(dot(h, b), dot(h, t)), c.drift, c.s, c.delta / CAR.lock];
+    const B = AI.bends, A = AI.aims;
+    let j = i, s = 0, nb = 0, na = 0;
+    while (nb < B.length || na < A.length) {
+      s += st.ds[j]; j = (j + 1) % M;
+      while (nb < B.length && s >= B[nb]) { x.push((st.K[(j + M - 1) % M] + st.K[j] + st.K[(j + 1) % M]) / 30); nb++; }
+      while (na < A.length && s >= A[na]) { const q = st.P[j], r = [q[0] - p[0], q[1] - p[1], q[2] - p[2]]; x.push(Math.atan2(dot(r, l), dot(r, h))); na++; }
+    }
+    x.push(wallAt(st, i) ? 1 : 0, Math.abs(o.lat) > HW + 0.006 ? 1 : 0);
+    let near = null, gap = 0;
+    for (const w of others) {
+      if (w === o || w.down > 0) continue;
+      const g = (wrap(w.u - o.u + M / 2) - M / 2) * st.ds[i];
+      if (g < AI.traffic[0] || g > AI.traffic[1] || Math.abs(w.lat - o.lat) > 0.08 || Math.abs(st.E[w.i] - st.E[i]) > 0.03) continue;
+      if (!near || Math.abs(g) < Math.abs(gap)) { near = w; gap = g; }
+    }
+    if (near) x.push(gap / AI.traffic[1], (near.lat - o.lat) / HW, (near.v - v) / 0.1); else x.push(1, 0, 0);
+    return x;
+  }
+  // The network: layers of AI.layers, tanh between them; its weights in order, each layer's by row and then its biases.
+  function aiNet(x, net) {
+    const L = AI.layers;
+    let k = 0, a = x;
+    for (let n = 1; n < L.length; n++) {
+      const out = new Array(L[n]);
+      for (let r = 0; r < L[n]; r++) { let z = 0; for (let q = 0; q < L[n - 1]; q++) z += net[k++] * a[q]; out[r] = z; }
+      for (let r = 0; r < L[n]; r++) { out[r] += net[k++]; if (n < L.length - 1) out[r] = Math.tanh(out[r]); }
+      a = out;
+    }
+    return a;
+  }
+  // the weights are all there and all numbers (else the autopilot drives the AI cars)
+  const aiReady = AI_NET.length === AI.layers.reduce((n, w, k) => (k ? n + w * (AI.layers[k - 1] + 1) : 0), 0) && AI_NET.every(Number.isFinite);
+  // and what it does: steer (-1 right to 1 left), brake, handbrake
+  function aiThink(x, net = AI_NET) { const y = aiNet(x, net); return [Math.tanh(y[0]), y[1] > 0, y[2] > 0]; }
+  // An AI driver and its car at the start, or put back on the road: at sample i, `lat` across it, going `v`.
+  function aiNewCar(st, i, lat, v) {
+    const p = norm(add(st.P[i], scale(st.B[i], lat)));
+    const o = { p, h: st.T[i].slice(), d: st.T[i].slice(), i, u: i, lat, lap: 0, car: newCar(v), v, think: 0, act: [0, false, false], dist: 0,
+      wrong: 0, stuck: 0, charge: 0, flips: 0, boost: 0, boostFor: 0, padFor: 0, down: 0 };
+    locateOn(o, st);
+    return o;
+  }
+  // One step of an AI car on road st with `top` its top speed (others: the cars round it): it looks and decides AI.rate
+  // times a second, drives, keeps to the road, takes its drift boosts and the pads as you do, and says how it went: its
+  // worst knock on a wall, and why it must be put back on the road, if it must. stop: the race is over, it brakes to a
+  // stop and steers on.
+  function aiDrive(o, st, h, top, others, net = AI_NET, stop = false) {
+    const c = o.car;
+    o.think -= h;
+    if (o.think <= 0) { o.think += 1 / AI.rate; o.act = net === AI_NET && !aiReady ? autopilot(o, st, true, others.filter((w) => w !== o)) : aiThink(aiSee(o, st, others, top), net); }
+    const [steer, pedal, hand] = o.act, brake = pedal || stop, i = o.i, uWas = o.u;
+    const over = Math.abs(o.lat) - (HW + 0.006), wall = wallAt(st, i), wet = st.E[i] > 0.008 && st.bank[i] < 1;
+    let tp = stop ? 0.01 : top;
+    if (o.boostFor > 0) { o.boostFor -= h; tp *= 1 + o.boost; }
+    if (o.padFor > 0) { o.padFor -= h; tp *= 1 + DRIVE.pad.lift; }
+    if (over > 0) tp *= DRIVE.rough;
+    const n = Math.ceil(h * CAR.steps - 1e-6), dt = h / n;
+    for (let k = 0; k < n; k++) { carStep(c, dt, steer, brake, hand, tp, over > 0 ? CAR.grass : 1); carMove(o, dt); }
+    locateOn(o, st);
+    const blow = wall ? carWalls(o, st.B[o.i], wall) : 0;
+    o.v = Math.hypot(c.vx, c.vy);
+    o.d = o.v > 0.005 ? norm(add(scale(o.h, c.vx), scale(cross(o.p, o.h), c.vy))) : o.h.slice();
+    o.dist += (wrap(o.u - uWas + M / 2) - M / 2) * st.ds[o.i];
+    const drifting = c.drift !== 0 && Math.abs(c.ang) > 0.15, linked = c.flips !== o.flips;
+    o.flips = c.flips;
+    if (o.charge > 0 && (!c.drift || linked)) {
+      if (o.charge >= DRIVE.charge) [o.boost, o.boostFor] = o.charge >= DRIVE.big ? DRIVE.boost.big : DRIVE.boost.small;
+      o.charge = 0;
+    }
+    if (drifting) o.charge += h;
+    if (o.padFor <= 0.3 && st.cells) for (const cell of st.cells) {
+      if (cell && cell.pad >= 0 && Math.abs(wrap(o.u - cell.pad + M / 2) - M / 2) < 2.2 && Math.abs(o.lat) < HW) o.padFor = DRIVE.pad.time;
+    }
+    o.wrong = dot(o.d, st.T[o.i]) < -0.2 ? o.wrong + h : 0;
+    o.stuck = o.v < CAR.stuck[0] ? o.stuck + h : 0;
+    const out = Math.abs(o.lat) - (HW + 0.006);
+    const back = !Number.isFinite(o.lat + o.v) ? 'far' : wet && Math.abs(o.lat) > HW + 0.015 ? 'splash' : out > 0.047 ? 'far' : o.wrong > 0.8 ? 'wrong' : o.stuck > CAR.stuck[1] ? 'stuck' : null;
+    return { blow, back };
+  }
+  // Two cars against each other (each with p, h, car and i), each a box the size of a car. Where they overlap they are
+  // pushed apart across the side they overlap least on, and the blow, at the corner that hit, turns and slows each; b
+  // is `mass` times as heavy as a. Gives how fast they met (0: they did not touch).
+  function carsHit(a, b, st, mass = 1) {
+    const d0 = sub(b.p, a.p);
+    if (!(dot(d0, d0) <= 0.005625)) return 0;    // too far apart for the two boxes to touch
+    if (Math.abs(Math.max(0, st.E[a.i]) - Math.max(0, st.E[b.i])) > 0.03) return 0;   // one on a bridge, the other under it
+    const p = a.p, [HL, HWc] = CAR.half, d = sub(d0, scale(p, dot(d0, p)));
+    const ha = a.h, la = cross(p, ha), hb = norm(sub(b.h, scale(p, dot(b.h, p)))), lb = cross(p, hb);
+    let best = null;
+    for (const ax of [ha, la, hb, lb]) {
+      const reach = HL * (Math.abs(dot(ha, ax)) + Math.abs(dot(hb, ax))) + HWc * (Math.abs(dot(la, ax)) + Math.abs(dot(lb, ax)));
+      const gap = dot(d, ax), deep = reach - Math.abs(gap);
+      if (deep <= 0) return 0;                   // a side the boxes do not overlap on: no touch
+      if (!best || deep < best.deep) best = { n: gap < 0 ? scale(ax, -1) : ax, deep };
+    }
+    const n = best.n, sg = (x) => (x < 0 ? -1 : 1);
+    // where they touch: b's corner deepest into a, if it is inside a, else a's deepest into b (from a's middle)
+    const theirs = sub(d, add(scale(hb, HL * sg(dot(hb, n))), scale(lb, HWc * sg(dot(lb, n)))));
+    const inside = Math.abs(dot(theirs, ha)) <= HL + 0.001 && Math.abs(dot(theirs, la)) <= HWc + 0.001;
+    const cp = inside ? theirs : add(scale(ha, HL * sg(dot(ha, n))), scale(la, HWc * sg(dot(la, n)))), cb = sub(cp, d);
+    const wa = mass / (1 + mass);
+    a.p = norm(add(a.p, scale(n, -best.deep * wa))); a.h = norm(sub(a.h, scale(a.p, dot(a.h, a.p))));
+    b.p = norm(add(b.p, scale(n, best.deep * (1 - wa)))); b.h = norm(sub(b.h, scale(b.p, dot(b.h, b.p))));
+    const A = a.car, Bc = b.car, H = CAR.hit, I = CAR.gyr;
+    const xa = dot(cp, ha), ya = dot(cp, la), xb = dot(cb, hb), yb = dot(cb, lb);
+    const va = add(scale(ha, A.vx - A.r * ya), scale(la, A.vy + A.r * xa)), vb = add(scale(hb, Bc.vx - Bc.r * yb), scale(lb, Bc.vy + Bc.r * xb));
+    const rel = sub(va, vb), vn = dot(rel, n);
+    if (vn <= 0) return 0;                       // already parting
+    const t = cross(p, n), arm = (x, y, e) => x * dot(e, la) - y * dot(e, ha), armB = (x, y, e) => x * dot(e, lb) - y * dot(e, hb);
+    const rna = arm(xa, ya, n), rnb = armB(xb, yb, n), rta = arm(xa, ya, t), rtb = armB(xb, yb, t);
+    const j = (1 + H.give) * vn / (1 + 1 / mass + rna * rna / I + rnb * rnb / I / mass);
+    const jt = clamp(-dot(rel, t) / (1 + 1 / mass + rta * rta / I + rtb * rtb / I / mass), -H.rub * j, H.rub * j);
+    const J = add(scale(n, -j), scale(t, jt));   // the blow on a; b takes the opposite
+    A.vx += dot(J, ha); A.vy += dot(J, la); A.r += (xa * dot(J, la) - ya * dot(J, ha)) / I;
+    Bc.vx -= dot(J, hb) / mass; Bc.vy -= dot(J, lb) / mass; Bc.r -= (xb * dot(J, lb) - yb * dot(J, hb)) / I / mass;
+    return vn;
+  }
   // What steers the car: a finger on the left or right half of the picture, or the keys. Both halves at once brake.
   function controls() {
     let l = !!rs.keys.left, r = !!rs.keys.right, both = false;
@@ -2152,8 +2258,7 @@
     if (pl.auto) [steer, brake, hand] = autopilot(pl, st, DEV.bot === 'drift', rivals);
     pl.held = steer !== 0 || brake || hand;
     // the road under the car: grass off it, walls in a tunnel, on a bridge over land and in a cutting
-    const over = Math.abs(pl.lat) - (HW + 0.006), tube = st.tun[i] > 0.6, deck = st.E[i] > 0.008, wet = deck && st.bank[i] < 1;
-    const wall = tube ? CAR.walls.tube : (deck && !wet) || st.E[i] < -0.006 ? CAR.walls.side : st.gorge[i] > 0.5 ? CAR.walls.canyon : 0;
+    const over = Math.abs(pl.lat) - (HW + 0.006), wet = st.E[i] > 0.008 && st.bank[i] < 1, wall = wallAt(st, i);
     let top = rs.phase === 'done' ? 0.01 : cur.vmax * 1.04;          // the clock ran out: the car rolls to a stop
     if (pl.boostFor > 0) { pl.boostFor -= h; top *= 1 + pl.boost; }
     if (pl.padFor > 0) { pl.padFor -= h; top *= 1 + DRIVE.pad.lift; }
@@ -2184,8 +2289,6 @@
     }
     if (drifting) pl.charge += h;
     pl.drifting = drifting;
-    pl.alon += (c.ax - pl.alon) * (1 - Math.exp(-h * 8));
-    pl.alat += (c.ay - pl.alat) * (1 - Math.exp(-h * 10));
 
     // over the side of a bridge into the water; too far off the road, facing back the way it came, or stuck: back on the road
     pl.wrong = dot(pl.d, st.T[pl.i]) < -0.2 ? pl.wrong + h : 0;
@@ -2194,85 +2297,65 @@
     if (wet && Math.abs(pl.lat) > HW + 0.015) { putBack(0.9, 'splash'); return; }
     if (out > 0.047 || pl.wrong > 0.8 || pl.stuck > CAR.stuck[1]) { putBack(0.4, 'back'); return; }
 
-    // the body on its springs: it rolls out of the bend and dips its nose under braking
-    const S = CAR.sway;
-    pl.rollV += (S.spring * (clamp(pl.alat * S.roll, -S.most, S.most) - pl.roll) - S.damp * pl.rollV) * h;
-    pl.roll += pl.rollV * h;
-    pl.pitch += (clamp(-pl.alon * S.pitch, -S.dip, S.dip) - pl.pitch) * (1 - Math.exp(-h * S.rate));
+    sway(pl, h);
 
     if (pl.padFor <= 0.3) for (const cell of st.cells) {
       if (cell.pad >= 0 && Math.abs(wrap(pl.u - cell.pad + M / 2) - M / 2) < 2.2 && Math.abs(pl.lat) < HW) { pl.padFor = DRIVE.pad.time; tell('pad'); }
     }
   }
-  const raceLine = (i) => clamp(cur.K[(i + 6) % M] * 0.001, -0.008, 0.008);   // a little inside, on the bend coming up
-  function runRival(r, h) {
-    if (r.wait > 0) { r.wait -= h; return; }
-    const i = wrap(Math.floor(r.u)), gap = progress(r) - progress(pl);
-    const band = gap > 110 ? 0.94 : gap > 40 ? 0.98 : gap < -110 ? 1.06 : gap < -40 ? 1.02 : 1;      // the field stays within reach
-    const goal = rs.phase === 'done' ? 0 : cur.v[i] * r.pace * band;
-    r.v += clamp(goal - r.v, -DRIVE.aiBrake * 1.4 * h, DRIVE.aiPower * 1.3 * h);
-    let want = r.lane + raceLine(i);
-    for (const o of rivals.concat(pl.down > 0 ? [] : [pl])) {   // not through the car in front, yours included
-      if (o === r) continue;
-      const d = (wrap(o.u - r.u + M / 2) - M / 2) * cur.ds[i];
-      if (d > 0 && d < 0.11 && Math.abs(o.lat - r.lat) < 0.0225) want = o.lat > 0 ? -LANE : LANE;
-      if (d > 0 && d < 0.0625 && Math.abs(o.lat - r.lat) < 0.02) r.v = Math.min(r.v, o.v);
-      if (o === pl && Math.abs(d) < 0.07 && Math.abs(o.lat - r.lat) < 0.0275) want = o.lat > r.lat ? -LANE * 1.2 : LANE * 1.2;   // alongside yours: room to race
-    }
-    r.lat += (clamp(want, -HW + 0.008, HW - 0.008) - r.lat) * (1 - Math.exp(-h * 2.2)) + r.latV * h;   // and a knock carries it sideways
-    r.latV *= Math.exp(-h * HIT_SETTLE);
-    r.lat = clamp(r.lat, -HW - 0.005, HW + 0.005);
-    r.u += r.v / cur.ds[i] * h;
-    r.dist += r.v * h;
-    if (r.u >= M) { r.u -= M; r.lap++; }
-    // in a bend at speed the tail steps out, sooner and further for the drift artist; the body leans out of it
-    const pull = r.v * r.v * cur.K[i], flair = r.style === 'Drift artist' ? AI_DRIFT.artist : 1;
-    const aim = aiDrift(r, i, r.v, h, AI_DRIFT.from / flair, AI_DRIFT.angle * flair);
-    r.turn += (r.v * cur.K[i] - r.turn) * (1 - Math.exp(-h * AI_DRIFT.turnIn));
-    bodyStep(r.body, h, r.v, r.turn, aim, r.sliding, 0);
-    r.slip = r.body.beta;
-    r.roll += (clamp(pull * AI_DRIFT.roll.lean, -AI_DRIFT.roll.most, AI_DRIFT.roll.most) - r.roll) * (1 - Math.exp(-h * AI_DRIFT.roll.rate));
-    if (pl.down <= 0) carHit(r);
+  // The body on its springs: it rolls out of the bend and dips its nose under braking.
+  function sway(o, h) {
+    const c = o.car, S = CAR.sway;
+    o.alon += (c.ax - o.alon) * (1 - Math.exp(-h * 8));
+    o.alat += (c.ay - o.alat) * (1 - Math.exp(-h * 10));
+    o.rollV += (S.spring * (clamp(o.alat * S.roll, -S.most, S.most) - o.roll) - S.damp * o.rollV) * h;
+    o.roll += o.rollV * h;
+    o.pitch += (clamp(-o.alon * S.pitch, -S.dip, S.dip) - o.pitch) * (1 - Math.exp(-h * S.rate));
   }
-  // Your car against a rival's, each a box the size of a car. Where they overlap they are pushed apart across the side
-  // they overlap least on, and the blow, at the corner that hit, turns your car and slows one while it speeds the other.
-  const HIT_SETTLE = 4;                        // how fast a knocked rival's sideways drift dies away (a second)
-  function carHit(r) {
-    const at = trackAt(r.u), p = pl.p, lt0 = cross(at.p, at.t), rp = norm(add(at.p, scale(lt0, r.lat))), d0 = sub(rp, p);
-    if (dot(d0, d0) > 0.005625) return;         // too far apart for the two boxes to touch
-    if (Math.abs(at.e - trackAt(pl.u).e) > 0.03) return;    // one on a bridge, the other on the road under it
-    const [HL, HWc] = CAR.half, d = sub(d0, scale(p, dot(d0, p)));
-    const ha = pl.h, la = cross(p, ha), ht = norm(sub(at.t, scale(p, dot(at.t, p)))), lt = cross(p, ht);
-    const hb = add(scale(ht, Math.cos(r.slip)), scale(lt, Math.sin(r.slip))), lb = cross(p, hb);
-    let best = null;
-    for (const ax of [ha, la, hb, lb]) {
-      const reach = HL * (Math.abs(dot(ha, ax)) + Math.abs(dot(hb, ax))) + HWc * (Math.abs(dot(la, ax)) + Math.abs(dot(lb, ax)));
-      const gap = dot(d, ax), deep = reach - Math.abs(gap);
-      if (deep <= 0) return;                     // a side the boxes do not overlap on: no touch
-      if (!best || deep < best.deep) best = { n: gap < 0 ? scale(ax, -1) : ax, deep };
+  // An AI car off the road for good, in the water, facing back or stuck goes back on the road where it was, a little
+  // later in a race (and blinks as yours does); its place in the race and its laps stay.
+  // It takes the middle of the road or a side of it, whichever is furthest from the other cars; with a car on the
+  // spot, it waits for it to pass (unless `force`). Says whether it went back.
+  function putBackAi(o, st, others, force) {
+    const room = (lat) => { const p = norm(add(st.P[o.i], scale(st.B[o.i], lat))); return others.reduce((m, w) => (w === o || w.down > 0 ? m : Math.min(m, Math.hypot(...sub(w.p, p)))), 1); };
+    const lat = [0, LANE, -LANE].reduce((b, l) => (room(l) > room(b) ? l : b), 0);
+    if (!force && room(lat) < 0.06) return false;
+    const fresh = aiNewCar(st, o.i, lat, st.v[o.i] * 0.5);
+    for (const k of ['p', 'h', 'd', 'u', 'lat', 'car', 'v', 'think', 'act', 'wrong', 'stuck', 'charge', 'flips', 'boost', 'boostFor', 'padFor']) o[k] = fresh[k];
+    o.down = 0; o.roll = o.rollV = o.pitch = o.alat = o.alon = 0;
+    return true;
+  }
+  // A rival in the race: its AI at the wheel of a car like yours, as fast as yours at the most (`pace` of it, as its
+  // planet made it), a little slower or faster to stay in reach of you.
+  function runRival(r, h) {
+    if (r.blink > 0) r.blink -= h;
+    if (r.wait > 0) { r.wait -= h; return; }
+    if (r.down > 0) { r.down -= h; if (r.down <= 0) { if (putBackAi(r, cur, pl.down > 0 ? rivals : rivals.concat([pl]))) r.blink = 1; else r.down = 0.1; } return; }
+    const gap = progress(r) - progress(pl);
+    const band = gap > 110 ? 0.94 : gap > 40 ? 0.98 : gap < -110 ? 1.06 : gap < -40 ? 1.02 : 1;      // the field stays within reach
+    const done = rs.phase === 'done';
+    const go = aiDrive(r, cur, h, cur.vmax * 1.04 * r.pace * band, pl.down > 0 ? rivals : rivals.concat([pl]), AI_NET, done);
+    r.slip = r.car.ang;
+    sway(r, h);
+    if (go.back && !(done && go.back === 'stuck')) { r.down = 0.4; r.car.vx = r.car.vy = r.car.r = 0; }
+  }
+  // The cars against each other, each a box the size of a car: yours against each rival (a little heavier than yours),
+  // and the rivals against each other. A knock shakes the picture.
+  const close = (a, b) => dot(sub(a.p, b.p), sub(a.p, b.p)) < 0.006;    // near enough that a knock may have moved them
+  function bumps() {
+    for (let a = 0; a < rivals.length; a++) {
+      const r = rivals[a];
+      if (r.down > 0) continue;
+      if (pl.down <= 0) {
+        const vn = carsHit(pl, r, cur, CAR.hit.mass);
+        if (close(pl, r)) { locateOn(pl, cur); locateOn(r, cur); }
+        if (vn > 0) {
+          shake = Math.max(shake, Math.min(0.006, vn * 0.04));
+          if (vn > 0.02 && rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); }
+        }
+      }
+      for (let b = a + 1; b < rivals.length; b++) if (rivals[b].down <= 0) { carsHit(r, rivals[b], cur); if (close(r, rivals[b])) { locateOn(r, cur); locateOn(rivals[b], cur); } }
     }
-    const n = best.n, sg = (x) => (x < 0 ? -1 : 1);
-    // where they touch: their corner deepest into yours, if it is inside yours, else yours deepest into theirs
-    const theirs = sub(d, add(scale(hb, HL * sg(dot(hb, n))), scale(lb, HWc * sg(dot(lb, n)))));
-    const inside = Math.abs(dot(theirs, ha)) <= HL + 0.001 && Math.abs(dot(theirs, la)) <= HWc + 0.001;
-    const cp = inside ? theirs : add(scale(ha, HL * sg(dot(ha, n))), scale(la, HWc * sg(dot(la, n))));
-    pl.p = norm(add(p, scale(n, -best.deep * 0.5)));
-    pl.h = norm(sub(pl.h, scale(pl.p, dot(pl.h, pl.p))));
-    r.lat += dot(n, lt) * best.deep * 0.5;
-    r.u = (r.u + dot(n, ht) * best.deep * 0.5 / cur.ds[wrap(Math.floor(r.u))] + M) % M;
-    const c = pl.car, H = CAR.hit, x = dot(cp, ha), y = dot(cp, la), nx = dot(n, ha), ny = dot(n, la);
-    const vb = add(scale(ht, r.v), scale(lt, r.latV)), rvx = c.vx - c.r * y - dot(vb, ha), rvy = c.vy + c.r * x - dot(vb, la);
-    const vn = rvx * nx + rvy * ny;
-    if (vn <= 0) return;                         // already parting
-    const rn = x * ny - y * nx, j = (1 + H.give) * vn / (1 + 1 / H.mass + rn * rn / CAR.gyr);
-    const tx = -ny, ty = nx, rt = x * ty - y * tx, jt = clamp(-(rvx * tx + rvy * ty) / (1 + 1 / H.mass + rt * rt / CAR.gyr), -H.rub * j, H.rub * j);
-    c.vx += -j * nx + jt * tx; c.vy += -j * ny + jt * ty; c.r += (-rn * j + rt * jt) / CAR.gyr;
-    const J = sub(scale(n, j), scale(add(scale(ha, tx), scale(la, ty)), jt));   // the blow on theirs
-    r.v = Math.max(0, r.v + dot(J, ht) / H.mass);
-    r.latV += dot(J, lt) / H.mass;
-    r.body.r += clamp(dot(cross(sub(cp, d), J), p) / CAR.gyr / H.mass, -3, 3);
-    shake = Math.max(shake, Math.min(0.006, vn * 0.04));
-    if (vn > 0.02 && rs.clock - rs.bumpAt > 0.4) { rs.bumpAt = rs.clock; tell('bump'); }
   }
   function standings() {
     const rows = rivals.map((r) => ({ name: r.name, style: r.style, ai: true, dist: Math.max(0, r.dist) }));
@@ -2302,6 +2385,7 @@
     }
     drive(h);
     for (const r of rivals) runRival(r, h);
+    bumps();
     if (rs.clock - rs.hudAt >= 0.1 || rs.phase === 'done') {
       rs.hudAt = rs.clock;
       rs.hooks.hud(1 + rivals.filter((r) => r.dist > pl.dist).length, pl.dist, rs.left);
@@ -2309,6 +2393,10 @@
     if (rs.phase === 'done' && rs.t > 1.8 && !rs.told) { rs.told = true; rs.hooks.finish(standings()); }
   }
 
+  function rearMarks(o, k) {                    // one step of marks behind a car's rear tyres (k, k + 1 for which)
+    const l = cross(o.p, o.h), e = R + REAR.lift + trackAt(o.u).e;
+    [1, -1].forEach((s, n) => skids.mark(k + n, scale(norm(add(add(o.p, scale(o.h, -REAR.back)), scale(l, s * REAR.wide))), e), l));
+  }
   /* skid marks: dark streaks the rear tyres leave on the road in a slide; they fade in a few seconds */
   const REAR = { back: 0.01675, wide: 0.01025, lift: 0.0058 };   // the rear tyres: behind the car's middle and out to each side (planet radii), and the marks' height over the road
   const skids = (() => {
@@ -2329,7 +2417,7 @@
     const mesh = new T3.Mesh(g, m);
     mesh.frustumCulled = false;
     let next = 0;
-    const last = [null, null, null, null];        // your rear tyres, then the other car's on the first screen
+    const last = new Array(10).fill(null);        // your rear tyres, the other car's on the first screen, then the rivals'
     return {
       mesh, now,
       clear() { born.fill(-99); g.attributes.aBorn.needsUpdate = true; last.fill(null); now.value = 0; },
@@ -2421,7 +2509,7 @@
     playerCar.position.set(pl.p[0] * rr, pl.p[1] * rr, pl.p[2] * rr);
     poseCar(playerCar, calm ? 0 : pl.roll, calm ? 0 : pl.pitch, pl.steer);
     playerCar.visible = pl.down > 0 ? pl.fell : !(pl.blink > 0 && Math.floor(pl.blink * 10) % 2);
-    for (const r of rivals) { placeCar(r.obj, r.u, r.lat, r.slip); poseCar(r.obj, calm ? 0 : r.roll, 0, r.body.delta); }
+    for (const r of rivals) { showCar(r.obj, r, calm); r.obj.visible = r.down <= 0 && !(r.blink > 0 && Math.floor(r.blink * 10) % 2); }
 
     for (const v of veils) {                    // a cloud thins to nothing as it comes over the car, and still casts its shadow
       v.obj.getWorldPosition(wp);
@@ -2443,6 +2531,7 @@
         skids.mark(k, scale(norm(q), e), lft);
       });
       else skids.lift();
+      rivals.forEach((r, n) => { if (r.down <= 0 && Math.abs(r.lat) < HW && Math.abs(r.slip) > 0.17) rearMarks(r, 4 + n * 2); else skids.lift(4 + n * 2); });
     }
     trailT += dt;
     if (!rs.paused && trailT > 0.03 && pl.down <= 0) {
@@ -2495,10 +2584,9 @@
       else {
         // Keep the two cars in the middle of the planet's face: turn the planet back under them as they run (the AI's
         // car's own turn round the planet), and toward them by however far they are from the middle.
-        const at = trackAt(car.u);
-        fa.set(at.p[0], at.p[1], at.p[2]).applyQuaternion(globe.quaternion);
-        fb.set(at.t[0], at.t[1], at.t[2]).applyQuaternion(globe.quaternion);
-        target.crossVectors(fa, fb).multiplyScalar(-car.speed);
+        fa.set(car.p[0], car.p[1], car.p[2]).applyQuaternion(globe.quaternion);
+        fb.set(car.d[0], car.d[1], car.d[2]).applyQuaternion(globe.quaternion);
+        target.crossVectors(fa, fb).multiplyScalar(-car.v);
         aiCar.getWorldPosition(wp); playerCar.getWorldPosition(fc);
         wp.normalize().add(fc.normalize()).normalize();
         fb.copy(camera.position).normalize();
@@ -2551,8 +2639,9 @@
     if (!calm && cur && !build) duel(dt);
   }
   // The first screen's show: the AI's car and yours run the road nose to tail, drifting through the bends, now one
-  // leading and now the other (the one behind comes alongside to pass, then tucks back in). Each drives as the AI does
-  // in a race, on the same body over its tyres; both leave smoke and marks.
+  // leading and now the other (the one behind is let a little faster, and the AI behind the wheel passes). Both are
+  // driven by the AI, in the cars of a race: the same tyres, the same walls, and they knock into each other; both leave
+  // smoke and marks.
   function duel(dt) {
     const me = car.me, T = TANDEM;
     if (!me) return;
@@ -2560,31 +2649,23 @@
     skids.now.value += dt;
     let apart = cumAt(car.u) - cumAt(me.u);
     apart -= cur.L * Math.round(apart / cur.L);                       // how far the AI's car is ahead of yours, along the road
-    const lead = Math.sin(car.t * T.swap) * T.gap, side = smooth(T.pass, T.pass * T.close, Math.abs(apart));
-    const n = Math.ceil(dt / T.step), h = dt / n;
-    [[car, aiCar, 1, 2], [me, playerCar, -1, 0]].forEach(([c, obj, sgn, mk]) => {
-      const keep = clamp((lead - apart) * T.pull, -T.most, T.most) * sgn;
-      for (let k = 0; k < n; k++) {
-        const i = wrap(Math.floor(c.u)), f = c.u - Math.floor(c.u), K = cur.K[i];
-        const goal = (cur.v[i] + (cur.v[(i + 1) % M] - cur.v[i]) * f) * (1 + keep);
-        c.speed += clamp(goal - c.speed, -DRIVE.aiBrake * h, DRIVE.aiPower * h);
-        c.u = (c.u + c.speed / cur.ds[i] * h) % M;
-        const want = raceLine(i) + sgn * LANE * side;                 // one line through the bends; side by side to pass
-        c.lat += (want - c.lat) * (1 - Math.exp(-h * T.lane));
-        const pull = c.speed * c.speed * K, aim = aiDrift(c, i, c.speed, h, T.from, T.angle);
-        c.turn += (c.speed * K - c.turn) * (1 - Math.exp(-h * AI_DRIFT.turnIn));
-        bodyStep(c.body, h, c.speed, c.turn, aim, c.sliding, 0);
-        c.roll += (clamp(pull * AI_DRIFT.roll.lean, -AI_DRIFT.roll.most, AI_DRIFT.roll.most) - c.roll) * (1 - Math.exp(-h * AI_DRIFT.roll.rate));
+    const lead = Math.sin(car.t * T.swap) * T.gap, both = [car, me];
+    const n = Math.ceil(dt / T.step - 1e-6), h = dt / n;
+    for (let k = 0; k < n; k++) {
+      for (const [c, sgn] of [[car, 1], [me, -1]]) {
+        const keep = clamp((lead - apart) * T.pull, -T.most, T.most) * sgn;
+        const go = aiDrive(c, cur, h, cur.vmax * 1.04 * T.pace * (1 + keep), both);
+        sway(c, h);
+        if (go.back) putBackAi(c, cur, both, true);
       }
-      c.slip = c.body.beta;
-      placeCar(obj, c.u, c.lat, c.slip);
-      poseCar(obj, c.roll, 0, c.body.delta);
-      if (Math.abs(c.slip) > T.smoke) {                               // marks behind the rear tyres
-        const at = trackAt(c.u), b = cross(at.p, at.t), p = norm(add(at.p, scale(b, c.lat)));
-        const hd = norm(add(scale(at.t, Math.cos(c.slip)), scale(b, Math.sin(c.slip)))), lft = cross(p, hd);
-        [1, -1].forEach((s, k) => skids.mark(mk + k, scale(norm(add(add(p, scale(hd, -REAR.back)), scale(lft, s * REAR.wide))), R + REAR.lift + Math.max(0, at.e)), lft));
-      } else skids.lift(mk);
-    });
+      carsHit(car, me, cur);
+      if (close(car, me)) { locateOn(car, cur); locateOn(me, cur); }
+    }
+    for (const [c, obj, mk] of [[car, aiCar, 2], [me, playerCar, 0]]) {
+      c.slip = c.car.ang;
+      showCar(obj, c, false);
+      if (Math.abs(c.slip) > T.smoke && Math.abs(c.lat) < HW) rearMarks(c, mk); else skids.lift(mk);
+    }
     car.parked = me.u;
     smokeT += dt;
     if (smokeT < T.puff) return;
@@ -2616,7 +2697,7 @@
         const tg = raceTags[k], inTube = cur.tun[wrap(Math.floor(r.u))] > 0.5;
         tagPoint(r.obj, tg.at);
         const counted = (rs.phase === 'go' && rs.t > 0.7) || rs.phase === 'done';     // not while the count is up: on a short screen it would cover it
-        const seen = counted && !inTube && tg.at.y > hudEnd + U * 10 && tg.at.x > U * 8 && tg.at.x < W - U * 8;
+        const seen = counted && !inTube && r.down <= 0 && tg.at.y > hudEnd + U * 10 && tg.at.x > U * 8 && tg.at.x < W - U * 8;
         r.tag += ((seen ? tg.at.shown : 0) - r.tag) * (1 - Math.exp(-dt * 12));
         drawTag(tg.el, tg.at, r.tag);
       });
@@ -2655,7 +2736,7 @@
       for (const q of quarters) { const pl = cur.plan(q, area); pl.steps.forEach((f) => f()); cur.adopt(pl.st); }
       showPlanet(cur, false);
     },
-    show() { const a = cumAt(car.u) - cumAt(car.me.u); return { apart: a - cur.L * Math.round(a / cur.L), ai: [car.lat, car.slip, car.speed], me: [car.me.lat, car.me.slip, car.me.speed] }; },   // for tests
+    show() { const a = cumAt(car.u) - cumAt(car.me.u); return { apart: a - cur.L * Math.round(a / cur.L), ai: [car.lat, car.car.ang, car.v], me: [car.me.lat, car.me.car.ang, car.me.v] }; },   // for tests
     hourTo(h) { const g = hourAt(trackAt(car.parked).p); heav.th += (h - g.hour) * Math.PI / 12; sunAt(0); },   // for tests
     zoomTo(z, now) { zoomGoal = clamp(z, 0, zoomCap()); if (now) zoom = zoomGoal; },   // for tests
     face(p, roll) { const c = v3(p).normalize(); globe.quaternion.setFromUnitVectors(c, camera.position.clone().normalize()); if (roll) globe.quaternion.premultiply(dq.setFromAxisAngle(camera.position.clone().normalize(), roll)); qPrev.copy(globe.quaternion); omega.set(0, 0, 0); quietUntil = performance.now() + 1e9; },   // for tests
@@ -2678,7 +2759,7 @@
     keys(k) { rs.keys = k; },
     peek() {                                   // for tests
       return { zoom, near, closeOn, yaw, tilt: tiltNow, raceZoom, rpx: Rpx, fly: !!fly, tun: cur.tun[pl.i], deck: cur.E[pl.i], tally: rs.tally, phase: rs.phase, clock: rs.clock, left: rs.left, gates: rs.gates, lap: pl.lap, u: pl.u, lat: pl.lat, v: pl.v, beta: pl.beta, held: pl.held, steer: pl.car.s, drift: pl.car.drift, drifting: pl.drifting, off: pl.off, down: pl.down, charge: pl.charge, dist: pl.dist,
-        gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), slips: rivals.map((r) => +r.slip.toFixed(2)), px: [aiCar, playerCar, globe].map((o) => { o.getWorldPosition(wp).project(camera); return [Math.round((wp.x + 1) * W / 2), Math.round((1 - wp.y) * H / 2)]; }), duo: [car.slip, car.me ? car.me.slip : 0].map((x) => +x.toFixed(2)), me: pl.lap * M + pl.u,
+        gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), slips: rivals.map((r) => +r.slip.toFixed(2)), rv: rivals.map((r) => [+r.lat.toFixed(3), +r.v.toFixed(3), r.down > 0 ? 1 : 0, r.lap * M + r.u]), px: [aiCar, playerCar, globe].map((o) => { o.getWorldPosition(wp).project(camera); return [Math.round((wp.x + 1) * W / 2), Math.round((1 - wp.y) * H / 2)]; }), duo: [car.car.ang, car.me ? car.me.car.ang : 0].map((x) => +x.toFixed(2)), me: pl.lap * M + pl.u,
         front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
     }
   };

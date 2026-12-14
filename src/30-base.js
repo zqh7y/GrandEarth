@@ -64,32 +64,17 @@ const ROAD_SHAPE = { head: 68, least: 25, lead: 0.05, level: 0.3, reach: 0.75, t
 const LANE = 0.018;   // each car's offset from the middle of the track
 // How the cars drive. Speeds are in planet radii a second, pulls in radii a second squared.
 const DRIVE = {
-  grip: 0.5,          // the most sideways pull the tyres give while they grip (the AI cars' bodies; your car has its own, below)
-  slide: 0.71,        // the most they give in a drift, with the tail out
   power: 0.22,        // the engine's pull from standstill; it fades toward top speed
-  aiGrip: 0.36, aiPower: 0.15, aiBrake: 0.25,  // the AI drivers: a little more careful in the bends, on the same slick road
+  // the speed the road is timed at (its clock, the rivals' laps): a careful driver's pull in the bends, power and brakes
+  aiGrip: 0.36, aiPower: 0.15, aiBrake: 0.25,
   // a drift held this long (s) gives a boost when it ends, and held for `big` a bigger one: extra top speed (a share of
   // it), for how long
   charge: 0.45, big: 1.0, boost: { small: [0.12, 0.7], big: [0.22, 1.0] },
   pad: { lift: 0.2, time: 0.9 },   // a boost pad: extra top speed (a share of it), for how long
   rough: 0.5,         // off the road the top speed drops to this share
-  // The AI drivers' cars, and both cars on the first screen: the road picks where each travels, and its body turns over
-  // its tyres (per unit of mass): its front and rear axles' distance from its middle, how hard it is to
-  // turn (its radius of gyration, squared), the tyres' grip curve (how stiff, and how it falls away past its peak), how
-  // much load goes to the front under braking, and the most the body may turn off its travel before it is held.
-  body: { a: 0.016, b: 0.017, gyr: 0.0003, stiff: 6, shape: 1.45, transfer: 0.36, most: 1.15,
-    // in a drift the rear keeps this share of its grip, less for a moment as it breaks loose; how fast it lets go, and
-    // how fast it comes back (each a second)
-    rear: { slide: 0.6, kick: 0.45, kickTime: 0.14, drop: 40, back: 2.5 },
-    // the countersteer assist: how fast it closes on the angle, and on the turn that needs (each a second; in a drift, and
-    // gripping), the steering's lock and how fast it turns (radians, radians a second), and how long the driver takes to react (s)
-    assist: { drift: [6, 18], grip: [9, 22], lock: 0.8, rate: 8, react: 0.05,
-      // and the arcade's steadying hand on the turn (a second; in a drift, and gripping), so no slide whips the tail round
-      steady: [1.2, 4.5] },
-    // the angle a drift aims for, at the least and at the most the tyres pull; and a gripping car's, for each unit of pull
-    angle: [0.36, 0.78], grip: 0.16, slow: 0.075 },
-  // Your car, which you steer: a body on its tyres that goes where their grip pushes it. Its axles' distance from its
-  // middle and how hard it is to turn (as the AI's body above); half its length and width, wheels and all, for what it hits.
+  // Every car, yours and the AI drivers': a body on its tyres that goes where their grip pushes it. Its axles' distance
+  // from its middle and how hard it is to turn (its radius of gyration, squared); half its length and width, wheels and
+  // all, for what it hits.
   car: { a: 0.016, b: 0.017, gyr: 0.0003, half: [0.0275, 0.012],
     // the road is slick, like oil: the most sideways pull its tyres give; their grip curve, soft (a wide slip angle before
     // the peak) and falling well away past it, so a slide, once begun, wants to go on
@@ -133,20 +118,64 @@ const DRIVE = {
     // stiff and damped; it dips its nose by `pitch` for its braking, at most `dip`, taking it up at `rate` a second
     sway: { roll: 0.13, most: 0.1, spring: 90, damp: 5, pitch: 0.2, dip: 0.05, rate: 6 } }
 };
-// The AI drivers' drifts, nearly all the time: the least speed for one, how much of their grip a bend must ask before
-// the tail goes as far as the bend pulls, how much sooner (and further) the drift artist goes, and their angle for the
-// pull, as a share of a drift's widest. Out of a bend the slide runs on for `link` seconds; on a longer straight the tail
-// swings from side to side (manji) every `swing` seconds at `sway` of a drift's least angle, and `feint` seconds before
-// the next bend it is thrown the other way, to swing into it. turnIn: how fast (a second) an AI car's body takes up the
-// bend's turn; quicker, and a sharp bend spins it.
-// roll: the body leans out of a bend by `lean` for its pull, at most `most` (radians), taking it up at `rate` a second.
-const AI_DRIFT = { least: 0.1, from: 0.35, artist: 1.5, angle: 1.4, link: 0.9, swing: 1.3, sway: 0.8, feint: 0.4, turnIn: 4, roll: { lean: 0.11, most: 0.085, rate: 8 } };
+// The AI drivers: a small neural network at the wheel of the same car you drive. It looks `rate` times a second and
+// sees (in planet radii along the road) the bends at `bends`, where the road's middle lies at `aims`, and the nearest car
+// from `traffic[0]` behind to `traffic[1]` ahead; its layers' sizes. AI_NET holds its weights, learned by driving.
+const AI = { rate: 30, bends: [0.03, 0.07, 0.12, 0.18, 0.26, 0.36], aims: [0.04, 0.09, 0.16, 0.26], traffic: [-0.04, 0.16], layers: [25, 20, 12, 3] };
+const AI_NET = [
+  3.2224,.5167,.5349,-.0786,-1.647,-.3938,.2573,.1648,.3356,.4244,-.1439,-.305,-.3482,.2821,-.0382,.1822,-.0693,.4417,
+  .1471,.1058,.2176,.1053,-.474,-.0887,-.267,.4382,.3558,-4.2204,.2733,.3476,.212,.3951,.6402,-.1684,.1151,-.9084,
+  .0662,.5126,-1.3145,.2195,-1.9438,.305,.0448,-.4227,.0823,-.0659,.2701,-.2359,.4218,-.2833,1.9473,.5862,-1.1158,
+  .0536,1.7731,-.6369,-.2653,-.1956,-.44,-.0036,.1089,-.1653,.034,-.8304,-.4492,-1.1245,-.0935,-.2147,-.1565,.0068,
+  -.0433,.2711,-2.2524,4.5798,-1.8151,.0398,-.2409,-2.9622,.1164,1.7406,-.2094,-.2017,-.002,.0087,.113,.1697,-.1549,
+  1.1179,-1.4019,.2184,-.9041,-.1131,-.0573,-.5538,.0011,.3321,-.0449,-.0341,.046,-.2681,.415,-.2912,-2.8088,-.3434,
+  3.4283,-.7278,.2998,.1906,-1.9518,-.0498,-.008,.0751,.0921,-1.4889,.8083,-1.9024,-.0405,-.341,-.4181,.2443,.0151,
+  -.3188,.1833,-.6354,.6992,-.4327,.101,-1.8783,.3408,-8.3411,.364,-.3296,-.1564,-5.8494,-.4785,-.2359,-.2479,.0455,
+  .3378,-.0249,-.2533,.3803,.349,.3443,-.1039,.0318,.5116,-.3403,.29,-.4128,-1.8514,.3773,-.779,.041,-.4652,-.2007,
+  -.2493,.0864,.2886,-.1526,.5536,.1933,-.7419,-.4868,-.5488,-.9085,.4678,-.303,-.1364,-.0094,.1914,-.0605,-.1057,
+  .0689,.0311,-.4338,.3153,-.1631,.2487,-.6985,1.3832,1.9291,-.282,.1618,-.4071,1.2614,1.6101,-2.8528,.2014,-.4384,
+  -.511,.6845,-.1098,.6708,-.1477,.1504,.0661,.0836,-.2042,-.0141,1.1267,-.0048,.353,.1257,-.0607,-.4619,-.5193,.1552,
+  .0266,.0594,.0146,-.5122,-1.526,.7419,1.4198,-1.017,.8953,-.2028,-.0648,-.2969,.2492,-.3815,-.0421,-.429,.1221,
+  -.6352,.3483,-2.368,.2154,2.6383,.014,.1308,.5209,-.3881,.0514,.5406,.2686,-.5375,-1.0602,.3125,-1.6267,-.1565,.2247,
+  -.2926,-.0776,-.0876,.3947,.9794,5.3526,.4401,-.6503,-.3897,1.5804,-.211,-.2224,.2952,.0916,.2461,.7223,.0186,.7711,
+  .5619,-.0522,.5387,.5802,.2003,-.3481,.2298,.5081,.0288,-.0471,.2851,.3778,.8393,.0213,.1266,-.734,-.6564,-.3639,
+  .0881,-.8709,-.6844,-1.0354,.7016,.5338,-.7277,.0184,.0503,.2614,-.4952,-.2993,.007,.0091,-.7083,.0992,-.5205,-.0274,
+  -1.3439,-1.5687,-.6045,1.6387,.22,-2.6454,.3645,3.0497,.3558,-.2716,.3066,.4668,-.014,.452,-.2657,.0104,-1.015,.6864,
+  -1.0015,.0398,.1177,.2591,-.1492,.2325,.0303,-1.0955,.7235,-.8128,.6816,.1589,.3032,.1603,1.6685,-.3858,-.4264,-.146,
+  .0368,-.7118,.1198,.3398,.7149,.0987,-.1836,.0944,-.3456,-.1424,.6414,.0322,.0665,.2191,.439,.273,-.1212,-1.7724,
+  .4845,-.0207,.3245,-.1429,-.2448,-.2065,.0463,.2408,-.0729,-.449,-.1765,.2596,-.3994,.5623,.1056,-.0584,.1544,.843,
+  -.1483,.2344,.1239,-.1542,-.2196,.1081,.2945,-.1354,-4.4422,-.2198,4.034,-.15,-.5231,.4437,-.0292,.0157,-.1489,
+  -.6904,-1.0255,-1.829,.3092,-1.776,.0873,-.2482,-.9232,.3015,-.0651,-.6963,-.3499,-.5029,.282,3.4896,.6067,.3455,
+  .2422,.1585,-.1151,-.8425,.4298,-.4945,.1304,-.1336,-.394,-.0398,-.7722,.2053,-.304,.0468,.0861,.1355,-.0167,.072,
+  -.107,.2029,.2651,-.5288,.7507,-.1438,-1.6866,-.6606,2.1972,-.6303,-.054,-.7129,.6295,.316,-.5407,.0161,-.4976,
+  -.6994,.1345,-1.1159,-.1876,-.0197,-.3966,-.0318,-.2272,.2016,.6602,1.2892,.798,1.3978,.2159,2.5996,-.0679,-2.3778,
+  .186,-.3837,-.3677,-1.115,.2335,.0573,.9923,-.2071,.6682,-.5403,.6214,-.1702,.0018,-.3448,.0453,-.0459,.133,.0017,
+  -.179,-.0962,.3877,.4968,3.1979,.3153,-1.441,-.5346,.0028,-2.6531,.9724,.159,.8803,-.0009,.0149,.9277,-.5246,1.3045,
+  .0871,-.1915,1.0782,.1595,.1981,.5411,.8532,-2.3238,-.6884,-1.9261,-.7383,-.3302,-.9976,.2066,.1326,2.9776,.1309,
+  -2.2876,-.115,.2033,-.7485,-.2032,-1.1274,2.7934,.2894,-2.5675,-1.1386,-.7912,-.8186,-.9169,-.1594,-.0851,-.7384,
+  .3605,-.0403,2.0014,-1.4674,-1.573,-.2987,-1.0066,.3303,-.3568,-1.1734,1.1337,.2169,-1.2099,.0969,.1048,-.1186,
+  -.3214,.4567,.2913,.1985,-.2343,-.6976,1.4464,.8294,-.6204,.4943,-.2148,-.4979,-.1126,-.3113,2.1474,-.4009,-1.1168,
+  .367,-.0339,-.4216,-.7242,-.0477,.2746,-.739,-.2255,.3842,1.3275,.7118,-1.2652,.0952,-.1299,-.6715,.6583,.1681,2.424,
+  .0622,-1.8138,-.7599,-.5625,.2032,.2057,.066,1.3548,-.8011,-.4525,-1.5284,-1.576,.235,.0715,.1779,1.7043,.7706,
+  -.2449,-.9158,-.0878,-.8374,-.032,.0872,.6519,-.0875,.3753,-1.3537,.1702,-.2224,-1.6473,.2428,.0382,-.4435,-.4156,
+  -1.6996,-.1193,-.039,-.2454,-.0236,1.5056,-.8743,-1.3746,-.2291,.464,-.4583,.5633,-.0561,-1.798,-.6407,-1.6549,.7356,
+  -1.4501,.3594,.4355,.6589,-.359,.2019,-1.5908,-.0906,-.4836,-3.1971,-.1576,.8507,1.0684,-1.1417,-2.3174,1.9599,1.766,
+  1.3237,2.43,.9511,1.6373,-.0912,.2649,2.2079,.6079,-.5709,2.5935,.1834,-.7278,2.0091,1.443,1.3002,-2.6561,.0839,
+  .3741,-.2469,-1.2574,-.776,.9385,-.2125,.7142,-.3607,-.5368,.0231,.2609,.7376,-.4376,1.3248,-.0413,.2535,-.2821,
+  -.6216,.5741,.6072,.3723,-.1022,.4725,-1.4255,-1.1534,-2.1021,-.8835,-.0172,-.0585,1.887,-.5304,-.1812,.4698,-.4794,
+  .6372,-1.3233,-1.0879,-1.1547,.9021,-1.0273,.3456,1.1673,-.1983,.6676,-.1161,.6018,.3772,.2511,.1524,.1891,.1981,
+  .1006,-.4319,-.7648,-.0232,-.7991,-.1891,.3707,1.0566,.8747,3.2791,-2.1361,-1.742,-1.296,-2.7698,-1.0423,-1.4327,
+  -.2371,.2056,-3.2257,-.384,-.1951,-3.0059,.004,.5754,-1.6809,-1.6034,-.7304,2.2657,.337,.4187,.3481,-.2302,-.3424,
+  .6969,-.3344,-.3109,-.212,-.3893,.924,-1.0456,-.5106,.3214,-.8061,-.0148,-.3321,-.1024,-.1608,-.9654,-.4916,.4998,
+  -.7966,-.1864,.055,.4795,-.401,-.1974,-.3263,.8492,.3115,-.0987,.1244,-.3185,-.331,.4082,.2593,.2501,.0938,.5465,
+  .297,.1445,-.8274,.7841,-.2813,-4.1894,-2.1856,-4.5943,.3177,.0587,-.0295,-.4148,-.4397,.3935,-.0127,-.5574,1.2188,
+  -1.1399,-.9249,-1.1186,.8535,-.5067,.3112,.2788,-1.8165,-.9917,-.4761,-.5144,-1.6356,.2654,2.087,-3.4714
+];
 // The first screen's tandem: the two cars `gap` apart along the road, the lead changing hands every pi/`swap` seconds.
-// The one that should be further on drives faster by `pull` for each planet radius of the gap it is out, at most `most`
-// faster (shares of its speed), the one that should be behind as much slower; within `pass` of each other they come out side by side, fully by `close` of it. They drift
-// sooner (`from` of the grip) and wider (`angle`) than in a race, for the show; smoke and marks past `smoke` of slide.
-// Driven in steps of `step` seconds, a puff every `puff`, and they find their line at `lane` a second.
-const TANDEM = { gap: 0.07, swap: 0.15, pull: 1.2, most: 0.1, pass: 0.08, close: 0.7, from: 0.3, angle: 1.9, smoke: 0.17, step: 1 / 120, puff: 0.05, lane: 3 };
+// The one that should be further on may go faster by `pull` for each planet radius of the gap it is out, at most `most`
+// faster (shares of its top speed), the one that should be behind as much slower. `pace`: their top speed, a share of a
+// race's. Smoke and marks past `smoke` of slide; driven in steps of `step` seconds, a puff every `puff`.
+const TANDEM = { gap: 0.07, swap: 0.15, pull: 1.2, most: 0.1, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in

@@ -9,8 +9,9 @@ Open `index.html` in a browser. It is one self-contained page; it loads three.js
 so it needs a connection.
 
 - **First screen:** drag to spin the planet, scroll or pinch to zoom. Zoom all the way in to ride behind your car.
-  Your car and the AI's drift round the road together while you watch, and the planet turns to keep them in its
-  middle (spin it yourself and it waits a few seconds before it follows them again).
+  Your car and an AI rival drift round the road together while you watch, both driven by the trained AI driver, and
+  the planet turns to keep them in its middle (spin it yourself and it waits a few seconds before it follows them
+  again).
 - **Race:** press Race. The camera keeps your car in the middle of the picture, clear of your thumbs. Hold the left
   or right half of the screen to steer (or the arrow keys, A and D). Turn at speed
   and the tail steps out into a drift: keep steering into the bend to hold the slide and tighten the line. Let go and
@@ -33,8 +34,13 @@ so it needs a connection.
   ordinary bend, the tail steps out easily and the grip comes back slowly, the brakes bite less, and the body floats
   on its springs. A countersteer assist holds the drift angle you ask for, and a steadying hand keeps a drift's line
   where you steer it, so the slides stay catchable. Drifting is the quick way round: the cars are sideways about nine
-  tenths of the time, the AI's swinging from side to side on the straights.
+  tenths of the time.
 - Car-shaped collisions: a corner that clips a wall or another car turns your car, and knocks theirs aside.
+- Trained AI drivers: every AI car is a small neural network at the wheel of a car exactly like yours (same tyres,
+  same walls, same bumps). It sees its speed and slide, where it is on the road, the bends and the road ahead, the
+  walls, and the nearest car. It learned first by copying a drifting autopilot, then by evolution on 26 planets for
+  100 minutes. Against that autopilot it is 11% faster, bumps other cars less than half as often, never needs putting
+  back on the road, steers five times more smoothly, and drifts 91% of the time. See `train/`.
 - AI rivals, bridges and tunnels, boost pads, villages with people, animals, boats, a sun and moon with day and night
   that change as you drive round the planet.
 
@@ -50,3 +56,5 @@ Test switches go after `#` in the address, for example `index.html#debug&bot&spe
 `bot` (an autopilot drives; `bot=drift` drifts), `speed=N` (the race runs N times faster), `area=N` (the country
 changes every N seconds),
 `debug` (exposes `window.pebble` for scripted checks).
+
+Training the AI drivers: the scripts and their results are in `train/` (`train/README.md`).
