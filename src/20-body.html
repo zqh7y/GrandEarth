@@ -1,8 +1,9 @@
 </style>
 </head>
 <body>
+<div class="frame" id="frame">
 <div class="stage" id="stage">
-  <canvas id="scene" tabindex="0" role="img" aria-label="A tiny colourful planet with a race track around it. Drag it, or use the arrow keys, to spin it. Pinch, scroll, or press plus and minus to zoom; zoom all the way in to stand behind your car."></canvas>
+  <canvas id="scene" tabindex="0" role="img" aria-label="A tiny colourful planet with a race track around it. Drag it, or use the arrow keys, to spin it. Pinch, scroll, or press plus and minus to zoom; zoom all the way in to stand behind your car. Tap it, or press Enter, to race."></canvas>
 
   <svg class="sketch" id="sketch" aria-hidden="true"><path class="ghost is-gone" id="sketchGhost" d="" pathLength="1"/><path id="sketchPath" d=""/></svg>
 
@@ -57,25 +58,9 @@
         </button>
       </div>
       <h2 class="planet-name" id="planetName">Planet</h2>
-      <dl class="stats">
-        <div><dt>Best run</dt><dd><span id="bestLap">0.00 km</span><small id="bestBy">AI</small></dd></div>
-        <div><dt>Road</dt><dd id="lapLen">0.00 km</dd></div>
-        <div><dt>Local time</dt><dd><span id="localTime">--:--</span><small id="dayPart">On the grid</small></dd></div>
-      </dl>
     </section>
   </main>
 
-  <footer class="actions" id="actions">
-    <button class="primary" id="race" type="button">
-      Race
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg>
-    </button>
-    <nav class="links" aria-label="Menu">
-      <button type="button" data-sheet="garage">Garage</button>
-      <button type="button" data-sheet="rivals">Rivals</button>
-      <button type="button" data-sheet="records">Records</button>
-    </nav>
-  </footer>
 
   <div class="tag is-you" id="tagYou" aria-hidden="true"><i></i>YOU</div>
   <div class="tag" id="tagAi" aria-hidden="true"><i></i><span id="tagAiText">AI</span></div>
@@ -93,6 +78,16 @@
 
   <p class="toast" id="toast" role="status" aria-live="polite"></p>
   <p class="sr-only" id="live" role="status" aria-live="polite"></p>
+</div>
+
+<!-- Swiped to the side: the planet's screen steps aside (its right edge still showing) and a window floats beside it -->
+<section class="space" id="space" aria-label="Window" inert>
+  <button class="peek" id="peek" type="button" aria-label="Back to the planet"></button>
+  <div class="window" id="window">
+    <div class="window-pane" id="windowPane" tabindex="-1" role="region" aria-label="Empty window"></div>
+    <button class="window-bar" id="windowBar" type="button" aria-label="Move window. Arrow keys move it"></button>
+  </div>
+</section>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>

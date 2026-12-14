@@ -28,6 +28,10 @@
   --veil:calc(var(--u) * 16);
   --measure:44ch;
   --dim:.45;
+  --aside:.6;            /* swiped aside, the share of the screen the window gets; the planet keeps the rest */
+  --aside-shrink:.06;
+  --aside-turn:-35deg;   /* the window swings in, as if you turned your head to it */
+  --depth:calc(var(--u) * 300);
   --press:.985;
   --drop:.6;
   --hair:1px solid var(--line);
@@ -96,28 +100,46 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 [hidden]{display:none !important}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* ---------- stage ---------- */
-.stage{
+/* ---------- frame: the screen. The planet's stage fills it, and steps aside (--pan 0 to 1) for the window ---------- */
+@property --pan{syntax:'<number>';inherits:true;initial-value:0}
+.frame{
+  --pan:0;
   position:relative;
   height:100%;
   aspect-ratio:9 / 16;
   max-width:100%;
+  background:var(--backdrop);
+  overflow:hidden;
+  container-type:size;
+  isolation:isolate;
+  user-select:none;
+  -webkit-user-select:none;
+  transition:--pan var(--slow) var(--ease-out);
+}
+.frame.is-moving{transition:none}                      /* under the finger */
+
+/* ---------- stage ---------- */
+.stage{
+  position:absolute;inset:0;
+  border-radius:inherit;
   background:var(--paper);
   overflow:hidden;
   container-type:size;
   display:grid;
-  grid-template-rows:auto 1fr auto;
+  grid-template-rows:auto 1fr;
   isolation:isolate;
-  user-select:none;
-  -webkit-user-select:none;
+  transform-origin:100% 50%;                           /* aside, its right edge stays on the screen's left */
+  transform:translateX(calc(var(--pan) * var(--aside) * -100%)) scale(calc(1 - var(--pan) * var(--aside-shrink)));
+  transition:border-radius var(--quick) ease;
 }
+.frame.is-moving .stage,.frame.is-away .stage{border-radius:var(--radius-sheet)}
 @media (min-width:600px) and (min-height:600px){
   body{padding:calc(var(--u) * 5)}
-  .stage{border-radius:var(--radius-frame);box-shadow:var(--shadow-frame)}
+  .frame{border-radius:var(--radius-frame);box-shadow:var(--shadow-frame)}
 }
 @media (max-height:559px){
   body{overflow-y:auto}
-  .stage{height:var(--stage-min);flex:none}
+  .frame{height:var(--stage-min);flex:none}
 }
 
 #scene{
@@ -165,8 +187,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .stage.is-racing{height:100%;aspect-ratio:auto;width:calc(var(--stage-min) * 9 / 16)}   /* the race needs no minimum height: it fits the window */
 }
 
-.top,.mid,.actions{position:relative;z-index:1;pointer-events:none}
-.top button,.mid button,.actions button{pointer-events:auto}
+.top,.mid{position:relative;z-index:1;pointer-events:none}
+.top button,.mid button{pointer-events:auto}
 
 /* ---------- top bar ---------- */
 .top{
@@ -253,7 +275,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   text-align:center;color:var(--mute);
 }
 
-.info{padding:0 var(--gutter);display:grid;gap:calc(var(--u) * 2);position:relative}
+.info{padding:0 var(--gutter) max(calc(var(--u) * 4), env(safe-area-inset-bottom));display:grid;gap:calc(var(--u) * 2);position:relative}   /* the foot of the screen: as the page's other edges */
 .info::before{                                        /* the planet is bigger than the free space: it fades out under the info */
   content:"";position:absolute;z-index:-1;
   inset:calc(var(--veil) * -1) 0 -100vh;
@@ -316,11 +338,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .hud{padding:calc(var(--u) * 2) var(--gutter) 0}
 .hud .stats{grid-template-columns:1fr 1.4fr 1.4fr}
 
-/* ---------- actions ---------- */
-.actions{
-  padding:calc(var(--u) * 4) var(--gutter) max(calc(var(--u) * 4), env(safe-area-inset-bottom));
-  display:grid;gap:calc(var(--u) * 2);
-}
+/* ---------- the race sheets' buttons ---------- */
 .primary{
   height:calc(var(--u) * 14);
   padding:0 calc(var(--u) * 6) 0 calc(var(--u) * 7);
@@ -365,6 +383,53 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .tag i{width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--ink)}
 .tag.is-you{translate:-50% calc(var(--u) * 3)}
 .tag.is-you i{background:var(--accent)}
+
+/* ---------- the window beside the planet, as in a headset: a floating pane with a bar under it to move it by ---------- */
+.space{
+  position:absolute;inset:0;z-index:1;
+  pointer-events:none;
+  touch-action:none;
+  perspective:var(--depth);
+}
+.frame.is-away .space{pointer-events:auto}
+.peek{
+  position:absolute;left:0;top:0;bottom:0;
+  width:calc((1 - var(--aside)) * 100%);
+  border-radius:var(--radius-sheet);
+  cursor:pointer;
+}
+.peek:focus-visible{outline-offset:calc(var(--u) * -2)}
+.window{
+  position:absolute;top:0;bottom:0;
+  left:calc((1 - var(--aside)) * 100% + var(--u) * 4);right:calc(var(--u) * 4);
+  display:grid;align-content:center;justify-items:center;
+  pointer-events:none;
+  transform:translateX(calc((1 - var(--pan)) * var(--aside) * 100cqw)) translate(var(--wx, 0px), var(--wy, 0px)) rotateY(calc((1 - var(--pan)) * var(--aside-turn)));
+}
+.window > *{pointer-events:auto}
+.window-pane{
+  width:100%;
+  aspect-ratio:3 / 4;
+  background:var(--paper);
+  border-radius:var(--radius-sheet);
+  box-shadow:var(--shadow-frame);
+}
+.window-pane:focus-visible{outline-offset:var(--u)}
+.window-bar{
+  width:calc(var(--u) * 24);height:var(--tap);
+  display:grid;place-items:center;
+  cursor:grab;touch-action:none;
+}
+.window-bar::before{
+  content:'';
+  width:calc(var(--u) * 12);height:calc(var(--u) * 2);
+  border-radius:var(--pill);
+  background:var(--mute);
+  opacity:var(--dim);
+  transition:opacity var(--fast) ease;
+}
+.window-bar:hover::before,.window-bar.is-held::before{opacity:1}
+.window-bar.is-held{cursor:grabbing}
 
 /* ---------- sheet ---------- */
 .scrim{position:absolute;inset:0;z-index:5;background:var(--scrim);animation:fade-in var(--quick) ease}
@@ -412,26 +477,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .stage.is-racing .sheet{max-height:var(--sheet-max-race)}
 .sheet-actions{display:grid;gap:calc(var(--u) * 2);margin-top:calc(var(--u) * 4)}
-.paints{border:0;margin:0;padding:calc(var(--u) * 3) 0 0;border-top:var(--hair)}
-.paints legend{
-  padding:0;margin-bottom:calc(var(--u) * 3);
-  font:var(--type-label);letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--mute);
-  float:left;width:100%;
-}
-.paint-grid{clear:both;display:grid;grid-template-columns:repeat(2,1fr);gap:calc(var(--u) * 2)}
-.paint{
-  position:relative;
-  display:flex;align-items:center;gap:calc(var(--u) * 2);
-  height:var(--tap);
-  padding:0 calc(var(--u) * 3);
-  border:var(--hair);border-radius:var(--pill);
-  font:var(--type-link);
-  cursor:pointer;
-}
-.paint input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
-.paint i{width:calc(var(--u) * 4);height:calc(var(--u) * 4);border-radius:50%;background:var(--c)}
-.paint:has(input:checked){border-color:var(--ink)}
-.paint:has(input:focus-visible){outline:var(--focus);outline-offset:var(--u)}
 
 /* ---------- toast ---------- */
 .toast{

@@ -1,7 +1,7 @@
 /* ---------- the run: endless road beside this planet's AI drivers, against the clock ---------- */
-const raceBtn = $('#race'), pauseBtn = $('#pause'), hud = $('#hud'), countEl = $('#count');
+const pauseBtn = $('#pause'), hud = $('#hud'), countEl = $('#count');
 const racePos = $('#racePos'), raceDist = $('#raceDist'), raceLeft = $('#raceLeft'), raceBest = $('#raceBest'), raceGates = $('#raceGates');
-const menuParts = [$('.info'), $('#actions')];
+const menuParts = [$('.info')];
 const MENU_LABEL = canvas.getAttribute('aria-label');
 const RACE_LABEL = 'The run, seen from behind your car. Hold the left or right half of the picture, or the arrow keys, to steer; turn hard at speed and the car drifts. Both halves, or the down arrow, brake; the space bar is the handbrake. Reach each checkpoint before the clock runs out.';
 const CUT_MS = parseFloat(getComputedStyle(stage).getPropertyValue('--fast')) * 1000 || 120;
@@ -199,7 +199,7 @@ function endRace() {
 }
 function quitRace(then) {
   closeSheet(true);
-  cut(() => { endRace(); if (typeof then === 'function') then(); else raceBtn.focus(); });
+  cut(() => { endRace(); if (typeof then === 'function') then(); else canvas.focus({ preventScroll: true }); });
 }
 function pauseRace() {
   if (!racing || raceOver || sheet.open) return;
@@ -209,11 +209,13 @@ function pauseRace() {
   openSheet('pause', canvas);          // back to the picture afterwards, so the keys drive at once
 }
 
-// The two rows of buttons at the foot of a race sheet: one main action, and the links, as on the first screen.
+// The two rows of buttons at the foot of a race sheet: one main action (with the arrow), and the links.
+const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg>';
 function sheetActions(mainText, mainDo, navLabel, links) {
   const box = make('div', 'sheet-actions'), main = make('button', 'primary'), nav = make('nav', 'links');
   main.type = 'button';
-  main.append(mainText, raceBtn.querySelector('svg').cloneNode(true));
+  main.append(mainText);
+  main.insertAdjacentHTML('beforeend', ARROW);
   main.addEventListener('click', mainDo);
   nav.setAttribute('aria-label', navLabel);
   for (const [text, act] of links) {
@@ -253,28 +255,25 @@ SHEETS.result = {
     frag.append(make('p', 'sheet-note', note), list, sheetActions('Run again', restartRace, 'After the run', [
       ['Back to planet', quitRace],
       ['New planet', () => quitRace(() => { newBtn.focus(); newBtn.click(); })],
-      ['Records', () => quitRace(() => openSheet('records', $('[data-sheet="records"]')))]
+      ['Records', () => quitRace(() => openSheet('records', canvas))]
     ]));
     return frag;
   },
   dismiss: quitRace
 };
 
-raceBtn.addEventListener('click', startRace);
+function onPlanetTap() { if (!racing && !sheet.open) startRace(); }   // the planet is the way in to a race
 pauseBtn.addEventListener('click', () => { blip(500, 0.06); pauseRace(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRace(); });
 window.addEventListener('blur', dropKeys);
 
-document.querySelectorAll('[data-sheet]').forEach((btn) => {
-  btn.addEventListener('click', () => { blip(600, 0.06); openSheet(btn.dataset.sheet, btn); });
-});
 $('#sheetClose').addEventListener('click', closeSheet);
 scrim.addEventListener('click', closeSheet);
 
 // Keys: Escape closes a sheet or pauses; in a race the arrow keys (or A, D and S) steer and brake, the space bar is the handbrake.
 document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && swallowSpace) { e.preventDefault(); return; }
-  if (e.key === 'Escape') { if (sheet.open) closeSheet(); else if (drawingOn) { if (!building) drawMode(false); } else pauseRace(); return; }
+  if (e.key === 'Escape') { if (away) goAside(false); else if (sheet.open) closeSheet(); else if (drawingOn) { if (!building) drawMode(false); } else pauseRace(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) { dropKeys(); return; }   // a shortcut, not driving; and a key let go under Cmd sends no keyup
   if (!racing || raceOver || sheet.open) return;
   if ((e.key === 'p' || e.key === 'P') && !e.repeat) { pauseRace(); return; }

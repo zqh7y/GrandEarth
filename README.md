@@ -8,26 +8,28 @@ drifting you steer yourself. Web preview of a game planned for Google Play.
 Open `index.html` in a browser. It is one self-contained page; it loads three.js (r128) and two fonts from public CDNs,
 so it needs a connection.
 
-- **First screen:** drag to spin the planet, scroll or pinch to zoom. Zoom all the way in to ride behind your car.
+- **First screen:** just the planet, its name, the pencil and the sound button. Drag to spin the planet, scroll or
+  pinch to zoom. Zoom all the way in to ride behind your car.
   Your car and an AI rival drift round the road together while you watch, both driven by the trained AI driver, in
   tandem like a drift event: neither keeps to a lane of its own; one leads and the other chases close behind on the
   same line, drifting at the same angle without touching, and every so often they swap places. The planet turns to
   keep them in its middle (spin it yourself and it waits a few seconds before it follows them again).
-- **Race:** press Race. The camera keeps your car in the middle of the picture, clear of your thumbs. Hold the left
+- **Race:** tap the planet (or press Enter). The camera keeps your car in the middle of the picture, clear of your thumbs. Hold the left
   or right half of the screen to steer (or the arrow keys, A and D). Turn at speed
   and the tail steps out into a drift: keep steering into the bend to hold the slide and tighten the line. Let go and
   the slide runs on, straight, to the next bend; hold the other side and the car swings over into a drift that way.
   Each drift you end or swing out of gives a boost. Hold both halves (or the down arrow, S) to brake; Space is the
   handbrake. Reach each checkpoint before the clock runs out. P or Escape pauses.
 - **The first time:** the planet has land and no road yet. Draw your race track on it: a faded example loop shows
-  how, and Race waits (it says so) until there is a track.
+  how, and a race waits (it says so) until there is a track.
 - **Draw your road:** tap the pencil, just left of the sound button, and draw a closed loop with your finger across
   the top half of the screen. In about a second you see the AI tidy your line into a race track: the wobbles
   straightened, each corner rounded for a drift, and an O you drew in it widened until a car can drift round it (with
   a bridge where the road crosses itself). The AI reads a drawing a few ways and shows them as small shapes right
   under your drawing: **Drift track** (straights and rounded corners), **Just as drawn** (close to your line, small
   curls kept) and **Fast and flowing** (big smooth sweeps); ones that come out alike are shown once. Point at a shape
-  (or move to it with Tab) to see it big; tap the one you meant and the AI builds it, or just draw again. However
+  (or move to it with Tab) to see it big; tap the one you meant and the AI builds it, or just draw again (a tap
+  elsewhere changes nothing). However
   small you draw it, the track is laid round the whole planet, and the AI builds the road and a world
   that fits it all the way round: land along the road and in the loop it closes, sea further out with islands, and the
   villages and woods on that land. Draw anything you like: spirals, flowers, stars, knots, letters, zigzags, a loop
@@ -40,6 +42,11 @@ so it needs a connection.
   drawing.
 - **New planet:** choose: draw the track yourself on a new planet's bare land, or let the AI make the whole planet,
   with its own road.
+- **The window beside the planet:** swipe left on the sky around the planet or on its name (or two fingers sideways on
+  a trackpad). The planet's screen steps aside, its right edge still showing on the left, and a window swings in beside
+  it, floating like an app in a VR headset; drag the bar under it to move it anywhere. It is empty for now. Tap the
+  planet's edge, swipe back, or press Escape to return. A drag on the planet itself still spins it.
+- **After a race:** run again, back to the planet, a new planet, or your records.
 
 ## What is in it
 

@@ -1476,6 +1476,19 @@
     globe.quaternion.premultiply(dq.setFromAxisAngle(AX, ax)).premultiply(dq.setFromAxisAngle(AY, ay)).normalize();
   };
   const apart = () => { const [a, b] = [...pts.values()]; return Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])); };
+  const TAP = { turn: 0.01, ms: 350, still: 0.6 };   // a tap: the planet hardly turned, soon let go, and was not spinning
+  // Is the planet (its land, and a little above it) under this point of the screen? Off it, on the sky or the name, a
+  // sideways drag swipes the window in beside the planet; on it, the drag spins the planet as ever.
+  const rayD = new T3.Vector3(), rayC = new T3.Vector3();
+  const onGlobe = (x, y) => {
+    const r = canvas.getBoundingClientRect();
+    rayD.set((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+    globe.getWorldPosition(rayC).sub(camera.position);
+    const b = rayC.dot(rayD), c = rayC.lengthSq() - (R * 1.04) ** 2;
+    return b > 0 && b * b >= c;
+  };
+  const swipeSpot = (x, y) => { const r = $('.info').getBoundingClientRect(); return (r.height > 0 && y >= r.top) || !onGlobe(x, y); };
+  let tapStill = false;
   canvas.addEventListener('pointerdown', (e) => {
     if (mode === 'race') {                     // a finger on the left half steers left, on the right half right
       holds.set(e.pointerId, half(e.clientX));
@@ -1488,13 +1501,16 @@
     if (pts.size === 2) {                      // a second finger: the two pinch to zoom, and the spin stops where it is
       pinch = { d: apart(), z: zoomGoal };
       dragId = null;
+      swipeCancel();
       omega.set(0, 0, 0);
       return;
     }
     if (dragId !== null || pinch) return;      // a third finger, or one left over from a pinch, does nothing
+    tapStill = omega.length() < TAP.still;       // a finger that only stops the planet spinning is no tap
     dragId = e.pointerId; dragTurn = 0; focus = null;
     lastX = e.clientX; lastY = e.clientY; lastT = dragT0 = performance.now();
     omega.set(0, 0, 0);
+    if (canAside() && swipeSpot(e.clientX, e.clientY)) swipeStart(e.clientX, e.clientY, 0);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (holds.has(e.pointerId)) { holds.set(e.pointerId, half(e.clientX)); return; }   // a finger slid over the middle steers the other way
@@ -1504,6 +1520,7 @@
       return;
     }
     if (e.pointerId !== dragId) return;
+    if (swipe && swipeMove(e.clientX, e.clientY) !== 'no') return;   // sideways: the window; not yet clear: wait; else a spin
     const now = performance.now(), dt = Math.max(0.008, (now - lastT) / 1000);
     if (closeOn) {                             // down by the car, a sideways drag walks the camera round it
       yawGoal += (e.clientX - lastX) / W * Math.PI * 1.2;
@@ -1524,7 +1541,9 @@
     if (pinch) { if (!pts.size) pinch = null; return; }
     if (e.pointerId !== dragId) return;
     dragId = null;
+    if (swipeEnd()) return;                    // swiped: the window, or back
     if (dragTurn > 0.3) onTurned();
+    if (tapStill && dragTurn < TAP.turn && performance.now() - dragT0 < TAP.ms) { onPlanetTap(); return; }   // a tap: race
     if (closeOn || performance.now() - lastT > 90) omega.set(0, 0, 0);
     omega.clampLength(0, 12);
     quietUntil = performance.now() + 4500;
@@ -1537,11 +1556,13 @@
     if (pinch) { if (!pts.size) pinch = null; return; }
     if (e.pointerId !== dragId) return;
     dragId = null;
+    swipeCancel();
     omega.set(0, 0, 0);
   });
   canvas.addEventListener('contextmenu', (e) => { if (mode === 'race') e.preventDefault(); });   // a long press is a long turn
   // The wheel zooms, and so does a pinch on a trackpad; a page that scrolls keeps its plain wheel.
   canvas.addEventListener('wheel', (e) => {
+    if (mode !== 'race' && !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); asideWheel(e.deltaX); return; }   // two fingers sideways on a trackpad: the window
     const page = document.scrollingElement || document.documentElement;
     if (!e.ctrlKey && page.scrollHeight > page.clientHeight + 1) return;
     e.preventDefault();
@@ -1559,6 +1580,7 @@
       return;
     }
     if (mode === 'race') return;
+    if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); onPlanetTap(); return; }
     if (closeOn) {                             // by the car, left and right walk round it
       const turn = { ArrowLeft: -0.5, ArrowRight: 0.5 }[e.key];
       if (turn) { e.preventDefault(); yawGoal += turn; }
@@ -1780,7 +1802,6 @@
     return { hour: ((12 - phi * 12 / Math.PI) % 24 + 24) % 24, up };
   }
   const hourAt = (p) => hourOf(skyP.set(p[0], p[1], p[2]), sunL);
-  let clockAt = 0;
   // Each frame: the light turns with the sun; the sky round the camera, the sun's disc and the moon are put in place.
   // down: how far the view is down at the car (0 on the first screen, 1 in the race), as the camera moves between them.
   function skyFrame(dt, down) {
@@ -1833,11 +1854,6 @@
     moonBall.material.opacity = moonShown;
     moonBall.visible = moonShown > 0.002; sunDisc.visible = sunDisc.material.opacity > 0.002;
     moonBall.material.transparent = moonShown < 0.999;
-    if ((clockAt -= dt) <= 0 && cur) {          // the hour at your car, for the page, a few times a second
-      clockAt = 0.25;
-      const at = hourAt(mode === 'race' ? pl.p : trackAt(car.parked).p);
-      onClock(at.hour, at.up);
-    }
   }
 
   /* ---------- the race: the planet rolls under a camera that rides behind your car ---------- */

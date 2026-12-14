@@ -56,9 +56,6 @@ function renderInfo() {
   $('#planetNo').textContent = planet.seed;
   $('#planetKind').textContent = kindOf(planet);
   $('#planetName').textContent = planet.name;
-  $('#bestLap').textContent = roadless ? '-.-- km' : formatKm(bestRunOf(planet));
-  $('#bestBy').textContent = roadless ? 'Draw your track' : bestRunOf(planet) > planet.parKm ? 'You' : planet.rivals[0].name + ', AI';
-  $('#lapLen').textContent = formatKm(roadless ? 0 : planet.lengthKm);
   $('#tagAiText').textContent = planet.rivals[0].name + ' · AI';
 }
 function applyPaint() {
@@ -79,14 +76,10 @@ function setStatus(mode, text, num) {
   if (text != null && hintText.textContent !== text) hintText.textContent = text;
   if (hintNum.textContent !== (num || '')) hintNum.textContent = num || '';
 }
-// On a short window the page scrolls, and there the wheel zooms only with Ctrl held (see the view's wheel handler).
-const restHint = () => {
-  if (matchMedia('(pointer: coarse)').matches) return 'Drag to spin, pinch to zoom';
-  const page = document.scrollingElement || document.documentElement;
-  return page.scrollHeight > page.clientHeight + 1 ? 'Drag to spin, Ctrl + scroll to zoom' : 'Drag to spin, scroll to zoom';
-};
+// The planet is the way in to a race: a tap on it (a click, or Enter) starts one. Till you have turned it, it says so too.
+const restHint = () => (matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click') + ' the planet to race' + (hintDone ? '' : ', drag to spin');
 const gatesText = (n) => n + (n === 1 ? ' checkpoint' : ' checkpoints');
-const CLOSE_HINT = 'Drag to look around';
+const CLOSE_HINT = 'Tap to race, drag to look around';
 let closeView = false;
 let drawingOn = false;           // the pencil is on: a finger draws a road on the top half
 const DRAW_HINT = 'Draw a loop', FIRST_HINT = 'Draw your race track', PENCIL_HINT = 'Tap the pencil to draw your track';
@@ -95,31 +88,19 @@ function restStatus() {
   if (drawingOn) setStatus('draw', roadless ? FIRST_HINT : DRAW_HINT, '');
   else if (roadless) setStatus('draw', PENCIL_HINT, '');
   else if (closeView) setStatus('hint', CLOSE_HINT, '');
-  else if (hintDone) setStatus('off');
   else setStatus('hint', restHint(), '');
 }
-window.addEventListener('resize', () => {       // the window grew or shrank past the point where the page scrolls
-  if (statusMode === 'hint' && !closeView && hintText.textContent.startsWith('Drag to spin') && hintText.textContent !== restHint()) restStatus();
-});
 function onClose(on) {           // the view came down behind your car, or went back up
   closeView = on;
   stage.classList.toggle('is-close', on);
   if (on ? statusMode === 'off' || statusMode === 'hint' : statusMode === 'hint' && hintText.textContent === CLOSE_HINT) restStatus();
 }
-// The hour where your car waits on the grid: the planet has its own day, so each place on it has its own time.
-const localTime = $('#localTime'), dayPart = $('#dayPart');
-function onClock(hour, up) {
-  const h = Math.floor(hour), m = Math.floor((hour - h) * 60);
-  const time = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'), part = up < -0.2 ? 'Night' : up < 0.1 ? (hour < 12 ? 'Dawn' : 'Dusk') : 'Day';
-  if (localTime.textContent !== time) localTime.textContent = time;
-  if (dayPart.textContent !== part) dayPart.textContent = part;
-}
 function onSpin(speed) { setStatus('spin', 'Spinning', Math.round(speed * 60 / TAU) + ' rpm'); }
 function onSpinEnd() { if (statusMode === 'spin') restStatus(); }
-function onTurned() {            // the player has turned the planet by hand or by key: the hint has done its job
+function onTurned() {            // the player has turned the planet by hand or by key: that half of the hint has done its job
   if (hintDone) return;
   hintDone = true;
-  if (statusMode === 'hint') setStatus('off');
+  if (statusMode === 'hint' && !closeView) restStatus();
 }
 function onSpinTick(speed, held) {
   tone(900 + Math.min(speed, 9) * 130, 0.03, 0.022);
@@ -143,15 +124,6 @@ function scrambleName(target) {
     if (step >= total) clearInterval(scrambleTimer);
   }, 45);
 }
-function countUp(node, to, ms, fmt) {
-  const t0 = performance.now();
-  const tick = (now) => {
-    const k = clamp((now - t0) / ms, 0, 1);
-    node.textContent = fmt(to * (1 - Math.pow(1 - k, 3)));
-    if (k < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-}
 
 const BUILD_TEXT = {
   land: 'AI is shaping the land',
@@ -160,18 +132,15 @@ const BUILD_TEXT = {
   cars: 'AI drivers are lining up'
 };
 function buildHooks(data) {
-  const lapLen = $('#lapLen');
   return {
     phase(name) { setStatus('build', BUILD_TEXT[name], ''); },
     road(p, u) {
       setStatus('build', BUILD_TEXT.road, Math.round(p * 100) + '%');
-      lapLen.textContent = formatKm(p * data.lengthKm);
     },
     step(i) { tone(380 + i * 42, 0.05, 0.04); },
     done() {
       busy(false);
       renderInfo();
-      countUp($('#bestLap'), bestRunOf(data), 700, formatKm);
       restStatus();
       live.textContent = data.drawn ? 'Your road round ' + data.name + ' is ready.' : 'New planet ' + data.name + ' is ready.';
       tone(660, 0.09, 0.05);
@@ -191,45 +160,9 @@ function say(text) {
 
 /* ---------- bottom sheet ---------- */
 const sheet = $('#sheet'), scrim = $('#scrim'), sheetBody = $('#sheetBody'), sheetTitle = $('#sheetTitle');
-const behind = [$('#top'), $('#mid'), $('#actions'), canvas];
+const behind = [$('#top'), $('#mid'), canvas];
 let opener = null;
 
-function rivalsContent() {
-  const frag = document.createDocumentFragment();
-  frag.append(make('p', 'sheet-note', roadless ? 'These three AI drivers race on ' + planet.name + ' once it has a road. Draw your track first.'
-    : 'Every run on this planet is with these three AI drivers. Each one drives its own way; the time is one loop of the road at its pace.'));
-  const list = make('ul', 'rows');
-  planet.rivals.forEach((r, i) => {
-    const li = make('li');
-    li.append(make('span', 'rank', roadless ? '––' : String(i + 1).padStart(2, '0')));
-    const who = make('div', 'who'), nm = make('strong', null, r.name);
-    nm.append(make('span', 'badge', 'AI'));
-    who.append(nm, make('span', null, i === 0 && !roadless ? r.style + '. On track now.' : r.style + '.'));
-    li.append(who, roadless ? make('span', 'time is-empty', 'No road yet') : make('span', 'time', formatLap(r.lap)));
-    list.append(li);
-  });
-  frag.append(list);
-  return frag;
-}
-function garageContent() {
-  const frag = document.createDocumentFragment();
-  frag.append(make('p', 'sheet-note', 'One car for now, the Pebble Mk1. Pick its paint.'));
-  const set = make('fieldset', 'paints');
-  set.append(make('legend', null, 'Paint'));
-  const grid = make('div', 'paint-grid');
-  PAINTS.forEach((p) => {
-    const label = make('label', 'paint'), input = make('input'), dotEl = make('i');
-    input.type = 'radio'; input.name = 'paint'; input.id = 'paint-' + p.id; input.value = p.id;
-    input.checked = p.id === paint.id;
-    input.addEventListener('change', () => { paint = p; store.set('paint', p.id); applyPaint(); blip(520, 0.07); });
-    dotEl.style.setProperty('--c', p.hex);
-    label.append(input, dotEl, make('span', null, p.name));
-    grid.append(label);
-  });
-  set.append(grid);
-  frag.append(set);
-  return frag;
-}
 function recordsContent() {
   const frag = document.createDocumentFragment(), mine = roadless ? null : recordOf(runKey(planet));
   frag.append(make('p', 'sheet-note', roadless ? 'No road on ' + planet.name + ' yet. Draw your track, and your longest run on it shows here.' : mine && planet.drawn ? 'Your longest run on the road you drew round ' + planet.name + '.' : mine
@@ -251,8 +184,6 @@ function recordsContent() {
   return frag;
 }
 const SHEETS = {
-  garage: { title: 'Garage', build: garageContent },
-  rivals: { title: () => 'AI rivals on ' + planet.name, build: rivalsContent },
   records: { title: 'Records', build: recordsContent }
 };
 let sheetKind = null;
