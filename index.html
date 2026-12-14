@@ -6940,8 +6940,8 @@ function placeReads() {
   if (room >= row.height + U * 3 + hint.offsetHeight) push = Math.max(0, want + row.height + U * 2 - hint.offsetTop);
   else {
     slot.classList.add('is-tight');
-    if (room < row.height + U) { readsRow.classList.add('is-small'); row = readsRow.getBoundingClientRect(); }
-    top = Math.min(want, lr.height - row.height - U);
+    if (room < row.height + U * 3) { readsRow.classList.add('is-small'); row = readsRow.getBoundingClientRect(); }
+    top = Math.min(want, lr.height - row.height - U * 3);   // clear of the name and the New planet button's reach
   }
   const half = row.width / 2 + U * 4;
   readsRow.style.top = Math.max(0, Math.round(top)) + 'px';
@@ -7296,7 +7296,7 @@ scrim.addEventListener('click', closeSheet);
 // Keys: Escape closes a sheet or pauses; in a race the arrow keys (or A, D and S) steer and brake, the space bar is the handbrake.
 document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && swallowSpace) { e.preventDefault(); return; }
-  if (e.key === 'Escape') { if (sheet.open) closeSheet(); else if (drawingOn) drawMode(false); else pauseRace(); return; }
+  if (e.key === 'Escape') { if (sheet.open) closeSheet(); else if (drawingOn) { if (!building) drawMode(false); } else pauseRace(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) { dropKeys(); return; }   // a shortcut, not driving; and a key let go under Cmd sends no keyup
   if (!racing || raceOver || sheet.open) return;
   if ((e.key === 'p' || e.key === 'P') && !e.repeat) { pauseRace(); return; }

@@ -268,8 +268,8 @@ function placeReads() {
   if (room >= row.height + U * 3 + hint.offsetHeight) push = Math.max(0, want + row.height + U * 2 - hint.offsetTop);
   else {
     slot.classList.add('is-tight');
-    if (room < row.height + U) { readsRow.classList.add('is-small'); row = readsRow.getBoundingClientRect(); }
-    top = Math.min(want, lr.height - row.height - U);
+    if (room < row.height + U * 3) { readsRow.classList.add('is-small'); row = readsRow.getBoundingClientRect(); }
+    top = Math.min(want, lr.height - row.height - U * 3);   // clear of the name and the New planet button's reach
   }
   const half = row.width / 2 + U * 4;
   readsRow.style.top = Math.max(0, Math.round(top)) + 'px';
