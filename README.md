@@ -9,15 +9,21 @@ Open `index.html` in a browser. It is one self-contained page; it loads three.js
 so it needs a connection.
 
 - **First screen:** drag to spin the planet, scroll or pinch to zoom. Zoom all the way in to ride behind your car.
-  Your car and an AI rival drift round the road together while you watch, both driven by the trained AI driver, and
-  the planet turns to keep them in its middle (spin it yourself and it waits a few seconds before it follows them
-  again).
+  Your car and an AI rival drift round the road together while you watch, both driven by the trained AI driver, in
+  tandem like a drift event: neither keeps to a lane of its own; one leads and the other chases close behind on the
+  same line, drifting at the same angle without touching, and every so often they swap places. The planet turns to
+  keep them in its middle (spin it yourself and it waits a few seconds before it follows them again).
 - **Race:** press Race. The camera keeps your car in the middle of the picture, clear of your thumbs. Hold the left
   or right half of the screen to steer (or the arrow keys, A and D). Turn at speed
   and the tail steps out into a drift: keep steering into the bend to hold the slide and tighten the line. Let go and
   the slide runs on, straight, to the next bend; hold the other side and the car swings over into a drift that way.
   Each drift you end or swing out of gives a boost. Hold both halves (or the down arrow, S) to brake; Space is the
   handbrake. Reach each checkpoint before the clock runs out. P or Escape pauses.
+- **Draw your road:** tap the pencil, just left of the sound button, and draw a closed loop with your finger across
+  the top half of the screen. The AI lays a road of that shape round the planet, rounding off corners too tight to
+  drive, and builds the world around it. A line that does not close, a loop too small, or a tangle too knotted gets a
+  short hint to try again. Your road is kept until you make a new planet; tap the pencil again (or Escape) to stop
+  drawing.
 - **New planet:** the AI makes a new world, with a new road, every time.
 
 ## What is in it
@@ -43,6 +49,10 @@ so it needs a connection.
   back on the road, steers five times more smoothly, and drifts 91% of the time. See `train/`.
 - AI rivals, bridges and tunnels, boost pads, villages with people, animals, boats, a sun and moon with day and night
   that change as you drive round the planet.
+- Wildlife and traffic in the air: crocodiles basking on sandy beaches (they run if a car comes close), pods of
+  dolphins out at sea that swim with their fins showing and take turns leaping clear with a splash, and three planes:
+  two little propeller planes and an airliner with a vapour trail above the clouds. They are drawn last, so a planet
+  you already know keeps everything else exactly as it was.
 
 ## Source
 

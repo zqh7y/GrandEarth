@@ -602,6 +602,33 @@ function initView() {
       ...[1, -1].map((s) => own(box(0.0012, 0.0058, 0.0018, s * 0.0013, 0.0118, 0.0034).rotateX(-0.2), C.rabbit, 0.9, 1.06)),
       own(roundBall(0.0016, 0, 0, 0.0048, -0.0064), C.deerTail, 1, 1)
     ]),
+    // a crocodile, low on its splayed legs: a ridged back, a long snout with a pale jaw line, a tail that tapers flat
+    croc: join([
+      own(roundBall(0.0046, 1, 0, 0.0032, 0, 1, 0.58, 2.05), C.croc, 0.8, 1.02), own(box(0.0066, 0.0012, 0.0146, 0, 0.0015, 0), C.crocBelly, 0.9, 1.02),
+      ...[-0.0052, -0.0014, 0.0024, 0.0062].map((z) => own(box(0.0017, 0.0012, 0.0024, 0, 0.0058, z), C.croc, 0.62, 0.8)),
+      own(box(0.0056, 0.003, 0.0056, 0, 0.0031, 0.0106), C.croc, 0.84, 1.02), own(box(0.0036, 0.0021, 0.0084, 0, 0.0026, 0.0172), C.croc, 0.86, 1.04),
+      own(box(0.0039, 0.0005, 0.0082, 0, 0.0018, 0.0172), C.crocBelly, 1, 1),
+      ...[1, -1].flatMap((s) => [own(roundBall(0.0011, 0, s * 0.002, 0.0049, 0.0102), C.croc, 0.9, 1.04), own(roundBall(0.0005, 0, s * 0.0026, 0.0053, 0.0108), C.hoof, 1, 1)]),
+      own(cone(0.0034, 0.0165, 0, 7).rotateX(-Math.PI / 2).scale(0.62, 0.82, 1).translate(0, 0.003, -0.0082), C.croc, 0.78, 1),
+      ...[[0.0049, 0.0056, 1], [-0.0049, -0.0056, 1], [-0.0049, 0.0056, -1], [0.0049, -0.0056, -1]].map(([x, z, s]) => limb(own(box(0.0021, 0.0034, 0.0024, x, 0.0017, z), C.croc, 0.62, 0.82), s * 0.0036))
+    ]),
+    // a dolphin, centred on its middle so it can turn about it as it leaps: grey back, pale belly, a beak, a fin and flukes
+    dolphin: join([
+      own(roundBall(0.0042, 1, 0, 0, 0, 0.86, 0.9, 2.5), C.dolphin, 0.86, 1.06), own(roundBall(0.0038, 1, 0, -0.0013, 0.0012, 0.74, 0.62, 2.2), C.dolphinBelly, 0.95, 1.04),
+      own(cone(0.0014, 0.0052, 0, 7).rotateX(Math.PI / 2).translate(0, -0.0008, 0.0096), C.dolphin, 0.9, 1.06),
+      own(slab([[-0.0036, 0], [0.0018, 0], [-0.0042, 0.0046]], 0.0009, 0).translate(0, 0.0031, -0.0012), C.dolphin, 0.78, 0.95),
+      own(box(0.0092, 0.0007, 0.0028, 0, 0, -0.0118), C.dolphin, 0.78, 0.95),
+      ...[1, -1].map((s) => own(box(0.0042, 0.0006, 0.0021).rotateZ(s * 0.5).translate(s * 0.0037, -0.0024, 0.0036), C.dolphin, 0.8, 0.95))
+    ]),
+    // an airliner high over everything: swept wings with an engine under each, a tail fin in the stripe's colour
+    jet: join([
+      own(cyl(0.0034, 0.0026, 0.05, 10).rotateX(Math.PI / 2).translate(0, 0, -0.028), C.plane, 0.85, 1.05), own(cone(0.0034, 0.008, 0, 10).rotateX(Math.PI / 2).translate(0, 0, 0.022), C.plane, 0.9, 1.05),
+      own(box(0.007, 0.0009, 0.04, 0, 0.0007, -0.006), C.planeStripe, 1, 1),
+      ...[1, -1].flatMap((s) => [own(box(0.03, 0.001, 0.0075).rotateY(s * 0.45).translate(s * 0.0135, -0.001, -0.003), C.plane, 0.88, 1.04),
+        own(cyl(0.0016, 0.0016, 0.007, 8).rotateX(Math.PI / 2).translate(s * 0.0105, -0.0031, -0.0025), C.steel, 0.9, 1.05)]),
+      own(box(0.017, 0.0008, 0.0045, 0, 0.0008, -0.0255), C.plane, 0.88, 1.04),
+      own(slab([[-0.0125, 0], [-0.003, 0], [-0.0105, 0.0095], [-0.0135, 0.0095]], 0.001, 0).translate(0, 0.0024, -0.0165), C.planeStripe, 0.9, 1.05)
+    ]),
     person: join([
       ...[[0.0014, 1], [-0.0014, -1]].map(([x, s]) => limb(own(box(0.0021, 0.0088, 0.0022, x, 0.0044, 0), C.woolFace, 0.8, 1), s * 0.0088)),
       shade(box(0.0058, 0.0078, 0.0034, 0, 0.0124, 0), 0.82, 1.04),
@@ -614,12 +641,12 @@ function initView() {
       own(box(0.022, 0.0022, 0.02, 0, 0.0128, -0.004), C.motorBoat, 0.95, 1), own(box(0.012, 0.008, 0.016, 0, 0.017, -0.006), C.motorBoat, 0.85, 1.05),
       own(box(0.0125, 0.005, 0.0012, 0, 0.0185, 0.0024).rotateX(-0.5).translate(0, 0.0012, 0.001), C.carGlass, 1, 1), own(box(0.004, 0.006, 0.004, 0, 0.012, -0.03), C.carDark, 1, 1)
     ]),
-    plane: join([
+    plane: [C.planeStripe, C.canvas[1]].map((stripe) => join([   // a little plane, in each of its stripes
       own(cyl(0.0042, 0.0026, 0.04, 10).rotateX(Math.PI / 2).translate(0, 0, -0.022), C.plane, 0.85, 1.05), own(cone(0.0042, 0.006, 0, 10).rotateX(Math.PI / 2).translate(0, 0, 0.018), C.plane, 0.9, 1.05),
-      own(box(0.054, 0.0012, 0.009, 0, 0.0005, 0.004), C.plane, 0.9, 1.05), own(box(0.054, 0.0013, 0.002, 0, 0.0006, 0.0003), C.planeStripe, 1, 1),
-      own(box(0.018, 0.001, 0.0055, 0, 0.0015, -0.02), C.plane, 0.9, 1.05), own(box(0.0012, 0.009, 0.006, 0, 0.005, -0.02), C.planeStripe, 0.9, 1.05),
+      own(box(0.054, 0.0012, 0.009, 0, 0.0005, 0.004), C.plane, 0.9, 1.05), own(box(0.054, 0.0013, 0.002, 0, 0.0006, 0.0003), stripe, 1, 1),
+      own(box(0.018, 0.001, 0.0055, 0, 0.0015, -0.02), C.plane, 0.9, 1.05), own(box(0.0012, 0.009, 0.006, 0, 0.005, -0.02), stripe, 0.9, 1.05),
       own(box(0.0046, 0.0026, 0.007, 0, 0.0038, 0.008), C.carGlass, 1, 1)
-    ]),
+    ])),
     propeller: join([own(box(0.016, 0.0016, 0.0006), C.carDark, 1, 1), own(roundBall(0.0012, 0, 0, 0, 0.0005), C.planeStripe, 1, 1)]),
     fire: join([cone(0.0032, 0.009, 0, 6), cone(0.002, 0.012, 0, 5).translate(0.001, 0, -0.0008), cone(0.0018, 0.007, 0, 5).translate(-0.0016, 0, 0.0012)]),
     spray: join([new T3.CylinderGeometry(0.0008, 0.0012, 0.012, 6, 1, true).translate(0, 0.0185, 0), new T3.ConeGeometry(0.004, 0.006, 8, 1, true).rotateX(Math.PI).translate(0, 0.0215, 0)]),

@@ -40,6 +40,7 @@
   --measure:44ch;
   --dim:.45;
   --press:.985;
+  --drop:.6;
   --hair:1px solid var(--line);
   --focus:2px solid var(--ink);
 
@@ -141,6 +142,27 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transition:opacity var(--fast) ease;
 }
 #scene:active{cursor:grabbing}
+
+/* ---------- draw your road: a line drawn anywhere on the top half, no frame round it ---------- */
+.sketch{
+  position:absolute;left:0;top:0;
+  width:100%;height:50%;
+  overflow:visible;
+  touch-action:none;
+  pointer-events:none;
+  z-index:0;
+}
+.stage.is-drawing .sketch{pointer-events:auto;cursor:crosshair}
+.stage.is-drawing #scene{opacity:var(--dim);pointer-events:none}
+.sketch path{
+  fill:none;
+  stroke:var(--ink);
+  stroke-width:var(--u);
+  stroke-linecap:round;stroke-linejoin:round;
+  transform-origin:50% 100%;
+  transition:opacity var(--slow) var(--ease-out),transform var(--slow) var(--ease-out);
+}
+.sketch path.is-gone{opacity:0;transform:scale(var(--drop))}     /* the loop drops onto the planet as the AI starts on its road */
 @media (max-height:559px){
   #scene{touch-action:pan-y}      /* the page scrolls here: up and down swipes scroll, sideways ones spin */
 }
@@ -175,11 +197,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   border:var(--hair);
   border-radius:50%;
   background:var(--paper);
+  transition:opacity var(--quick) ease;
 }
 .icon-btn svg{width:calc(var(--u) * 5);height:calc(var(--u) * 5)}
 .tools{display:flex;align-items:center;gap:calc(var(--u) * 2)}
 .icon-btn[aria-pressed="true"] .is-off,
 .icon-btn[aria-pressed="false"] .is-on{display:none}
+.icon-btn[aria-disabled="true"]{opacity:var(--dim);cursor:default}
 
 /* ---------- middle ---------- */
 .mid{display:grid;grid-template-rows:1fr auto;min-height:0}
@@ -437,6 +461,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <div class="stage" id="stage">
   <canvas id="scene" tabindex="0" role="img" aria-label="A tiny colourful planet with a race track around it. Drag it, or use the arrow keys, to spin it. Pinch, scroll, or press plus and minus to zoom; zoom all the way in to stand behind your car."></canvas>
 
+  <svg class="sketch" id="sketch" aria-hidden="true"><path id="sketchPath" d=""/></svg>
+
   <header class="top" id="top">
     <h1 class="wordmark">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M2.6 10.4c3-1.2 7.8-3.6 10.8-4.8" stroke-width="1.6"/></svg>
@@ -445,6 +471,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     <div class="tools">
       <button class="icon-btn" id="pause" type="button" aria-label="Pause" hidden>
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7.5 5.5v9"/><path d="M12.5 5.5v9"/></svg>
+      </button>
+      <button class="icon-btn" id="draw" type="button" aria-pressed="false" aria-label="Drawing is off. Draw a road">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.5 15.5l.9-3.6 8.2-8.2a1.9 1.9 0 0 1 2.7 2.7l-8.2 8.2z"/><path d="M12.4 4.9l2.7 2.7"/>
+          <g class="is-on"><path d="M9 17.4c1.3-1 2.4.8 3.7 0s2.3-.9 3.6 0"/></g>
+        </svg>
       </button>
       <button class="icon-btn" id="sound" type="button" aria-pressed="true" aria-label="Sound">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -474,7 +506,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
     <section class="info" aria-labelledby="planetName">
       <div class="eyebrow-row">
-        <p class="eyebrow">AI-made planet <b><span class="no-word">No. </span><span id="planetNo">0000</span></b></p>
+        <p class="eyebrow"><span id="planetKind">AI-made planet</span> <b><span class="no-word">No. </span><span id="planetNo">0000</span></b></p>
         <button class="chip-btn" id="newPlanet" type="button">
           <svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M7 .8l1.5 4.1 4.1 1.5-4.1 1.5L7 12l-1.5-4.1L1.4 6.4l4.1-1.5z"/></svg>
           New planet
@@ -696,11 +728,13 @@ const AI_NET = [
   .297,.1445,-.8274,.7841,-.2813,-4.1894,-2.1856,-4.5943,.3177,.0587,-.0295,-.4148,-.4397,.3935,-.0127,-.5574,1.2188,
   -1.1399,-.9249,-1.1186,.8535,-.5067,.3112,.2788,-1.8165,-.9917,-.4761,-.5144,-1.6356,.2654,2.087,-3.4714
 ];
-// The first screen's tandem: the two cars `gap` apart along the road, the lead changing hands every pi/`swap` seconds.
-// The one that should be further on may go faster by `pull` for each planet radius of the gap it is out, at most `most`
-// faster (shares of its top speed), the one that should be behind as much slower. `pace`: their top speed, a share of a
-// race's. Smoke and marks past `smoke` of slide; driven in steps of `step` seconds, a puff every `puff`.
-const TANDEM = { gap: 0.07, swap: 0.15, pull: 1.2, most: 0.1, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
+// The first screen's tandem, as at a drift event: a lead car and a chase car on the same line, the chase `gap` behind
+// (along the road, in planet radii). The chase goes faster by `pull` for each planet radius it is out, at most `most`
+// faster or slower (shares of its top speed), and brakes when it is closer than `near`. Each `hold` seconds the two
+// change places: the lead eases off by `ease` and the chase, now looking out for the other car, passes; it leads once it
+// is `clear` ahead. `pace`: their top speed, a share of a race's. Smoke and marks past `smoke` of slide; driven in
+// steps of `step` seconds, a puff every `puff`.
+const TANDEM = { gap: 0.055, near: 0.032, pull: 1.4, most: 0.1, hold: 24, ease: 0.4, clear: 0.035, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
@@ -754,11 +788,15 @@ const LIFE = {
     sheep: { n: [4, 8], roam: 0.0325, walk: 0.006, run: 0.03, size: 1.15, rest: [1.5, 6.5] },   // and how big each is drawn, and how long it stands between walks
     cow: { n: [3, 5], roam: 0.0375, walk: 0.0045, run: 0.0225, size: 1.15, rest: [1.5, 6.5] },
     deer: { n: [2, 4], roam: 0.07, walk: 0.01, run: 0.055, size: 1.15, rest: [1.5, 6.5] },
-    rabbit: { n: [2, 5], roam: 0.025, walk: 0.008, run: 0.04, size: 1.25, rest: [0.4, 1.9] }
+    rabbit: { n: [2, 5], roam: 0.025, walk: 0.008, run: 0.04, size: 1.25, rest: [0.4, 1.9] },
+    croc: { n: [2, 4], roam: 0.02, walk: 0.0022, run: 0.018, size: 1.2, rest: [5, 16] }   // basking on the sand, and slow about it
   },
   spread: 0.006,        // how far from a grazing spot (or a spot it runs to) an animal stops
   flee: 0.085,          // a car this close sends animals running
   boat: { sail: 0.0065, motor: 0.016 },   // speed round a boat's course
+  // a pod of dolphins: how many, how fast round their circle, how long between leaps, how long a leap lasts and how high it goes,
+  // how far apart they swim, how deep they cruise with the fin showing, how deep they go after a leap and for how long, how big
+  pod: { n: [2, 4], speed: 0.018, gap: [2.5, 6], leap: 0.9, high: 0.011, behind: 0.012, under: 0.0055, deep: 0.006, dive: 0.9, size: 1.25 },
   wake: { stern: 0.016, every: { sail: 0.16, motor: 0.07 }, size: { sail: 0.011, motor: 0.016 } },   // the foam behind a boat: how far back, how often, how big
   walker: { speed: 0.0055, stride: 0.00225, bob: 0.0004 },   // people strolling along a pavement: speed, the length of a step, the lift of each step
   tractor: { size: 1.1, dust: 0.5, dustAt: 0.022 },        // drawn this big; a puff of dust this often, this high
@@ -812,6 +850,7 @@ const SCENE = {
   metal: '#dde1e6', steel: '#8a919b', glassHouse: '#d9f4f8', dome: '#f5f5f2', stripe: '#ef4b3c', canvas: ['#ff8a3a', '#49a9ee', '#ffd23f'],
   fire: '#ff9d3a', lampLight: '#ffd27a', beacon: '#ff3b30', hay: '#efc75a', water: '#8fd3ff',
   wool: '#ffffff', woolFace: '#3a3e46', cow: '#ffffff', cowPatch: '#2f3237', deer: '#b5784a', deerTail: '#f4e6d2', rabbit: '#c9b6a1', hoof: '#3a3e46',
+  croc: '#5f7f4a', crocBelly: '#c9c28e', dolphin: '#8fa3b5', dolphinBelly: '#eef3f7',
   skin: ['#f3c9a8', '#d59a70', '#8f5d3e'], cloth: ['#49a9ee', '#ff6b4a', '#ffd23f', '#00a86b', '#3a3e46', '#ffffff', '#b79cf0'],
   motorBoat: '#ffffff', plane: '#ffffff', planeStripe: '#ef4b3c',
   base: '#ffffff', builder: '#ffffff', halo: '255,255,255',
@@ -905,7 +944,197 @@ const formatLeft = (t) => {             // the run's clock: minutes, seconds and
 /* ---------- the planet generator: one seed makes one planet, its land, its road and its AI drivers ----------
    The road is a loop bent by waves. The waves and the land come in four overlapping quarters, so that during
    a race the AI can remake the quarter on the far side of the planet while nobody is looking at it. */
-function genPlanet(seed) {
+/* ---------- a road you draw: a loop drawn on the screen, laid round the planet ----------
+   The drawing's middle (a point the loop goes round once, as far from the loop as can be) becomes the road's pole: the
+   way round the middle is the longitude, and the distance from it the latitude, the loop's average distance from the
+   middle on the equator and a drawing unit there a planet radius across, so the shape keeps its proportions; further in
+   or out it leans toward the poles, never past ROAD_SHAPE.reach. Seen from outside the planet over the pole, the road
+   has the drawing's shape. A corner too tight for the road is rounded off where it is, measured as it lies on the
+   planet. Cut into the four quarters where the loop runs most steadily round, exactly on the quarters' edges, with the
+   level at each cut. { fail } when it makes no road: 'loop' (no loop: too few points, or no middle it goes round) or
+   'tangle' (it crosses itself too often or too flat, or passes too close by itself, or one quarter would hold too much
+   of it). pts: [x, y] on the screen, y down. */
+const DRAWN = { n: 720, smooth: 0.006, least: 6, room: 0.04, grid: 24, tight: 0.7, step: 4, passes: 900, bend: 0.02, most: 4.4, cross: 3, square: 45, clear: 0.09, apart: 0.45 };
+function roadOfDrawing(raw) {
+  if (roadOfDrawing.last && roadOfDrawing.last.raw === raw) return roadOfDrawing.last.out;      // checked once, built once
+  const out = layDrawing(raw);
+  roadOfDrawing.last = { raw, out };
+  return out;
+}
+function layDrawing(raw) {
+  const n = DRAWN.n, span = TAU / SECTORS, reach = ROAD_SHAPE.reach, h = DRAWN.step, no = (why) => ({ fail: why });
+  if (!raw || raw.length < DRAWN.least || !raw.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return no('loop');
+  const gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const closed = raw.map(([x, y]) => [-x, y]);       // mirrored: longitude runs the other way round seen from outside the planet
+  closed.push(closed[0]);
+  let total = 0;
+  for (let i = 1; i < closed.length; i++) total += gap(closed[i - 1], closed[i]);
+  if (!(total > 0)) return no('loop');
+  // evenly spaced along it, then the finger's tremble smoothed away (round the loop)
+  let pts = [];
+  for (let k = 0, j = 0, acc = 0; k < n; k++) {
+    const want = (k / n) * total;
+    while (j < closed.length - 2 && acc + gap(closed[j], closed[j + 1]) < want) { acc += gap(closed[j], closed[j + 1]); j++; }
+    const f = Math.min(1, (want - acc) / (gap(closed[j], closed[j + 1]) || 1e-9));
+    pts.push([closed[j][0] + (closed[j + 1][0] - closed[j][0]) * f, closed[j][1] + (closed[j + 1][1] - closed[j][1]) * f]);
+  }
+  const w = Math.max(2, Math.round(n * DRAWN.smooth));
+  pts = pts.map((_, i) => {
+    let x = 0, y = 0, t = 0;
+    for (let k = -w; k <= w; k++) { const g = Math.exp(-2 * k * k / (w * w)), q = pts[(i + k + n) % n]; x += q[0] * g; y += q[1] * g; t += g; }
+    return [x / t, y / t];
+  });
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), size = Math.max(x1 - x0, y1 - y0);
+  if (!(size > 0)) return no('loop');
+  // the middle (the winding counted on the screen, y down)
+  const winding = (c) => {
+    let a = 0;
+    for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; let d = Math.atan2(q[1] - c[1], q[0] - c[0]) - Math.atan2(p[1] - c[1], p[0] - c[0]); d -= TAU * Math.round(d / TAU); a += d; }
+    return Math.round(a / TAU);
+  };
+  let mid = null;
+  for (let gx = 0; gx <= DRAWN.grid; gx++) for (let gy = 0; gy <= DRAWN.grid; gy++) {
+    const c = [x0 + (x1 - x0) * gx / DRAWN.grid, y0 + (y1 - y0) * gy / DRAWN.grid], turns = winding(c);
+    if (Math.abs(turns) !== 1) continue;
+    let room = Infinity;
+    for (const p of pts) room = Math.min(room, gap(p, c));
+    if (!mid || room > mid.room) mid = { c, room, turns };
+  }
+  if (!mid || mid.room < size * DRAWN.room) return no('loop');
+  if (mid.turns > 0) pts.reverse();              // round the middle the way the road runs: anticlockwise as drawn
+  const c = mid.c;
+  // laid round the planet: the longitude (unbroken round the loop) and latitude of each point
+  const lay = () => {
+    const az = [], rho = [];
+    for (const p of pts) { rho.push(gap(p, c)); az.push(Math.atan2(c[1] - p[1], p[0] - c[0])); }
+    for (let i = 1; i < n; i++) { let d = az[i] - az[i - 1]; d -= TAU * Math.round(d / TAU); az[i] = az[i - 1] + d; }
+    let mean = 0, along = 0;
+    for (let i = 0; i < n; i++) { const s = gap(pts[i], pts[(i + 1) % n]); mean += rho[i] * s; along += s; }
+    mean /= along;
+    return { az, lat: rho.map((r) => reach * Math.tanh((1 - r / mean) / reach)) };
+  };
+  // a corner too tight for the road, as it lies on the planet, is rounded off there, on the planet, and the rest kept
+  const laid = lay(), W = Math.round((laid.az[n - 1] - laid.az[0]) / TAU);
+  if (Math.abs(W) !== 1) return no('loop');
+  let { az, lat } = laid;
+  const azAt = (j) => az[((j % n) + n) % n] + W * TAU * Math.floor(j / n);
+  for (let it = 0; it <= DRAWN.passes; it++) {
+    const sharp = new Uint8Array(n), C = [0];
+    for (let i = 1; i <= n; i++) {                 // how far along it is on the planet, to measure each bend over the same stretch
+      const a = i - 1, b = i % n, d = azAt(i) - azAt(a);
+      C.push(C[a] + Math.hypot(d * Math.cos((lat[a] + lat[b]) / 2), lat[b] - lat[a]));
+    }
+    const step = (j) => C[((j % n) + n) % n + 1] - C[((j % n) + n) % n];
+    const ahead = (i, by) => {                    // the point `by` along the planet from i (back when negative)
+      let j = i, s = 0;
+      while (s < Math.abs(by) && Math.abs(j - i) < n / 4) { s += step(by > 0 ? j : j - 1); j += Math.sign(by); }
+      return j;
+    };
+    let any = false;
+    for (let i = 0; i < n; i++) {
+      const a = ahead(i, -DRAWN.bend), b = ahead(i, DRAWN.bend), k = Math.cos(lat[i]), la = (j) => lat[((j % n) + n) % n];
+      const ax = (azAt(a) - az[i]) * k, ay = la(a) - lat[i], bx = (azAt(b) - az[i]) * k, by = la(b) - lat[i];
+      const bend = 2 * Math.abs(ax * by - ay * bx) / (Math.hypot(ax, ay) * Math.hypot(bx, by) * Math.hypot(bx - ax, by - ay) || 1e-12);
+      if (bend > KMAX * DRAWN.tight) { sharp[i] = 1; any = true; }
+    }
+    if (!any) break;
+    if (it === DRAWN.passes) return no('knot');       // a knot too tight to round off
+    const near = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (sharp[i]) for (let k = -3 * h; k <= 3 * h; k++) near[((i + k) % n + n) % n] = 1;
+    for (let sweep = 0; sweep < 3; sweep++) {
+      const az2 = az.slice(), lat2 = lat.slice();
+      for (let i = 0; i < n; i++) {
+        if (!near[i]) continue;
+        let x = 0, y = 0;
+        for (let k = -h; k <= h; k++) { const g = h + 1 - Math.abs(k); x += (azAt(i + k) - az[i]) * g; y += lat[((i + k) % n + n) % n] * g; }
+        az2[i] = az[i] + x / ((h + 1) * (h + 1)); lat2[i] = y / ((h + 1) * (h + 1));
+      }
+      az = az2; lat = lat2;
+    }
+  }
+  // where to cut: turned so the cuts fall where the loop runs forward round the middle and bends least, and no quarter
+  // holds more road than its samples can carry
+  const lenOf = (a, b) => Math.hypot((b[0] - a[0]) * Math.cos((a[1] + b[1]) / 2), b[1] - a[1]);
+  const ringFrom = (start) => {
+    let i0 = 0;
+    while (i0 < n && az[i0] < start) i0++;
+    if (i0 >= n) return null;
+    const ring = [];
+    for (let k = 0; k <= n; k++) { const i = (i0 + k) % n; ring.push([az[i] - start + (i0 + k >= n ? TAU : 0), lat[i]]); }
+    return ring;
+  };
+  const cutRing = (ring) => {           // the four quarters' points, each from its edge exactly to the next
+    const at = (k) => (k < 0 ? [ring[n + k][0] - TAU, ring[n + k][1]] : ring[k]);
+    const edge = (k, th) => { const a = at(k - 1), b = at(k), f = (th - a[0]) / ((b[0] - a[0]) || 1e-12); return [th, a[1] + (b[1] - a[1]) * clamp(f, 0, 1)]; };
+    const ks = [0], edges = [edge(0, 0)];
+    for (let b = 1; b < SECTORS; b++) {
+      let k = ks[b - 1];
+      while (k < n && ring[k][0] < b * span) k++;
+      if (k >= n || k < 1) return null;
+      ks.push(k); edges.push(edge(k, b * span));
+    }
+    ks.push(n); edges.push([TAU, edges[0][1]]);
+    const quarters = [];
+    for (let s = 0; s < SECTORS; s++) {
+      const q = [edges[s], ...ring.slice(ks[s], ks[s + 1]), edges[s + 1]];
+      let len = 0;
+      for (let k = 1; k < q.length; k++) len += lenOf(q[k - 1], q[k]);
+      quarters.push({ q, len });
+    }
+    return quarters;
+  };
+  let best = null;
+  for (let r = 0; r < 36; r++) {
+    const rot = (r / 36) * span, ring = ringFrom(az[0] + rot), quarters = ring && cutRing(ring);
+    if (!quarters || Math.max(...quarters.map((q) => q.len)) > DRAWN.most) continue;
+    let bad = 0;
+    for (let b = 0; b < SECTORS; b++) {
+      const th = az[0] + rot + b * span;
+      for (let i = 0; i < n; i++) {
+        const a = az[i], q = i === n - 1 ? az[0] + TAU : az[i + 1];
+        if ((a - th) * (q - th) > 0) continue;
+        bad += (q - a <= 0 ? 10 : 0) + 50 * Math.abs(lat[(i + 3) % n] - 2 * lat[i] + lat[(i - 3 + n) % n]);
+      }
+    }
+    if (!best || bad < best.bad) best = { bad, quarters };
+  }
+  if (!best) return no('long');
+  // where it crosses itself there must be room for a bridge: a few crossings, steep enough, apart; and nowhere may it
+  // run by itself closer than two roads' width without crossing
+  const flat = [];
+  best.quarters.forEach(({ q }, s) => q.forEach((p, k) => { if (k < q.length - 1 || s === SECTORS - 1) flat.push(p); }));
+  const L = flat.length, S = [0];
+  for (let k = 1; k < L; k++) S.push(S[k - 1] + lenOf(flat[k - 1], flat[k]));
+  const loopLen = S[L - 1];
+  const along = (a, b) => { const d = Math.abs(S[a] - S[b]); return Math.min(d, loopLen - d); };
+  const xings = [];
+  for (let a = 0; a < L - 1; a++) for (let b = a + 2; b < L - 1; b++) {
+    if (along(a, b) < DRAWN.apart) continue;
+    const p = flat[a], q = flat[b];
+    let dx = q[0] - p[0];
+    dx -= TAU * Math.round(dx / TAU);
+    dx *= Math.cos((p[1] + q[1]) / 2);
+    const dy = q[1] - p[1];
+    if (dx * dx + dy * dy > DRAWN.clear * DRAWN.clear) continue;
+    const ux = (flat[a + 1][0] - p[0]) * Math.cos(p[1]), uy = flat[a + 1][1] - p[1], vx = (flat[b + 1][0] - q[0]) * Math.cos(q[1]), vy = flat[b + 1][1] - q[1];
+    const den = ux * vy - uy * vx, sA = den ? (dx * vy - dy * vx) / den : -1, sB = den ? (dx * uy - dy * ux) / den : -1;
+    const hit = sA >= 0 && sA <= 1 && sB >= 0 && sB <= 1;
+    const near = xings.find((x) => along(a, x.a) < DRAWN.apart && along(b, x.b) < DRAWN.apart);
+    const steep = hit ? Math.abs(den) / Math.hypot(ux, uy) / Math.hypot(vx, vy) : 0;
+    if (near) { near.steep = Math.max(near.steep, steep); continue; }
+    xings.push({ a, b, steep });
+  }
+  if (xings.length > DRAWN.cross || xings.some((x) => x.steep < Math.sin(DRAWN.square * Math.PI / 180))) return no('tangle');
+  const parts = best.quarters.map(({ q }, s) => {
+    const lon = q.map((p) => p[0] - (s + 0.5) * span), la = q.map((p) => p[1]), S = [0];
+    for (let k = 1; k < q.length; k++) S.push(S[k - 1] + lenOf(q[k - 1], q[k]));
+    return { lon, ys: la, S, top: Math.max(...la), low: Math.min(...la), big: 0, crossings: 0 };
+  });
+  return { parts, levels: parts.map((q) => q.ys[0]) };
+}
+
+function genPlanet(seed, drawing = null) {
   const rnd = mulberry32(seed);
   const rint = (a, b, r = rnd) => a + Math.floor(r() * (b - a + 1));
   const pick = (arr, r = rnd) => arr[Math.floor(r() * arr.length)];
@@ -932,6 +1161,8 @@ function genPlanet(seed) {
   const biome = pick(BIOMES);
 
   const tilt = { a: 0.1 + rnd() * 0.22, p: rnd() * TAU };
+  const laid = drawing ? roadOfDrawing(drawing) : null, drawn = laid && !laid.fail ? laid : null;   // a road you drew lies round the planet's own pole, unleaned
+  if (drawn) tilt.a = 0;
   const freq = 1.5 + rnd() * 0.9, sea = -0.2 + rnd() * 0.18, peak = 0.1 + rnd() * 0.07, vmax = 0.23 + rnd() * 0.03;
   const treeStyle = pick(['pine', 'round', 'mixed']);
   const detail = makeNoise((seed * 7919 + 13) | 0), polar = makeNoise(mixSeed(40, 0)), woodsN = makeNoise(mixSeed(41, 0)), farmN = makeNoise(mixSeed(42, 0));
@@ -942,7 +1173,7 @@ function genPlanet(seed) {
   // Where one quarter meets the next: a straight along the loop at a level of its own, fixed for the planet, so a
   // quarter remade still meets its neighbours. A draw of its own, so the land and the rest are as they were.
   const levelRnd = mulberry32(mixSeed(30, 0));
-  const levels = Array.from({ length: SECTORS }, (_, b) => {
+  const levels = drawn ? drawn.levels.slice() : Array.from({ length: SECTORS }, (_, b) => {
     const base = tilt.a * Math.sin(b * span - span / 2 + tilt.p), room = ROAD_SHAPE.reach * 0.6;
     return clamp((levelRnd() * 2 - 1) * ROAD_SHAPE.level, -room - base, room - base);
   });
@@ -1840,19 +2071,21 @@ function genPlanet(seed) {
 
     /* herds: a few places each herd likes to stand, out in the open; the animals walk between them, and run from cars */
     const herds = st.herds;
-    const herdAt = (kind, where) => {
+    const grazing = (g) => g.v > 0.04;
+    const herdAt = (kind, where, land = grazing) => {
       const H = LIFE.herd[kind], c = site(0.01, where, null, 0, 0.03);
-      if (!c) return;
+      if (!c) return false;
       const spots = [c.p];
       for (let k = 0; k < 40 && spots.length < 10; k++) {
         const p = norm(add(c.p, scale(unit(r), H.roam))), g = ground(p);
-        if (inside(p) && !g.water && g.v > 0.04 && offRoad(g, 0.01) && clear(p, 0.005)) spots.push(p);
+        if (inside(p) && !g.water && land(g) && offRoad(g, 0.01) && clear(p, 0.005)) spots.push(p);
       }
-      if (spots.length < 4) return;
+      if (spots.length < 4) return false;
       const h = { kind, home: c.p, spots, n: rint(H.n[0], H.n[1], r), o: r(), g: null, seed: Math.floor(r() * 1e9) };
       h.g = group(c.p, H.roam + 0.015, 'herd');
       herds.push(h);
       for (const p of spots) hold(p, 0.006);
+      return true;
     };
     const open = (g, p) => g.v > 0.08 && g.h < 0.03 && zoneOf(p).woods < LIFE.woods;
     stages.push(() => {
@@ -1937,6 +2170,31 @@ function genPlanet(seed) {
       boats.push(b);
       want--;
     } });
+
+    /* crocodiles basking on the sand, and dolphins out at sea: last of all, so the rest of the land is as it was */
+    const pods = st.pods;
+    stages.push(() => {
+      const sand = (g) => g.v > 0 && g.v < 0.05 && g.h < 0.005, beach = (g) => sand(g);
+      for (let want = many(1, 2), tries = 0; want > 0 && tries < 24 * R * R; tries++) if (herdAt('croc', beach, sand)) want--;
+      for (let want = many(1, 3), tries = 0; want > 0 && tries < 220 * R * R; tries++) {
+        const p = somewhere();
+        if (!p) continue;
+        const g = ground(p);
+        if (!g.water || g.v > -0.12) continue;
+        const d = { p, rho: 0.02 + r() * 0.025, n: rint(LIFE.pod.n[0], LIFE.pod.n[1], r), dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
+        if (boats.concat(pods).some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < d.rho + o.rho + 0.015)) continue;
+        let ok = true;
+        for (let k = 0; k < 24 && ok; k++) {
+          const q = roundAt(d, k * TAU / 24), qg = ground(q);
+          if (!inside(q) || !qg.water || qg.v > -0.05 || qg.d < HW + 0.05) ok = false;
+        }
+        if (!ok) continue;
+        d.w = LIFE.pod.speed * (0.85 + r() * 0.3) / Math.sin(d.rho);
+        d.edge = Array.from({ length: 8 }, (_, k) => roundAt(d, k * TAU / 8));
+        pods.push(d);
+        want--;
+      }
+    });
     return stages;
   };
   const growAll = (...args) => grow(...args).forEach((stage) => stage());
@@ -1944,7 +2202,11 @@ function genPlanet(seed) {
   /* the planet as first made */
   // Each quarter is drawn again until it fits on its own without its big corners softened; one of them has an O.
   const loopAt = Math.floor(mulberry32(mixSeed(31, 0))() * SECTORS), sectors = [];
-  for (let s = 0; s < SECTORS; s++) {
+  if (drawn) for (let s = 0; s < SECTORS; s++) {   // a road you drew: your shape in each quarter, softened only where too tight
+    const ya = levels[s], yb = levels[(s + 1) % SECTORS];
+    sectors[s] = { gen: 0, area: 'forest', kind: 'drawn', amp: 1, ya, yb, cx: Math.cos((ya + yb) / 2), shape: drawn.parts[s], noise: makeNoise(mixSeed(s + 11, 0)) };
+  }
+  else for (let s = 0; s < SECTORS; s++) {
     for (let draw = 0; draw < 6; draw++) {
       const sec = makeSector(s, 0, draw, 'forest', s === loopAt ? true : null);
       sectors[s] = sec;
@@ -1958,7 +2220,7 @@ function genPlanet(seed) {
   let i0 = -1;                                   // the start line goes on the straightest stretch, away from any crossing
   for (let i = 0; i < M; i++) if (!crossAt.some((x) => Math.abs(wrap(i - x + M / 2) - M / 2) < 130) && (i0 < 0 || still[i] < still[i0])) i0 = i;
   if (i0 < 0) i0 = 0;
-  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [] }, layTrack(sectors, i0));
+  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [], pods: [] }, layTrack(sectors, i0));
   profile(st);
   features(st, Array.from({ length: PIECES }, (_, c) => c), mulberry32(mixSeed(60, 0)));
   growAll(st, () => true, 1, mulberry32(mixSeed(80, 0)));
@@ -1997,6 +2259,11 @@ function genPlanet(seed) {
   const airRnd = mulberry32(mixSeed(95, 0));
   const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.08 + airRnd() * 0.07) * (airRnd() < 0.5 ? -1 : 1), alt: R + 0.08 + airRnd() * 0.05, n: rint(3, 6, airRnd) })));
   const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.055 + airRnd() * 0.02, alt: R + 0.2 + airRnd() * 0.03 };
+  // Two more: a little plane lower down, in a colour of its own, and an airliner above the clouds. A draw of their own too.
+  const jetRnd = mulberry32(mixSeed(97, 0)), roundOf = (lo, hi) => ({ at: unit(jetRnd), axis: unit(jetRnd), speed: lo + jetRnd() * (hi - lo) });
+  const planes = [Object.assign({ kind: 'prop', c: 0 }, plane),
+    Object.assign(roundOf(0.05, 0.07), { kind: 'prop', c: 1, alt: R + 0.155 + jetRnd() * 0.02 }),
+    Object.assign(roundOf(0.035, 0.045), { kind: 'jet', c: 0, alt: R + 0.3 + jetRnd() * 0.02 })];
 
   // The AI drivers of this planet.
   const names = shuffle(['KIRO', 'NOVA', 'ZETA', 'ORBI', 'LUMA', 'VEGA', 'TACT', 'ECHO', 'MIRA', 'ONYX', 'PIXL', 'RUNE', 'AXIS', 'HALO']);
@@ -2022,7 +2289,7 @@ function genPlanet(seed) {
   const skyRnd = mulberry32(seed * 7919 + 17);
   const heavens = { tilt: 0.3 + skyRnd() * 0.3, toward: skyRnd() * TAU, hour: 8.5 + skyRnd() * 4, moonTilt: 0.35 + skyRnd() * 0.5, moonToward: skyRnd() * TAU, moonPhase: skyRnd() * TAU };
   const data = {
-    seed, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, rivals,
+    seed, drawn: !!drawn, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, planes, rivals,
     lapTime, corners: st.cornerAt.length, cornerAt: st.cornerAt, lengthKm: st.L * radiusM / 1000, topKmh: vmax * radiusM * 3.6,
     kmPerUnit: radiusM / 1000, parKm: par * radiusM / 1000, vmax,
     terrainOf, lapOf, gatesOf, timeBetween, bonusShare,
@@ -2032,7 +2299,7 @@ function genPlanet(seed) {
     plan(q, area = 'forest') {
       const cur = data.st, next = cur.sectors.slice(), cq = centres[q], gen = cur.sectors[q].gen + 1;
       let growing = null;
-      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null };
+      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null, pods: null };
       const inside = (p) => p[0] * cq[0] + p[2] * cq[2] > -0.1;
       const per = PIECES / SECTORS, pieces = Array.from({ length: per * 2 }, (_, k) => wrapTo(q * per - per + k, PIECES));
       // A draw of the new quarter: softened on its own, then beside its neighbours. One that had to be
@@ -2097,15 +2364,16 @@ function genPlanet(seed) {
             const keep = (x) => (x.g ? !gone.has(x.g) : !inside(x.p));
             made.decor = cur.decor.filter(keep); made.ways = cur.ways.filter(keep); made.fields = cur.fields.filter(keep); made.herds = cur.herds.filter(keep);
             made.boats = cur.boats.filter((b) => !b.edge.some(inside) && !inside(b.p));
+            made.pods = cur.pods.filter((d) => !d.edge.some(inside) && !inside(d.p));
             growing = grow(made, inside, 0.55, mulberry32(mixSeed(80 + q, gen)), gone);
           },
-          ...Array.from({ length: 30 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
+          ...Array.from({ length: 31 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })   // one a frame: as many as grow() has
         ]
       };
     },
     adopt(next) {
       data.st = next;
-      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
+      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'pods', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
     }
   };
   data.adopt(st);
@@ -2121,11 +2389,22 @@ let soundOn = store.get('sound', true) !== false;
 let paint = PAINTS.find((p) => p.id === store.get('paint', 'vermilion')) || PAINTS[0];
 let seed = Number(store.get('seed', DEFAULT_SEED));
 if (!Number.isInteger(seed) || seed < 1000 || seed > 9999) seed = DEFAULT_SEED;
-let planet = genPlanet(seed);
+// A road you drew (points across the top half, in shares of its width), kept with the planet; null for the AI's roads.
+let drawing = (() => { const d = store.get('drawn', null); return Array.isArray(d) && d.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) ? d : null; })();
+// The planet, with the road you drew when it makes one; else (and if a drawing ever fails to build) the AI's own.
+function planetOf(s, d) {
+  if (d) try { const p = genPlanet(s, d); if (p.drawn) return p; } catch (e) { if ('debug' in DEV) console.error(e); }
+  drawing = null;
+  store.set('drawn', null);
+  return genPlanet(s);
+}
+let planet = planetOf(seed, drawing);
 let building = false, hintDone = false, statusMode = 'hint';
 const records = (() => { const r = store.get('runs', {}); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; })();
+// Runs are kept per planet, and per road drawn on it.
+const runKey = (p) => (p.drawn && drawing ? p.seed + '-' + drawing.reduce((h, [x, y]) => (Math.imul(h, 31) + Math.round(x * 1e3) * 7 + Math.round(y * 1e3)) | 0, 7).toString(36) : String(p.seed));
 const recordOf = (s) => { const r = records[s]; return r && r.km > 0 && r.gates >= 0 && PLACES[r.place - 1] ? r : null; };   // your best run on a planet, if you have run there
-const bestRunOf = (p) => { const r = recordOf(p.seed); return r && r.km > p.parKm ? r.km : p.parKm; };   // yours, or the fastest AI's par
+const bestRunOf = (p) => { const r = recordOf(runKey(p)); return r && r.km > p.parKm ? r.km : p.parKm; };   // yours, or the fastest AI's par
 
 /* ---------- sound: short blips and ticks, only while sound is on ---------- */
 let audio = null;
@@ -2153,6 +2432,7 @@ function blip(freq, dur) { wakeAudio(); tone(freq, dur, 0.05); }
 /* ---------- the words on the screen ---------- */
 function renderInfo() {
   $('#planetNo').textContent = planet.seed;
+  $('#planetKind').textContent = kindOf(planet);
   $('#planetName').textContent = planet.name;
   $('#bestLap').textContent = formatKm(bestRunOf(planet));
   $('#bestBy').textContent = bestRunOf(planet) > planet.parKm ? 'You' : planet.rivals[0].name + ', AI';
@@ -2171,7 +2451,7 @@ function setStatus(mode, text, num) {
     hint.classList.toggle('is-gone', mode === 'off');
     if (mode !== 'off') {            // while it fades out, it keeps the look it had
       hint.classList.toggle('is-busy', mode === 'build' || mode === 'making');
-      hint.classList.toggle('is-plain', mode === 'race');
+      hint.classList.toggle('is-plain', mode === 'race' || mode === 'draw');
     }
   }
   if (text != null && hintText.textContent !== text) hintText.textContent = text;
@@ -2186,8 +2466,12 @@ const restHint = () => {
 const gatesText = (n) => n + (n === 1 ? ' checkpoint' : ' checkpoints');
 const CLOSE_HINT = 'Drag to look around';
 let closeView = false;
+let drawingOn = false;           // the pencil is on: a finger draws a road on the top half
+const DRAW_HINT = 'Draw a loop';
+const kindOf = (p) => (p.drawn ? 'Your road' : 'AI-made planet');
 function restStatus() {
-  if (closeView) setStatus('hint', CLOSE_HINT, '');
+  if (drawingOn) setStatus('draw', DRAW_HINT, '');
+  else if (closeView) setStatus('hint', CLOSE_HINT, '');
   else if (hintDone) setStatus('off');
   else setStatus('hint', restHint(), '');
 }
@@ -2264,10 +2548,11 @@ function buildHooks(data) {
     done() {
       building = false;
       newBtn.removeAttribute('aria-disabled');
+      drawBtn.removeAttribute('aria-disabled');
       renderInfo();
       countUp($('#bestLap'), bestRunOf(data), 700, formatKm);
       restStatus();
-      live.textContent = 'New planet ' + data.name + ' is ready.';
+      live.textContent = data.drawn ? 'Your road round ' + data.name + ' is ready.' : 'New planet ' + data.name + ' is ready.';
       tone(660, 0.09, 0.05);
       setTimeout(() => tone(990, 0.16, 0.05), 110);
     }
@@ -2324,8 +2609,8 @@ function garageContent() {
   return frag;
 }
 function recordsContent() {
-  const frag = document.createDocumentFragment(), mine = recordOf(planet.seed);
-  frag.append(make('p', 'sheet-note', mine
+  const frag = document.createDocumentFragment(), mine = recordOf(runKey(planet));
+  frag.append(make('p', 'sheet-note', mine && planet.drawn ? 'Your longest run on the road you drew round ' + planet.name + '.' : mine
     ? 'Your longest run on ' + planet.name + '. The AI builds new road on the far side while you drive, so the road never ends and never repeats.'
     : 'Your longest run on each planet shows here after your first run.'));
   const list = make('ul', 'rows');
@@ -2975,6 +3260,33 @@ function initView() {
       ...[1, -1].map((s) => own(box(0.0012, 0.0058, 0.0018, s * 0.0013, 0.0118, 0.0034).rotateX(-0.2), C.rabbit, 0.9, 1.06)),
       own(roundBall(0.0016, 0, 0, 0.0048, -0.0064), C.deerTail, 1, 1)
     ]),
+    // a crocodile, low on its splayed legs: a ridged back, a long snout with a pale jaw line, a tail that tapers flat
+    croc: join([
+      own(roundBall(0.0046, 1, 0, 0.0032, 0, 1, 0.58, 2.05), C.croc, 0.8, 1.02), own(box(0.0066, 0.0012, 0.0146, 0, 0.0015, 0), C.crocBelly, 0.9, 1.02),
+      ...[-0.0052, -0.0014, 0.0024, 0.0062].map((z) => own(box(0.0017, 0.0012, 0.0024, 0, 0.0058, z), C.croc, 0.62, 0.8)),
+      own(box(0.0056, 0.003, 0.0056, 0, 0.0031, 0.0106), C.croc, 0.84, 1.02), own(box(0.0036, 0.0021, 0.0084, 0, 0.0026, 0.0172), C.croc, 0.86, 1.04),
+      own(box(0.0039, 0.0005, 0.0082, 0, 0.0018, 0.0172), C.crocBelly, 1, 1),
+      ...[1, -1].flatMap((s) => [own(roundBall(0.0011, 0, s * 0.002, 0.0049, 0.0102), C.croc, 0.9, 1.04), own(roundBall(0.0005, 0, s * 0.0026, 0.0053, 0.0108), C.hoof, 1, 1)]),
+      own(cone(0.0034, 0.0165, 0, 7).rotateX(-Math.PI / 2).scale(0.62, 0.82, 1).translate(0, 0.003, -0.0082), C.croc, 0.78, 1),
+      ...[[0.0049, 0.0056, 1], [-0.0049, -0.0056, 1], [-0.0049, 0.0056, -1], [0.0049, -0.0056, -1]].map(([x, z, s]) => limb(own(box(0.0021, 0.0034, 0.0024, x, 0.0017, z), C.croc, 0.62, 0.82), s * 0.0036))
+    ]),
+    // a dolphin, centred on its middle so it can turn about it as it leaps: grey back, pale belly, a beak, a fin and flukes
+    dolphin: join([
+      own(roundBall(0.0042, 1, 0, 0, 0, 0.86, 0.9, 2.5), C.dolphin, 0.86, 1.06), own(roundBall(0.0038, 1, 0, -0.0013, 0.0012, 0.74, 0.62, 2.2), C.dolphinBelly, 0.95, 1.04),
+      own(cone(0.0014, 0.0052, 0, 7).rotateX(Math.PI / 2).translate(0, -0.0008, 0.0096), C.dolphin, 0.9, 1.06),
+      own(slab([[-0.0036, 0], [0.0018, 0], [-0.0042, 0.0046]], 0.0009, 0).translate(0, 0.0031, -0.0012), C.dolphin, 0.78, 0.95),
+      own(box(0.0092, 0.0007, 0.0028, 0, 0, -0.0118), C.dolphin, 0.78, 0.95),
+      ...[1, -1].map((s) => own(box(0.0042, 0.0006, 0.0021).rotateZ(s * 0.5).translate(s * 0.0037, -0.0024, 0.0036), C.dolphin, 0.8, 0.95))
+    ]),
+    // an airliner high over everything: swept wings with an engine under each, a tail fin in the stripe's colour
+    jet: join([
+      own(cyl(0.0034, 0.0026, 0.05, 10).rotateX(Math.PI / 2).translate(0, 0, -0.028), C.plane, 0.85, 1.05), own(cone(0.0034, 0.008, 0, 10).rotateX(Math.PI / 2).translate(0, 0, 0.022), C.plane, 0.9, 1.05),
+      own(box(0.007, 0.0009, 0.04, 0, 0.0007, -0.006), C.planeStripe, 1, 1),
+      ...[1, -1].flatMap((s) => [own(box(0.03, 0.001, 0.0075).rotateY(s * 0.45).translate(s * 0.0135, -0.001, -0.003), C.plane, 0.88, 1.04),
+        own(cyl(0.0016, 0.0016, 0.007, 8).rotateX(Math.PI / 2).translate(s * 0.0105, -0.0031, -0.0025), C.steel, 0.9, 1.05)]),
+      own(box(0.017, 0.0008, 0.0045, 0, 0.0008, -0.0255), C.plane, 0.88, 1.04),
+      own(slab([[-0.0125, 0], [-0.003, 0], [-0.0105, 0.0095], [-0.0135, 0.0095]], 0.001, 0).translate(0, 0.0024, -0.0165), C.planeStripe, 0.9, 1.05)
+    ]),
     person: join([
       ...[[0.0014, 1], [-0.0014, -1]].map(([x, s]) => limb(own(box(0.0021, 0.0088, 0.0022, x, 0.0044, 0), C.woolFace, 0.8, 1), s * 0.0088)),
       shade(box(0.0058, 0.0078, 0.0034, 0, 0.0124, 0), 0.82, 1.04),
@@ -2987,12 +3299,12 @@ function initView() {
       own(box(0.022, 0.0022, 0.02, 0, 0.0128, -0.004), C.motorBoat, 0.95, 1), own(box(0.012, 0.008, 0.016, 0, 0.017, -0.006), C.motorBoat, 0.85, 1.05),
       own(box(0.0125, 0.005, 0.0012, 0, 0.0185, 0.0024).rotateX(-0.5).translate(0, 0.0012, 0.001), C.carGlass, 1, 1), own(box(0.004, 0.006, 0.004, 0, 0.012, -0.03), C.carDark, 1, 1)
     ]),
-    plane: join([
+    plane: [C.planeStripe, C.canvas[1]].map((stripe) => join([   // a little plane, in each of its stripes
       own(cyl(0.0042, 0.0026, 0.04, 10).rotateX(Math.PI / 2).translate(0, 0, -0.022), C.plane, 0.85, 1.05), own(cone(0.0042, 0.006, 0, 10).rotateX(Math.PI / 2).translate(0, 0, 0.018), C.plane, 0.9, 1.05),
-      own(box(0.054, 0.0012, 0.009, 0, 0.0005, 0.004), C.plane, 0.9, 1.05), own(box(0.054, 0.0013, 0.002, 0, 0.0006, 0.0003), C.planeStripe, 1, 1),
-      own(box(0.018, 0.001, 0.0055, 0, 0.0015, -0.02), C.plane, 0.9, 1.05), own(box(0.0012, 0.009, 0.006, 0, 0.005, -0.02), C.planeStripe, 0.9, 1.05),
+      own(box(0.054, 0.0012, 0.009, 0, 0.0005, 0.004), C.plane, 0.9, 1.05), own(box(0.054, 0.0013, 0.002, 0, 0.0006, 0.0003), stripe, 1, 1),
+      own(box(0.018, 0.001, 0.0055, 0, 0.0015, -0.02), C.plane, 0.9, 1.05), own(box(0.0012, 0.009, 0.006, 0, 0.005, -0.02), stripe, 0.9, 1.05),
       own(box(0.0046, 0.0026, 0.007, 0, 0.0038, 0.008), C.carGlass, 1, 1)
-    ]),
+    ])),
     propeller: join([own(box(0.016, 0.0016, 0.0006), C.carDark, 1, 1), own(roundBall(0.0012, 0, 0, 0, 0.0005), C.planeStripe, 1, 1)]),
     fire: join([cone(0.0032, 0.009, 0, 6), cone(0.002, 0.012, 0, 5).translate(0.001, 0, -0.0008), cone(0.0018, 0.007, 0, 5).translate(-0.0016, 0, 0.0012)]),
     spray: join([new T3.CylinderGeometry(0.0008, 0.0012, 0.012, 6, 1, true).translate(0, 0.0185, 0), new T3.ConeGeometry(0.004, 0.006, 8, 1, true).rotateX(Math.PI).translate(0, 0.0215, 0)]),
@@ -3225,7 +3537,7 @@ function initView() {
   globe.add(playerCar, rivalCars[0], rivalCars[1], rivalCars[2], head, fx.pts);
 
   let world = null, movers = [], floaters = [], flock = [], veils = [], cur = null, road = null, gate = null, sets = [], cells = [], ground = null;
-  let scenery = null, prop = null;             // the plants, remade along with the far side; the plane's propeller
+  let scenery = null, props = [];              // the plants, remade along with the far side; the planes' propellers
   const worldGeos = new Set();
   const mine = (g) => { worldGeos.add(g); return g; };
   const drop = (g) => { g.dispose(); worldGeos.delete(g); };
@@ -3963,7 +4275,7 @@ function initView() {
   function makeLife(data) {
     if (life) { world.remove(life); Object.values(crowd.meshes).forEach((m) => { m.geometry.dispose(); m.dispose(); }); }
     life = new T3.Group();
-    crowd.meshes = {}; crowd.herds = []; crowd.walkers = []; crowd.boats = []; crowd.tractors = [];
+    crowd.meshes = {}; crowd.herds = []; crowd.walkers = []; crowd.boats = []; crowd.tractors = []; crowd.pods = [];
     const counts = {};
     for (const h of data.herds) counts[h.kind] = (counts[h.kind] || 0) + h.n;
     const slot = {};
@@ -4018,6 +4330,22 @@ function initView() {
       mesh.frustumCulled = false;
       list.forEach((b, i) => { mesh.setColorAt(i, tone.hull[Math.floor(b.o * tone.hull.length) % tone.hull.length]); crowd.boats.push({ b, mesh, i, frame: frameAt(b.p), wake: Math.random() }); });
       crowd.meshes[kind + 'Boat'] = mesh; life.add(mesh);
+    }
+    // dolphins: each of a pod a little behind and beside the one before, with leaps of its own
+    const nDolphins = data.pods.reduce((n, d) => n + d.n, 0);
+    if (nDolphins) {
+      const mesh = shadowed(new T3.InstancedMesh(geo.dolphin, mat.scenery, nDolphins), true, false);
+      mesh.frustumCulled = false;
+      let i = 0;
+      for (const d of data.pods) {
+        const frame = frameAt(d.p), r = mulberry32(Math.floor(d.o * 1e9));
+        for (let k = 0; k < d.n; k++, i++) {
+          mesh.setColorAt(i, col(SCENE.base));
+          crowd.pods.push({ d, i, frame, lag: k * LIFE.pod.behind / Math.sin(d.rho), side: (k % 2 ? 1 : -1) * 0.0035 * Math.ceil(k / 2),
+            gap: LIFE.pod.gap[0] + r() * (LIFE.pod.gap[1] - LIFE.pod.gap[0]), off: r() * 10, up: false });
+        }
+      }
+      crowd.meshes.dolphin = mesh; life.add(mesh);
     }
     // tractors
     const fieldsWorked = data.fields.filter((f) => f.tractor);
@@ -4134,6 +4462,36 @@ function initView() {
         const back = R + SEA + lift + 0.002, sx = p[0] - f[0] * LIFE.wake.stern * b.s, sy = p[1] - f[1] * LIFE.wake.stern * b.s, sz = p[2] - f[2] * LIFE.wake.stern * b.s, l = Math.hypot(sx, sy, sz);
         emit([sx / l * back, sy / l * back, sz / l * back], [jitter(0.004), jitter(0.004), jitter(0.004)], SMOKE, LIFE.wake.size[b.kind] * b.s, 1.6, 1.4, 0, 0.6);
       }
+    }
+    // dolphins: round their pod's circle with the fin just showing; one by one they leap clear and splash back in
+    const pod = crowd.meshes.dolphin, P = LIFE.pod;
+    if (pod) {
+      for (const dl of crowd.pods) {
+        const { d } = dl, [e1, e2] = dl.frame;
+        if (!seen(d.p)) continue;
+        const rho = d.rho + dl.side, a = d.phase + d.dir * (d.w * t - dl.lag), c = Math.cos(rho), s = Math.sin(rho);
+        const ring = add(scale(e1, Math.cos(a)), scale(e2, Math.sin(a))), p = norm(add(scale(d.p, c), scale(ring, s)));
+        const f = turnTo3(p, scale(add(scale(e1, -Math.sin(a)), scale(e2, Math.cos(a))), d.dir));
+        const run = d.w * Math.sin(d.rho) * R * P.leap, rise = P.high + P.under;   // how far a leap carries it, and how high it climbs
+        const u = (t + dl.off) % (P.leap + dl.gap), up = u < P.leap;
+        let y, pitch;
+        if (up) { const x = u / P.leap; y = -P.under + rise * Math.sin(Math.PI * x); pitch = -Math.atan(rise * Math.PI * Math.cos(Math.PI * x) / run); }
+        else { const x = Math.min(1, (u - P.leap) / P.dive); y = -P.under - P.deep * Math.sin(Math.PI * x); pitch = 0.5 * Math.sin(TAU * x); }
+        const lift = swellAt(p, t) * calmAt(0.05) + surgeHeight(p, t), top = R + SEA + lift;
+        basisQuat(p, f, mq);
+        mq.multiply(roll3.setFromAxisAngle(AXX, pitch));
+        pod.setMatrixAt(dl.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(top + y), mq, s3.setScalar(P.size * grownTo(d.o))));
+        if (up !== dl.up && dt > 0 && seen(d.p, 0.1) && grown.value >= 1) {   // a splash as it leaves the water, and as it goes back in
+          const at = [p[0] * top, p[1] * top, p[2] * top];
+          emit(at, [0, 0, 0], SMOKE, 0.007, 0.9, 1.2, 0, 0.55);
+          for (let j = 0; j < 5; j++) {
+            const v = 0.06 + Math.random() * 0.03;
+            emit(at, [p[0] * v + jitter(0.012), p[1] * v + jitter(0.012), p[2] * v + jitter(0.012)], SMOKE, 0.0035, 0.5, 0.5, 0.8, 0.85);
+          }
+        }
+        dl.up = up;
+      }
+      pod.instanceMatrix.needsUpdate = true;
     }
     // tractors: up and down their field, row by row
     const tr = crowd.meshes.tractor;
@@ -4314,17 +4672,28 @@ function initView() {
       g.add(pivot);
       movers.push({ obj: pivot, axis, speed: bd.speed });
     }
-    {                                           // a little plane on a round of its own, its propeller turning, lights on its wings
-      const pl = data.plane, pivot = new T3.Group(), craft = new T3.Group(), axis = v3(pl.axis), body = shadowed(new T3.Mesh(geo.plane, mat.scenery), true, false);
-      prop = new T3.Mesh(geo.propeller, mat.scenery);
-      prop.position.z = 0.0255;
-      const tipR = new T3.Mesh(geo.beacon, mat.beacon), tipL = new T3.Mesh(geo.beacon, mat.lamp);
-      tipR.position.set(0.027, 0.0006, 0.004); tipL.position.set(-0.027, 0.0006, 0.004);
-      craft.add(body, prop, tipR, tipL);
+    props = [];
+    for (const pl of data.planes || [data.plane]) {   // little planes on rounds of their own, propellers turning, lights on their wings; an airliner over them all
+      const pivot = new T3.Group(), craft = new T3.Group(), axis = v3(pl.axis), jet = pl.kind === 'jet';
+      craft.add(shadowed(new T3.Mesh(jet ? geo.jet : geo.plane[pl.c || 0], mat.scenery), true, false));
+      const tipR = new T3.Mesh(geo.beacon, mat.beacon), tipL = new T3.Mesh(geo.beacon, mat.lamp), span = 0.027;
+      tipR.position.set(span, jet ? -0.0009 : 0.0006, jet ? -0.0095 : 0.004); tipL.position.set(-span, tipR.position.y, tipR.position.z);
+      craft.add(tipR, tipL);
+      if (jet) {                                // a vapour trail that follows it round
+        for (let k = 1; k <= 12; k++) {
+          const puff = shadowed(new T3.Mesh(geo.puff, mat.cloud), false, false);
+          puff.position.set(0, 0, -0.03 - k * 0.0075); puff.scale.setScalar(0.028 * (1 - k / 15));
+          craft.add(puff);
+        }
+      } else {
+        const prop = new T3.Mesh(geo.propeller, mat.scenery);
+        prop.position.z = 0.0255;
+        craft.add(prop); props.push(prop);
+      }
       craft.position.copy(v3(pl.at)).multiplyScalar(pl.alt);
       basisQuat(pl.at, norm(cross(pl.axis, pl.at)), craft.quaternion);
-      craft.rotateZ(-0.28);                     // banking into its round
-      craft.scale.setScalar(1.3);
+      craft.rotateZ(jet ? -0.08 : -0.28);       // banking into its round
+      craft.scale.setScalar(jet ? 1.5 : 1.3);
       pivot.add(craft); g.add(pivot);
       movers.push({ obj: pivot, axis, speed: pl.speed });
     }
@@ -4354,7 +4723,7 @@ function initView() {
     seaTime.value += dt;
     liftFloaters(dt);
     for (const f of flock) { const a = 0.2 + 0.55 * Math.sin(seaTime.value * 9 + f.phase); f.wings[0].rotation.z = a; f.wings[1].rotation.z = -a; }
-    if (prop) prop.rotation.z += dt * 40;
+    for (const prop of props) prop.rotation.z += dt * 40;
     mat.pad.color.copy(padGlow).multiplyScalar(0.78 + 0.22 * Math.sin(seaTime.value * 7));
     lifeFrame(dt, false);
     worksFrame(dt);
@@ -4480,10 +4849,14 @@ function initView() {
     winTop = top; winBot = r.bottom - sr.top;
     Rpx = Math.max(U * 10, Math.min(W * 0.41, free / (above + below)));
     const cx = r.left - sr.left + r.width / 2;
-    // Keep the planet and its mountains clear of the wordmark and the sound button: move it down first, then shrink it.
-    const mk = markEl.getBoundingClientRect(), sb = soundEl.getBoundingClientRect(), reach = 1.2;
+    // Keep the planet and its mountains clear of the wordmark and the header's buttons: move it down first, then shrink it.
+    const mk = markEl.getBoundingClientRect(), reach = 1.2;
     keep.length = 0;
-    keep.push([mk.right - sr.left, mk.bottom - sr.top, U], [sb.left - sr.left + sb.width / 2, sb.top - sr.top + sb.height / 2, sb.width / 2 + U]);
+    keep.push([mk.right - sr.left, mk.bottom - sr.top, U]);
+    for (const el of toolEls) {
+      const b = el.getBoundingClientRect();
+      if (b.width) keep.push([b.left - sr.left + b.width / 2, b.top - sr.top + b.height / 2, b.width / 2 + U]);
+    }
     let cy = 0;
     for (let i = 0; i < 120; i++) {
       const extra = Math.max(0, free - (above + below) * Rpx);
@@ -4715,7 +5088,7 @@ function initView() {
   });
 
   /* car tags */
-  const tagYou = $('#tagYou'), tagAi = $('#tagAi'), markEl = $('.wordmark'), soundEl = $('#sound');
+  const tagYou = $('#tagYou'), tagAi = $('#tagAi'), markEl = $('.wordmark'), toolEls = [$('#draw'), $('#sound')];
   const wp = new T3.Vector3(), nrm = new T3.Vector3(), toCam = new T3.Vector3();
   const fa = new T3.Vector3(), fb = new T3.Vector3(), fc = new T3.Vector3();
   // On the first screen: how fast the planet turns the cars back to its middle (a second, for each radian they are off
@@ -5489,7 +5862,7 @@ function initView() {
     pl.v = Math.hypot(c.vx, c.vy);
     pl.d = pl.v > 0.005 ? norm(add(scale(pl.h, c.vx), scale(cross(pl.p, pl.h), c.vy))) : pl.h.slice();
     pl.beta = c.ang; pl.steer = c.delta;
-    if (rs.phase === 'go') gateAt.forEach((g, s) => { if (passed(uWas, pl.u, g)) { queue.push((s + 2) % SECTORS); checkpoint(g); } });
+    if (rs.phase === 'go') gateAt.forEach((g, s) => { if (passed(uWas, pl.u, g)) { if (!cur.drawn) queue.push((s + 2) % SECTORS); checkpoint(g); } });
     pl.dist += (wrap(pl.u - uWas + M / 2) - M / 2) * st.ds[pl.i];
 
     // a drift charges a boost; straighten up, or swing over into the next drift, to use it
@@ -5595,7 +5968,7 @@ function initView() {
       rs.left -= h;
       const was = areaWanted();
       areaT += h;
-      if (areaWanted() !== was) tell(areaWanted());       // the AI turns to the other kind of country
+      if (areaWanted() !== was && !cur.drawn) tell(areaWanted());       // the AI turns to the other kind of country (a road you drew stays)
       if (rs.left <= RUN.low && !rs.low) { rs.low = true; rs.hooks.low(); }
       if (rs.left <= 0) { rs.left = 0; rs.phase = 'done'; rs.t = 0; pl.auto = true; rs.hooks.out(); }
     }
@@ -5854,8 +6227,8 @@ function initView() {
 
     if (!calm && cur && !build) duel(dt);
   }
-  // The first screen's show: the AI's car and yours run the road nose to tail, drifting through the bends, now one
-  // leading and now the other (the one behind is let a little faster, and the AI behind the wheel passes). Both are
+  // The first screen's show: the AI's car and yours drift in tandem, as at a drift event: the chase car follows the lead
+  // car's line close behind, and now and then they change places (the lead eases off and the chase passes). Both are
   // driven by the AI, in the cars of a race: the same tyres, the same walls, and they knock into each other; both leave
   // smoke and marks.
   function duel(dt) {
@@ -5865,12 +6238,16 @@ function initView() {
     skids.now.value += dt;
     let apart = cumAt(car.u) - cumAt(me.u);
     apart -= cur.L * Math.round(apart / cur.L);                       // how far the AI's car is ahead of yours, along the road
-    const lead = Math.sin(car.t * T.swap) * T.gap, both = [car, me];
+    const both = [car, me], want = Math.floor(car.t / T.hold) % 2 ? -1 : 1;       // 1: the AI's car should lead
+    const swapping = Math.sign(apart) !== want || Math.abs(apart) < T.clear;    // still changing places
     const n = Math.ceil(dt / T.step - 1e-6), h = dt / n;
     for (let k = 0; k < n; k++) {
       for (const [c, sgn] of [[car, 1], [me, -1]]) {
-        const keep = clamp((lead - apart) * T.pull, -T.most, T.most) * sgn;
-        const go = aiDrive(c, cur, h, cur.vmax * 1.04 * T.pace * (1 + keep), both);
+        const leads = sgn === want, behind = Math.abs(apart);
+        // the lead drives its own line; the chase follows it, the same line, as near as `gap`; only while they change
+        // places do they look out for each other, so the one passing goes by the side
+        const keep = swapping ? (leads ? T.most : -T.ease) : leads ? 0 : clamp((behind - T.gap) * T.pull, -T.most, T.most);
+        const go = aiDrive(c, cur, h, cur.vmax * 1.04 * T.pace * (1 + keep), swapping ? both : [c], AI_NET, !swapping && !leads && behind < T.near);
         sway(c, h);
         if (go.back) putBackAi(c, cur, both, true);
       }
@@ -5952,7 +6329,7 @@ function initView() {
       for (const q of quarters) { const pl = cur.plan(q, area); pl.steps.forEach((f) => f()); cur.adopt(pl.st); }
       showPlanet(cur, false);
     },
-    show() { const a = cumAt(car.u) - cumAt(car.me.u); return { apart: a - cur.L * Math.round(a / cur.L), ai: [car.lat, car.car.ang, car.v], me: [car.me.lat, car.me.car.ang, car.me.v] }; },   // for tests
+    show() { const a = cumAt(car.u) - cumAt(car.me.u); return { t: car.t, apart: a - cur.L * Math.round(a / cur.L), ai: [car.lat, car.car.ang, car.v], me: [car.me.lat, car.me.car.ang, car.me.v] }; },   // for tests
     hourTo(h) { const g = hourAt(trackAt(car.parked).p); heav.th += (h - g.hour) * Math.PI / 12; sunAt(0); },   // for tests
     zoomTo(z, now) { zoomGoal = clamp(z, 0, zoomCap()); if (now) zoom = zoomGoal; },   // for tests
     face(p, roll) { const c = v3(p).normalize(); globe.quaternion.setFromUnitVectors(c, camera.position.clone().normalize()); if (roll) globe.quaternion.premultiply(dq.setFromAxisAngle(camera.position.clone().normalize(), roll)); qPrev.copy(globe.quaternion); omega.set(0, 0, 0); quietUntil = performance.now() + 1e9; },   // for tests
@@ -5986,7 +6363,7 @@ try { view = initView(); } catch (e) { view = null; if ('debug' in DEV) console.
 if (!view) {
   canvas.hidden = true;
   hint.hidden = true;
-  $('#tagYou').hidden = true; $('#tagAi').hidden = true;
+  $('#tagYou').hidden = true; $('#tagAi').hidden = true; $('#draw').hidden = true;
   slot.append(make('p', 'fallback', 'The 3D planet could not load here. Check your connection or try another browser, then reload the page.'));
 }
 
@@ -6014,23 +6391,110 @@ newBtn.addEventListener('click', () => {
   while (next === seed) next = 1000 + Math.floor(Math.random() * 9000);
   seed = next;
   store.set('seed', seed);
+  drawing = null;                  // a new planet: the AI's own road again
+  store.set('drawn', null);
+  drawMode(false);
   planet = genPlanet(seed);
   blip(440, 0.09);
+  buildPlanet('AI is building a new planet.', 'New planet ' + planet.name + ' is ready.');
+});
+// The AI builds `planet` before your eyes (at once without motion), saying what it does.
+function buildPlanet(note, ready) {
   if (!view || reduceMotion.matches) {
     if (view) view.showNow(planet);
     renderInfo();
-    live.textContent = 'New planet ' + planet.name + ' is ready.';
+    live.textContent = ready;
     return;
   }
   building = true;
   newBtn.setAttribute('aria-disabled', 'true');
+  drawBtn.setAttribute('aria-disabled', 'true');
   $('#planetNo').textContent = planet.seed;
+  $('#planetKind').textContent = kindOf(planet);
   scrambleName(planet.name);
   $('#bestLap').textContent = '-.-- km';
   $('#bestBy').textContent = 'AI test run next';
   $('#lapLen').textContent = formatKm(0);
-  live.textContent = 'AI is building a new planet.';
+  live.textContent = note;
   view.build(planet, buildHooks(planet));
+}
+
+/* ---------- draw your road ----------
+   The pencil turns drawing on: a finger (or the mouse) draws a loop anywhere on the top half of the screen. Let go and
+   the loop closes, drops onto the planet, and the AI builds the road round the planet in its shape, and the world round
+   the road. A line that is no loop, or too small, is wiped for another go. */
+const drawBtn = $('#draw'), sketch = $('#sketch'), sketchPath = $('#sketchPath');
+const SKETCH = {
+  step: 3, least: 0.22,                        // the line's least step (px), and the least size of a loop (a share of the width)
+  why: {                                       // what to say when a drawing makes no road: on the status line, and aloud
+    small: ['Draw a bigger loop', 'That loop is too small. Draw a bigger loop.'],
+    loop: ['Draw a closed loop', 'That line is not a loop. Draw a closed loop.'],
+    tangle: ['Draw a simpler loop', 'That loop crosses itself too much. Draw a simpler loop.'],
+    knot: ['Draw a simpler loop', 'That loop is too tangled for a road. Draw a simpler loop.'],
+    long: ['Draw a simpler loop', 'That loop winds round too much. Draw a simpler loop.'],
+  },
+};
+let stroke = null;
+function drawMode(on) {
+  if (on && (building || !view)) return;
+  const was = drawingOn;
+  drawingOn = on;
+  stroke = null;
+  drawBtn.setAttribute('aria-pressed', String(on));
+  drawBtn.setAttribute('aria-label', on ? 'Drawing is on. Stop drawing' : 'Drawing is off. Draw a road');
+  stage.classList.toggle('is-drawing', on);
+  if (on) { sketchPath.classList.remove('is-gone'); sketchPath.setAttribute('d', ''); }
+  else sketchPath.classList.add('is-gone');      // a line left half-drawn fades away
+  if (!building && (on || was)) restStatus();
+}
+drawBtn.addEventListener('click', () => {
+  if (building) return;
+  drawMode(!drawingOn);
+  blip(drawingOn ? 620 : 520, 0.06);
+});
+const sketchAt = (e) => { const r = sketch.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const traceSketch = (pts, closed) => sketchPath.setAttribute('d', pts.length ? 'M' + pts.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + (closed ? 'Z' : '') : '');
+sketch.addEventListener('pointerdown', (e) => {
+  if (!drawingOn || stroke) return;
+  e.preventDefault();
+  sketch.setPointerCapture(e.pointerId);
+  stroke = { id: e.pointerId, pts: [sketchAt(e)] };
+  sketchPath.classList.remove('is-gone');
+  restStatus();                                  // a new go: the last go's words are done
+  traceSketch(stroke.pts);
+});
+sketch.addEventListener('pointermove', (e) => {
+  if (!stroke || e.pointerId !== stroke.id) return;
+  for (const m of e.getCoalescedEvents ? e.getCoalescedEvents() : [e]) {     // every point the finger passed, even between frames
+    const p = sketchAt(m), q = stroke.pts[stroke.pts.length - 1];
+    if (Math.hypot(p[0] - q[0], p[1] - q[1]) >= SKETCH.step) stroke.pts.push(p);
+  }
+  traceSketch(stroke.pts);
+});
+sketch.addEventListener('pointercancel', (e) => { if (stroke && e.pointerId === stroke.id) { stroke = null; traceSketch([]); } });
+sketch.addEventListener('pointerup', (e) => {
+  if (!stroke || e.pointerId !== stroke.id) return;
+  const pts = stroke.pts, w = sketch.getBoundingClientRect().width || 1;
+  stroke = null;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const big = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) >= SKETCH.least * w;
+  const shares = pts.map(([x, y]) => [Math.round(x / w * 1e4) / 1e4, Math.round(y / w * 1e4) / 1e4]);
+  const why = !big ? 'small' : roadOfDrawing(shares).fail;
+  if (why) {                                     // no road to build: wiped, for another go
+    sketchPath.classList.add('is-gone');
+    const [say, tell] = SKETCH.why[why] || SKETCH.why.loop;
+    setStatus('draw', say, '');
+    live.textContent = tell;
+    blip(300, 0.08);
+    return;
+  }
+  traceSketch(pts, true);
+  drawMode(false);                               // the loop closes, and drops onto the planet
+  drawing = shares;
+  planet = planetOf(seed, drawing);
+  store.set('drawn', drawing);
+  blip(660, 0.09);
+  buildPlanet('AI is building your road round ' + planet.name + '.', 'Your road round ' + planet.name + ' is ready.');
 });
 
 /* ---------- the run: endless road beside this planet's AI drivers, against the clock ---------- */
@@ -6164,11 +6628,11 @@ const raceHooks = {
     else { tone(520, 0.08, 0.05); setTimeout(() => tone(kind === 'boost' ? 780 : 1040, 0.14, 0.05), 70); }
   },
   finish(result) {
-    const rec = recordOf(seed) || {}, km = Math.round(kmOf(result.dist) * 100) / 100;      // compared as it is shown
+    const rec = recordOf(runKey(planet)) || {}, km = Math.round(kmOf(result.dist) * 100) / 100;      // compared as it is shown
     result.km = km;
     result.newBest = km > 0 && (!rec.km || km > rec.km);
     if (result.newBest) { rec.km = km; rec.gates = result.gates; rec.place = result.place; }
-    if (rec.km) { records[seed] = rec; store.set('runs', records); }
+    if (rec.km) { records[runKey(planet)] = rec; store.set('runs', records); }
     lastResult = result;
     openSheet('result', null);
     live.textContent = 'Out of time after ' + formatKm(km) + '. You finished ' + PLACES[result.place - 1] + ' of ' + result.rows.length + '.';
@@ -6180,6 +6644,8 @@ function showRace(on) {
   stage.classList.toggle('is-racing', on);
   menuParts.forEach((e) => { e.hidden = on; });
   hud.hidden = pauseBtn.hidden = !on;
+  drawBtn.hidden = on;
+  if (on) drawMode(false);
   canvas.setAttribute('aria-label', on ? RACE_LABEL : MENU_LABEL);
 }
 function beginRace(flying) {      // the cars on the grid, the count about to start; from the first screen the camera flies down to them
@@ -6187,7 +6653,7 @@ function beginRace(flying) {      // the cars on the grid, the count about to st
   clearTimeout(noteTimer); clearTimeout(countTimer);
   countEl.hidden = true;
   showRace(true);
-  const cars = planet.rivals.length + 1, mine = recordOf(seed);
+  const cars = planet.rivals.length + 1, mine = recordOf(runKey(planet));
   write(racePos, String(cars)); write($('#raceOf'), 'of ' + cars);
   write(raceDist, formatKm(0)); write(raceBest, 'Best ' + (mine ? formatKm(mine.km) : '-.-- km'));
   write(raceLeft, formatLeft(0)); write(raceGates, gatesText(0));
@@ -6208,8 +6674,8 @@ function startRace() {
   blip(880, 0.1);
   beginRace(true);
 }
-function freshPlanet() {          // a race leaves the planet with new road: put back the one its number stands for
-  planet = genPlanet(seed);
+function freshPlanet() {          // a race leaves the planet with new road: put back the one its number stands for (and the road you drew)
+  planet = planetOf(seed, drawing);
   view.showNow(planet);
 }
 function restartRace() {
@@ -6305,7 +6771,7 @@ scrim.addEventListener('click', closeSheet);
 // Keys: Escape closes a sheet or pauses; in a race the arrow keys (or A, D and S) steer and brake, the space bar is the handbrake.
 document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && swallowSpace) { e.preventDefault(); return; }
-  if (e.key === 'Escape') { if (sheet.open) closeSheet(); else pauseRace(); return; }
+  if (e.key === 'Escape') { if (sheet.open) closeSheet(); else if (drawingOn) drawMode(false); else pauseRace(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) { dropKeys(); return; }   // a shortcut, not driving; and a key let go under Cmd sends no keyup
   if (!racing || raceOver || sheet.open) return;
   if ((e.key === 'p' || e.key === 'P') && !e.repeat) { pauseRace(); return; }

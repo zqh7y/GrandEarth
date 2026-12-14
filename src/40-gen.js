@@ -1,7 +1,197 @@
 /* ---------- the planet generator: one seed makes one planet, its land, its road and its AI drivers ----------
    The road is a loop bent by waves. The waves and the land come in four overlapping quarters, so that during
    a race the AI can remake the quarter on the far side of the planet while nobody is looking at it. */
-function genPlanet(seed) {
+/* ---------- a road you draw: a loop drawn on the screen, laid round the planet ----------
+   The drawing's middle (a point the loop goes round once, as far from the loop as can be) becomes the road's pole: the
+   way round the middle is the longitude, and the distance from it the latitude, the loop's average distance from the
+   middle on the equator and a drawing unit there a planet radius across, so the shape keeps its proportions; further in
+   or out it leans toward the poles, never past ROAD_SHAPE.reach. Seen from outside the planet over the pole, the road
+   has the drawing's shape. A corner too tight for the road is rounded off where it is, measured as it lies on the
+   planet. Cut into the four quarters where the loop runs most steadily round, exactly on the quarters' edges, with the
+   level at each cut. { fail } when it makes no road: 'loop' (no loop: too few points, or no middle it goes round) or
+   'tangle' (it crosses itself too often or too flat, or passes too close by itself, or one quarter would hold too much
+   of it). pts: [x, y] on the screen, y down. */
+const DRAWN = { n: 720, smooth: 0.006, least: 6, room: 0.04, grid: 24, tight: 0.7, step: 4, passes: 900, bend: 0.02, most: 4.4, cross: 3, square: 45, clear: 0.09, apart: 0.45 };
+function roadOfDrawing(raw) {
+  if (roadOfDrawing.last && roadOfDrawing.last.raw === raw) return roadOfDrawing.last.out;      // checked once, built once
+  const out = layDrawing(raw);
+  roadOfDrawing.last = { raw, out };
+  return out;
+}
+function layDrawing(raw) {
+  const n = DRAWN.n, span = TAU / SECTORS, reach = ROAD_SHAPE.reach, h = DRAWN.step, no = (why) => ({ fail: why });
+  if (!raw || raw.length < DRAWN.least || !raw.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return no('loop');
+  const gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const closed = raw.map(([x, y]) => [-x, y]);       // mirrored: longitude runs the other way round seen from outside the planet
+  closed.push(closed[0]);
+  let total = 0;
+  for (let i = 1; i < closed.length; i++) total += gap(closed[i - 1], closed[i]);
+  if (!(total > 0)) return no('loop');
+  // evenly spaced along it, then the finger's tremble smoothed away (round the loop)
+  let pts = [];
+  for (let k = 0, j = 0, acc = 0; k < n; k++) {
+    const want = (k / n) * total;
+    while (j < closed.length - 2 && acc + gap(closed[j], closed[j + 1]) < want) { acc += gap(closed[j], closed[j + 1]); j++; }
+    const f = Math.min(1, (want - acc) / (gap(closed[j], closed[j + 1]) || 1e-9));
+    pts.push([closed[j][0] + (closed[j + 1][0] - closed[j][0]) * f, closed[j][1] + (closed[j + 1][1] - closed[j][1]) * f]);
+  }
+  const w = Math.max(2, Math.round(n * DRAWN.smooth));
+  pts = pts.map((_, i) => {
+    let x = 0, y = 0, t = 0;
+    for (let k = -w; k <= w; k++) { const g = Math.exp(-2 * k * k / (w * w)), q = pts[(i + k + n) % n]; x += q[0] * g; y += q[1] * g; t += g; }
+    return [x / t, y / t];
+  });
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), size = Math.max(x1 - x0, y1 - y0);
+  if (!(size > 0)) return no('loop');
+  // the middle (the winding counted on the screen, y down)
+  const winding = (c) => {
+    let a = 0;
+    for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; let d = Math.atan2(q[1] - c[1], q[0] - c[0]) - Math.atan2(p[1] - c[1], p[0] - c[0]); d -= TAU * Math.round(d / TAU); a += d; }
+    return Math.round(a / TAU);
+  };
+  let mid = null;
+  for (let gx = 0; gx <= DRAWN.grid; gx++) for (let gy = 0; gy <= DRAWN.grid; gy++) {
+    const c = [x0 + (x1 - x0) * gx / DRAWN.grid, y0 + (y1 - y0) * gy / DRAWN.grid], turns = winding(c);
+    if (Math.abs(turns) !== 1) continue;
+    let room = Infinity;
+    for (const p of pts) room = Math.min(room, gap(p, c));
+    if (!mid || room > mid.room) mid = { c, room, turns };
+  }
+  if (!mid || mid.room < size * DRAWN.room) return no('loop');
+  if (mid.turns > 0) pts.reverse();              // round the middle the way the road runs: anticlockwise as drawn
+  const c = mid.c;
+  // laid round the planet: the longitude (unbroken round the loop) and latitude of each point
+  const lay = () => {
+    const az = [], rho = [];
+    for (const p of pts) { rho.push(gap(p, c)); az.push(Math.atan2(c[1] - p[1], p[0] - c[0])); }
+    for (let i = 1; i < n; i++) { let d = az[i] - az[i - 1]; d -= TAU * Math.round(d / TAU); az[i] = az[i - 1] + d; }
+    let mean = 0, along = 0;
+    for (let i = 0; i < n; i++) { const s = gap(pts[i], pts[(i + 1) % n]); mean += rho[i] * s; along += s; }
+    mean /= along;
+    return { az, lat: rho.map((r) => reach * Math.tanh((1 - r / mean) / reach)) };
+  };
+  // a corner too tight for the road, as it lies on the planet, is rounded off there, on the planet, and the rest kept
+  const laid = lay(), W = Math.round((laid.az[n - 1] - laid.az[0]) / TAU);
+  if (Math.abs(W) !== 1) return no('loop');
+  let { az, lat } = laid;
+  const azAt = (j) => az[((j % n) + n) % n] + W * TAU * Math.floor(j / n);
+  for (let it = 0; it <= DRAWN.passes; it++) {
+    const sharp = new Uint8Array(n), C = [0];
+    for (let i = 1; i <= n; i++) {                 // how far along it is on the planet, to measure each bend over the same stretch
+      const a = i - 1, b = i % n, d = azAt(i) - azAt(a);
+      C.push(C[a] + Math.hypot(d * Math.cos((lat[a] + lat[b]) / 2), lat[b] - lat[a]));
+    }
+    const step = (j) => C[((j % n) + n) % n + 1] - C[((j % n) + n) % n];
+    const ahead = (i, by) => {                    // the point `by` along the planet from i (back when negative)
+      let j = i, s = 0;
+      while (s < Math.abs(by) && Math.abs(j - i) < n / 4) { s += step(by > 0 ? j : j - 1); j += Math.sign(by); }
+      return j;
+    };
+    let any = false;
+    for (let i = 0; i < n; i++) {
+      const a = ahead(i, -DRAWN.bend), b = ahead(i, DRAWN.bend), k = Math.cos(lat[i]), la = (j) => lat[((j % n) + n) % n];
+      const ax = (azAt(a) - az[i]) * k, ay = la(a) - lat[i], bx = (azAt(b) - az[i]) * k, by = la(b) - lat[i];
+      const bend = 2 * Math.abs(ax * by - ay * bx) / (Math.hypot(ax, ay) * Math.hypot(bx, by) * Math.hypot(bx - ax, by - ay) || 1e-12);
+      if (bend > KMAX * DRAWN.tight) { sharp[i] = 1; any = true; }
+    }
+    if (!any) break;
+    if (it === DRAWN.passes) return no('knot');       // a knot too tight to round off
+    const near = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (sharp[i]) for (let k = -3 * h; k <= 3 * h; k++) near[((i + k) % n + n) % n] = 1;
+    for (let sweep = 0; sweep < 3; sweep++) {
+      const az2 = az.slice(), lat2 = lat.slice();
+      for (let i = 0; i < n; i++) {
+        if (!near[i]) continue;
+        let x = 0, y = 0;
+        for (let k = -h; k <= h; k++) { const g = h + 1 - Math.abs(k); x += (azAt(i + k) - az[i]) * g; y += lat[((i + k) % n + n) % n] * g; }
+        az2[i] = az[i] + x / ((h + 1) * (h + 1)); lat2[i] = y / ((h + 1) * (h + 1));
+      }
+      az = az2; lat = lat2;
+    }
+  }
+  // where to cut: turned so the cuts fall where the loop runs forward round the middle and bends least, and no quarter
+  // holds more road than its samples can carry
+  const lenOf = (a, b) => Math.hypot((b[0] - a[0]) * Math.cos((a[1] + b[1]) / 2), b[1] - a[1]);
+  const ringFrom = (start) => {
+    let i0 = 0;
+    while (i0 < n && az[i0] < start) i0++;
+    if (i0 >= n) return null;
+    const ring = [];
+    for (let k = 0; k <= n; k++) { const i = (i0 + k) % n; ring.push([az[i] - start + (i0 + k >= n ? TAU : 0), lat[i]]); }
+    return ring;
+  };
+  const cutRing = (ring) => {           // the four quarters' points, each from its edge exactly to the next
+    const at = (k) => (k < 0 ? [ring[n + k][0] - TAU, ring[n + k][1]] : ring[k]);
+    const edge = (k, th) => { const a = at(k - 1), b = at(k), f = (th - a[0]) / ((b[0] - a[0]) || 1e-12); return [th, a[1] + (b[1] - a[1]) * clamp(f, 0, 1)]; };
+    const ks = [0], edges = [edge(0, 0)];
+    for (let b = 1; b < SECTORS; b++) {
+      let k = ks[b - 1];
+      while (k < n && ring[k][0] < b * span) k++;
+      if (k >= n || k < 1) return null;
+      ks.push(k); edges.push(edge(k, b * span));
+    }
+    ks.push(n); edges.push([TAU, edges[0][1]]);
+    const quarters = [];
+    for (let s = 0; s < SECTORS; s++) {
+      const q = [edges[s], ...ring.slice(ks[s], ks[s + 1]), edges[s + 1]];
+      let len = 0;
+      for (let k = 1; k < q.length; k++) len += lenOf(q[k - 1], q[k]);
+      quarters.push({ q, len });
+    }
+    return quarters;
+  };
+  let best = null;
+  for (let r = 0; r < 36; r++) {
+    const rot = (r / 36) * span, ring = ringFrom(az[0] + rot), quarters = ring && cutRing(ring);
+    if (!quarters || Math.max(...quarters.map((q) => q.len)) > DRAWN.most) continue;
+    let bad = 0;
+    for (let b = 0; b < SECTORS; b++) {
+      const th = az[0] + rot + b * span;
+      for (let i = 0; i < n; i++) {
+        const a = az[i], q = i === n - 1 ? az[0] + TAU : az[i + 1];
+        if ((a - th) * (q - th) > 0) continue;
+        bad += (q - a <= 0 ? 10 : 0) + 50 * Math.abs(lat[(i + 3) % n] - 2 * lat[i] + lat[(i - 3 + n) % n]);
+      }
+    }
+    if (!best || bad < best.bad) best = { bad, quarters };
+  }
+  if (!best) return no('long');
+  // where it crosses itself there must be room for a bridge: a few crossings, steep enough, apart; and nowhere may it
+  // run by itself closer than two roads' width without crossing
+  const flat = [];
+  best.quarters.forEach(({ q }, s) => q.forEach((p, k) => { if (k < q.length - 1 || s === SECTORS - 1) flat.push(p); }));
+  const L = flat.length, S = [0];
+  for (let k = 1; k < L; k++) S.push(S[k - 1] + lenOf(flat[k - 1], flat[k]));
+  const loopLen = S[L - 1];
+  const along = (a, b) => { const d = Math.abs(S[a] - S[b]); return Math.min(d, loopLen - d); };
+  const xings = [];
+  for (let a = 0; a < L - 1; a++) for (let b = a + 2; b < L - 1; b++) {
+    if (along(a, b) < DRAWN.apart) continue;
+    const p = flat[a], q = flat[b];
+    let dx = q[0] - p[0];
+    dx -= TAU * Math.round(dx / TAU);
+    dx *= Math.cos((p[1] + q[1]) / 2);
+    const dy = q[1] - p[1];
+    if (dx * dx + dy * dy > DRAWN.clear * DRAWN.clear) continue;
+    const ux = (flat[a + 1][0] - p[0]) * Math.cos(p[1]), uy = flat[a + 1][1] - p[1], vx = (flat[b + 1][0] - q[0]) * Math.cos(q[1]), vy = flat[b + 1][1] - q[1];
+    const den = ux * vy - uy * vx, sA = den ? (dx * vy - dy * vx) / den : -1, sB = den ? (dx * uy - dy * ux) / den : -1;
+    const hit = sA >= 0 && sA <= 1 && sB >= 0 && sB <= 1;
+    const near = xings.find((x) => along(a, x.a) < DRAWN.apart && along(b, x.b) < DRAWN.apart);
+    const steep = hit ? Math.abs(den) / Math.hypot(ux, uy) / Math.hypot(vx, vy) : 0;
+    if (near) { near.steep = Math.max(near.steep, steep); continue; }
+    xings.push({ a, b, steep });
+  }
+  if (xings.length > DRAWN.cross || xings.some((x) => x.steep < Math.sin(DRAWN.square * Math.PI / 180))) return no('tangle');
+  const parts = best.quarters.map(({ q }, s) => {
+    const lon = q.map((p) => p[0] - (s + 0.5) * span), la = q.map((p) => p[1]), S = [0];
+    for (let k = 1; k < q.length; k++) S.push(S[k - 1] + lenOf(q[k - 1], q[k]));
+    return { lon, ys: la, S, top: Math.max(...la), low: Math.min(...la), big: 0, crossings: 0 };
+  });
+  return { parts, levels: parts.map((q) => q.ys[0]) };
+}
+
+function genPlanet(seed, drawing = null) {
   const rnd = mulberry32(seed);
   const rint = (a, b, r = rnd) => a + Math.floor(r() * (b - a + 1));
   const pick = (arr, r = rnd) => arr[Math.floor(r() * arr.length)];
@@ -28,6 +218,8 @@ function genPlanet(seed) {
   const biome = pick(BIOMES);
 
   const tilt = { a: 0.1 + rnd() * 0.22, p: rnd() * TAU };
+  const laid = drawing ? roadOfDrawing(drawing) : null, drawn = laid && !laid.fail ? laid : null;   // a road you drew lies round the planet's own pole, unleaned
+  if (drawn) tilt.a = 0;
   const freq = 1.5 + rnd() * 0.9, sea = -0.2 + rnd() * 0.18, peak = 0.1 + rnd() * 0.07, vmax = 0.23 + rnd() * 0.03;
   const treeStyle = pick(['pine', 'round', 'mixed']);
   const detail = makeNoise((seed * 7919 + 13) | 0), polar = makeNoise(mixSeed(40, 0)), woodsN = makeNoise(mixSeed(41, 0)), farmN = makeNoise(mixSeed(42, 0));
@@ -38,7 +230,7 @@ function genPlanet(seed) {
   // Where one quarter meets the next: a straight along the loop at a level of its own, fixed for the planet, so a
   // quarter remade still meets its neighbours. A draw of its own, so the land and the rest are as they were.
   const levelRnd = mulberry32(mixSeed(30, 0));
-  const levels = Array.from({ length: SECTORS }, (_, b) => {
+  const levels = drawn ? drawn.levels.slice() : Array.from({ length: SECTORS }, (_, b) => {
     const base = tilt.a * Math.sin(b * span - span / 2 + tilt.p), room = ROAD_SHAPE.reach * 0.6;
     return clamp((levelRnd() * 2 - 1) * ROAD_SHAPE.level, -room - base, room - base);
   });
@@ -936,19 +1128,21 @@ function genPlanet(seed) {
 
     /* herds: a few places each herd likes to stand, out in the open; the animals walk between them, and run from cars */
     const herds = st.herds;
-    const herdAt = (kind, where) => {
+    const grazing = (g) => g.v > 0.04;
+    const herdAt = (kind, where, land = grazing) => {
       const H = LIFE.herd[kind], c = site(0.01, where, null, 0, 0.03);
-      if (!c) return;
+      if (!c) return false;
       const spots = [c.p];
       for (let k = 0; k < 40 && spots.length < 10; k++) {
         const p = norm(add(c.p, scale(unit(r), H.roam))), g = ground(p);
-        if (inside(p) && !g.water && g.v > 0.04 && offRoad(g, 0.01) && clear(p, 0.005)) spots.push(p);
+        if (inside(p) && !g.water && land(g) && offRoad(g, 0.01) && clear(p, 0.005)) spots.push(p);
       }
-      if (spots.length < 4) return;
+      if (spots.length < 4) return false;
       const h = { kind, home: c.p, spots, n: rint(H.n[0], H.n[1], r), o: r(), g: null, seed: Math.floor(r() * 1e9) };
       h.g = group(c.p, H.roam + 0.015, 'herd');
       herds.push(h);
       for (const p of spots) hold(p, 0.006);
+      return true;
     };
     const open = (g, p) => g.v > 0.08 && g.h < 0.03 && zoneOf(p).woods < LIFE.woods;
     stages.push(() => {
@@ -1033,6 +1227,31 @@ function genPlanet(seed) {
       boats.push(b);
       want--;
     } });
+
+    /* crocodiles basking on the sand, and dolphins out at sea: last of all, so the rest of the land is as it was */
+    const pods = st.pods;
+    stages.push(() => {
+      const sand = (g) => g.v > 0 && g.v < 0.05 && g.h < 0.005, beach = (g) => sand(g);
+      for (let want = many(1, 2), tries = 0; want > 0 && tries < 24 * R * R; tries++) if (herdAt('croc', beach, sand)) want--;
+      for (let want = many(1, 3), tries = 0; want > 0 && tries < 220 * R * R; tries++) {
+        const p = somewhere();
+        if (!p) continue;
+        const g = ground(p);
+        if (!g.water || g.v > -0.12) continue;
+        const d = { p, rho: 0.02 + r() * 0.025, n: rint(LIFE.pod.n[0], LIFE.pod.n[1], r), dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
+        if (boats.concat(pods).some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < d.rho + o.rho + 0.015)) continue;
+        let ok = true;
+        for (let k = 0; k < 24 && ok; k++) {
+          const q = roundAt(d, k * TAU / 24), qg = ground(q);
+          if (!inside(q) || !qg.water || qg.v > -0.05 || qg.d < HW + 0.05) ok = false;
+        }
+        if (!ok) continue;
+        d.w = LIFE.pod.speed * (0.85 + r() * 0.3) / Math.sin(d.rho);
+        d.edge = Array.from({ length: 8 }, (_, k) => roundAt(d, k * TAU / 8));
+        pods.push(d);
+        want--;
+      }
+    });
     return stages;
   };
   const growAll = (...args) => grow(...args).forEach((stage) => stage());
@@ -1040,7 +1259,11 @@ function genPlanet(seed) {
   /* the planet as first made */
   // Each quarter is drawn again until it fits on its own without its big corners softened; one of them has an O.
   const loopAt = Math.floor(mulberry32(mixSeed(31, 0))() * SECTORS), sectors = [];
-  for (let s = 0; s < SECTORS; s++) {
+  if (drawn) for (let s = 0; s < SECTORS; s++) {   // a road you drew: your shape in each quarter, softened only where too tight
+    const ya = levels[s], yb = levels[(s + 1) % SECTORS];
+    sectors[s] = { gen: 0, area: 'forest', kind: 'drawn', amp: 1, ya, yb, cx: Math.cos((ya + yb) / 2), shape: drawn.parts[s], noise: makeNoise(mixSeed(s + 11, 0)) };
+  }
+  else for (let s = 0; s < SECTORS; s++) {
     for (let draw = 0; draw < 6; draw++) {
       const sec = makeSector(s, 0, draw, 'forest', s === loopAt ? true : null);
       sectors[s] = sec;
@@ -1054,7 +1277,7 @@ function genPlanet(seed) {
   let i0 = -1;                                   // the start line goes on the straightest stretch, away from any crossing
   for (let i = 0; i < M; i++) if (!crossAt.some((x) => Math.abs(wrap(i - x + M / 2) - M / 2) < 130) && (i0 < 0 || still[i] < still[i0])) i0 = i;
   if (i0 < 0) i0 = 0;
-  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [] }, layTrack(sectors, i0));
+  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [], pods: [] }, layTrack(sectors, i0));
   profile(st);
   features(st, Array.from({ length: PIECES }, (_, c) => c), mulberry32(mixSeed(60, 0)));
   growAll(st, () => true, 1, mulberry32(mixSeed(80, 0)));
@@ -1093,6 +1316,11 @@ function genPlanet(seed) {
   const airRnd = mulberry32(mixSeed(95, 0));
   const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.08 + airRnd() * 0.07) * (airRnd() < 0.5 ? -1 : 1), alt: R + 0.08 + airRnd() * 0.05, n: rint(3, 6, airRnd) })));
   const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.055 + airRnd() * 0.02, alt: R + 0.2 + airRnd() * 0.03 };
+  // Two more: a little plane lower down, in a colour of its own, and an airliner above the clouds. A draw of their own too.
+  const jetRnd = mulberry32(mixSeed(97, 0)), roundOf = (lo, hi) => ({ at: unit(jetRnd), axis: unit(jetRnd), speed: lo + jetRnd() * (hi - lo) });
+  const planes = [Object.assign({ kind: 'prop', c: 0 }, plane),
+    Object.assign(roundOf(0.05, 0.07), { kind: 'prop', c: 1, alt: R + 0.155 + jetRnd() * 0.02 }),
+    Object.assign(roundOf(0.035, 0.045), { kind: 'jet', c: 0, alt: R + 0.3 + jetRnd() * 0.02 })];
 
   // The AI drivers of this planet.
   const names = shuffle(['KIRO', 'NOVA', 'ZETA', 'ORBI', 'LUMA', 'VEGA', 'TACT', 'ECHO', 'MIRA', 'ONYX', 'PIXL', 'RUNE', 'AXIS', 'HALO']);
@@ -1118,7 +1346,7 @@ function genPlanet(seed) {
   const skyRnd = mulberry32(seed * 7919 + 17);
   const heavens = { tilt: 0.3 + skyRnd() * 0.3, toward: skyRnd() * TAU, hour: 8.5 + skyRnd() * 4, moonTilt: 0.35 + skyRnd() * 0.5, moonToward: skyRnd() * TAU, moonPhase: skyRnd() * TAU };
   const data = {
-    seed, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, rivals,
+    seed, drawn: !!drawn, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, planes, rivals,
     lapTime, corners: st.cornerAt.length, cornerAt: st.cornerAt, lengthKm: st.L * radiusM / 1000, topKmh: vmax * radiusM * 3.6,
     kmPerUnit: radiusM / 1000, parKm: par * radiusM / 1000, vmax,
     terrainOf, lapOf, gatesOf, timeBetween, bonusShare,
@@ -1128,7 +1356,7 @@ function genPlanet(seed) {
     plan(q, area = 'forest') {
       const cur = data.st, next = cur.sectors.slice(), cq = centres[q], gen = cur.sectors[q].gen + 1;
       let growing = null;
-      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null };
+      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null, pods: null };
       const inside = (p) => p[0] * cq[0] + p[2] * cq[2] > -0.1;
       const per = PIECES / SECTORS, pieces = Array.from({ length: per * 2 }, (_, k) => wrapTo(q * per - per + k, PIECES));
       // A draw of the new quarter: softened on its own, then beside its neighbours. One that had to be
@@ -1193,15 +1421,16 @@ function genPlanet(seed) {
             const keep = (x) => (x.g ? !gone.has(x.g) : !inside(x.p));
             made.decor = cur.decor.filter(keep); made.ways = cur.ways.filter(keep); made.fields = cur.fields.filter(keep); made.herds = cur.herds.filter(keep);
             made.boats = cur.boats.filter((b) => !b.edge.some(inside) && !inside(b.p));
+            made.pods = cur.pods.filter((d) => !d.edge.some(inside) && !inside(d.p));
             growing = grow(made, inside, 0.55, mulberry32(mixSeed(80 + q, gen)), gone);
           },
-          ...Array.from({ length: 30 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
+          ...Array.from({ length: 31 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })   // one a frame: as many as grow() has
         ]
       };
     },
     adopt(next) {
       data.st = next;
-      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
+      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'pods', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
     }
   };
   data.adopt(st);

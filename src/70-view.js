@@ -9,7 +9,7 @@
   globe.add(playerCar, rivalCars[0], rivalCars[1], rivalCars[2], head, fx.pts);
 
   let world = null, movers = [], floaters = [], flock = [], veils = [], cur = null, road = null, gate = null, sets = [], cells = [], ground = null;
-  let scenery = null, prop = null;             // the plants, remade along with the far side; the plane's propeller
+  let scenery = null, props = [];              // the plants, remade along with the far side; the planes' propellers
   const worldGeos = new Set();
   const mine = (g) => { worldGeos.add(g); return g; };
   const drop = (g) => { g.dispose(); worldGeos.delete(g); };
@@ -747,7 +747,7 @@
   function makeLife(data) {
     if (life) { world.remove(life); Object.values(crowd.meshes).forEach((m) => { m.geometry.dispose(); m.dispose(); }); }
     life = new T3.Group();
-    crowd.meshes = {}; crowd.herds = []; crowd.walkers = []; crowd.boats = []; crowd.tractors = [];
+    crowd.meshes = {}; crowd.herds = []; crowd.walkers = []; crowd.boats = []; crowd.tractors = []; crowd.pods = [];
     const counts = {};
     for (const h of data.herds) counts[h.kind] = (counts[h.kind] || 0) + h.n;
     const slot = {};
@@ -802,6 +802,22 @@
       mesh.frustumCulled = false;
       list.forEach((b, i) => { mesh.setColorAt(i, tone.hull[Math.floor(b.o * tone.hull.length) % tone.hull.length]); crowd.boats.push({ b, mesh, i, frame: frameAt(b.p), wake: Math.random() }); });
       crowd.meshes[kind + 'Boat'] = mesh; life.add(mesh);
+    }
+    // dolphins: each of a pod a little behind and beside the one before, with leaps of its own
+    const nDolphins = data.pods.reduce((n, d) => n + d.n, 0);
+    if (nDolphins) {
+      const mesh = shadowed(new T3.InstancedMesh(geo.dolphin, mat.scenery, nDolphins), true, false);
+      mesh.frustumCulled = false;
+      let i = 0;
+      for (const d of data.pods) {
+        const frame = frameAt(d.p), r = mulberry32(Math.floor(d.o * 1e9));
+        for (let k = 0; k < d.n; k++, i++) {
+          mesh.setColorAt(i, col(SCENE.base));
+          crowd.pods.push({ d, i, frame, lag: k * LIFE.pod.behind / Math.sin(d.rho), side: (k % 2 ? 1 : -1) * 0.0035 * Math.ceil(k / 2),
+            gap: LIFE.pod.gap[0] + r() * (LIFE.pod.gap[1] - LIFE.pod.gap[0]), off: r() * 10, up: false });
+        }
+      }
+      crowd.meshes.dolphin = mesh; life.add(mesh);
     }
     // tractors
     const fieldsWorked = data.fields.filter((f) => f.tractor);
@@ -918,6 +934,36 @@
         const back = R + SEA + lift + 0.002, sx = p[0] - f[0] * LIFE.wake.stern * b.s, sy = p[1] - f[1] * LIFE.wake.stern * b.s, sz = p[2] - f[2] * LIFE.wake.stern * b.s, l = Math.hypot(sx, sy, sz);
         emit([sx / l * back, sy / l * back, sz / l * back], [jitter(0.004), jitter(0.004), jitter(0.004)], SMOKE, LIFE.wake.size[b.kind] * b.s, 1.6, 1.4, 0, 0.6);
       }
+    }
+    // dolphins: round their pod's circle with the fin just showing; one by one they leap clear and splash back in
+    const pod = crowd.meshes.dolphin, P = LIFE.pod;
+    if (pod) {
+      for (const dl of crowd.pods) {
+        const { d } = dl, [e1, e2] = dl.frame;
+        if (!seen(d.p)) continue;
+        const rho = d.rho + dl.side, a = d.phase + d.dir * (d.w * t - dl.lag), c = Math.cos(rho), s = Math.sin(rho);
+        const ring = add(scale(e1, Math.cos(a)), scale(e2, Math.sin(a))), p = norm(add(scale(d.p, c), scale(ring, s)));
+        const f = turnTo3(p, scale(add(scale(e1, -Math.sin(a)), scale(e2, Math.cos(a))), d.dir));
+        const run = d.w * Math.sin(d.rho) * R * P.leap, rise = P.high + P.under;   // how far a leap carries it, and how high it climbs
+        const u = (t + dl.off) % (P.leap + dl.gap), up = u < P.leap;
+        let y, pitch;
+        if (up) { const x = u / P.leap; y = -P.under + rise * Math.sin(Math.PI * x); pitch = -Math.atan(rise * Math.PI * Math.cos(Math.PI * x) / run); }
+        else { const x = Math.min(1, (u - P.leap) / P.dive); y = -P.under - P.deep * Math.sin(Math.PI * x); pitch = 0.5 * Math.sin(TAU * x); }
+        const lift = swellAt(p, t) * calmAt(0.05) + surgeHeight(p, t), top = R + SEA + lift;
+        basisQuat(p, f, mq);
+        mq.multiply(roll3.setFromAxisAngle(AXX, pitch));
+        pod.setMatrixAt(dl.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(top + y), mq, s3.setScalar(P.size * grownTo(d.o))));
+        if (up !== dl.up && dt > 0 && seen(d.p, 0.1) && grown.value >= 1) {   // a splash as it leaves the water, and as it goes back in
+          const at = [p[0] * top, p[1] * top, p[2] * top];
+          emit(at, [0, 0, 0], SMOKE, 0.007, 0.9, 1.2, 0, 0.55);
+          for (let j = 0; j < 5; j++) {
+            const v = 0.06 + Math.random() * 0.03;
+            emit(at, [p[0] * v + jitter(0.012), p[1] * v + jitter(0.012), p[2] * v + jitter(0.012)], SMOKE, 0.0035, 0.5, 0.5, 0.8, 0.85);
+          }
+        }
+        dl.up = up;
+      }
+      pod.instanceMatrix.needsUpdate = true;
     }
     // tractors: up and down their field, row by row
     const tr = crowd.meshes.tractor;
@@ -1098,17 +1144,28 @@
       g.add(pivot);
       movers.push({ obj: pivot, axis, speed: bd.speed });
     }
-    {                                           // a little plane on a round of its own, its propeller turning, lights on its wings
-      const pl = data.plane, pivot = new T3.Group(), craft = new T3.Group(), axis = v3(pl.axis), body = shadowed(new T3.Mesh(geo.plane, mat.scenery), true, false);
-      prop = new T3.Mesh(geo.propeller, mat.scenery);
-      prop.position.z = 0.0255;
-      const tipR = new T3.Mesh(geo.beacon, mat.beacon), tipL = new T3.Mesh(geo.beacon, mat.lamp);
-      tipR.position.set(0.027, 0.0006, 0.004); tipL.position.set(-0.027, 0.0006, 0.004);
-      craft.add(body, prop, tipR, tipL);
+    props = [];
+    for (const pl of data.planes || [data.plane]) {   // little planes on rounds of their own, propellers turning, lights on their wings; an airliner over them all
+      const pivot = new T3.Group(), craft = new T3.Group(), axis = v3(pl.axis), jet = pl.kind === 'jet';
+      craft.add(shadowed(new T3.Mesh(jet ? geo.jet : geo.plane[pl.c || 0], mat.scenery), true, false));
+      const tipR = new T3.Mesh(geo.beacon, mat.beacon), tipL = new T3.Mesh(geo.beacon, mat.lamp), span = 0.027;
+      tipR.position.set(span, jet ? -0.0009 : 0.0006, jet ? -0.0095 : 0.004); tipL.position.set(-span, tipR.position.y, tipR.position.z);
+      craft.add(tipR, tipL);
+      if (jet) {                                // a vapour trail that follows it round
+        for (let k = 1; k <= 12; k++) {
+          const puff = shadowed(new T3.Mesh(geo.puff, mat.cloud), false, false);
+          puff.position.set(0, 0, -0.03 - k * 0.0075); puff.scale.setScalar(0.028 * (1 - k / 15));
+          craft.add(puff);
+        }
+      } else {
+        const prop = new T3.Mesh(geo.propeller, mat.scenery);
+        prop.position.z = 0.0255;
+        craft.add(prop); props.push(prop);
+      }
       craft.position.copy(v3(pl.at)).multiplyScalar(pl.alt);
       basisQuat(pl.at, norm(cross(pl.axis, pl.at)), craft.quaternion);
-      craft.rotateZ(-0.28);                     // banking into its round
-      craft.scale.setScalar(1.3);
+      craft.rotateZ(jet ? -0.08 : -0.28);       // banking into its round
+      craft.scale.setScalar(jet ? 1.5 : 1.3);
       pivot.add(craft); g.add(pivot);
       movers.push({ obj: pivot, axis, speed: pl.speed });
     }
@@ -1138,7 +1195,7 @@
     seaTime.value += dt;
     liftFloaters(dt);
     for (const f of flock) { const a = 0.2 + 0.55 * Math.sin(seaTime.value * 9 + f.phase); f.wings[0].rotation.z = a; f.wings[1].rotation.z = -a; }
-    if (prop) prop.rotation.z += dt * 40;
+    for (const prop of props) prop.rotation.z += dt * 40;
     mat.pad.color.copy(padGlow).multiplyScalar(0.78 + 0.22 * Math.sin(seaTime.value * 7));
     lifeFrame(dt, false);
     worksFrame(dt);
@@ -1264,10 +1321,14 @@
     winTop = top; winBot = r.bottom - sr.top;
     Rpx = Math.max(U * 10, Math.min(W * 0.41, free / (above + below)));
     const cx = r.left - sr.left + r.width / 2;
-    // Keep the planet and its mountains clear of the wordmark and the sound button: move it down first, then shrink it.
-    const mk = markEl.getBoundingClientRect(), sb = soundEl.getBoundingClientRect(), reach = 1.2;
+    // Keep the planet and its mountains clear of the wordmark and the header's buttons: move it down first, then shrink it.
+    const mk = markEl.getBoundingClientRect(), reach = 1.2;
     keep.length = 0;
-    keep.push([mk.right - sr.left, mk.bottom - sr.top, U], [sb.left - sr.left + sb.width / 2, sb.top - sr.top + sb.height / 2, sb.width / 2 + U]);
+    keep.push([mk.right - sr.left, mk.bottom - sr.top, U]);
+    for (const el of toolEls) {
+      const b = el.getBoundingClientRect();
+      if (b.width) keep.push([b.left - sr.left + b.width / 2, b.top - sr.top + b.height / 2, b.width / 2 + U]);
+    }
     let cy = 0;
     for (let i = 0; i < 120; i++) {
       const extra = Math.max(0, free - (above + below) * Rpx);
@@ -1499,7 +1560,7 @@
   });
 
   /* car tags */
-  const tagYou = $('#tagYou'), tagAi = $('#tagAi'), markEl = $('.wordmark'), soundEl = $('#sound');
+  const tagYou = $('#tagYou'), tagAi = $('#tagAi'), markEl = $('.wordmark'), toolEls = [$('#draw'), $('#sound')];
   const wp = new T3.Vector3(), nrm = new T3.Vector3(), toCam = new T3.Vector3();
   const fa = new T3.Vector3(), fb = new T3.Vector3(), fc = new T3.Vector3();
   // On the first screen: how fast the planet turns the cars back to its middle (a second, for each radian they are off
@@ -2273,7 +2334,7 @@
     pl.v = Math.hypot(c.vx, c.vy);
     pl.d = pl.v > 0.005 ? norm(add(scale(pl.h, c.vx), scale(cross(pl.p, pl.h), c.vy))) : pl.h.slice();
     pl.beta = c.ang; pl.steer = c.delta;
-    if (rs.phase === 'go') gateAt.forEach((g, s) => { if (passed(uWas, pl.u, g)) { queue.push((s + 2) % SECTORS); checkpoint(g); } });
+    if (rs.phase === 'go') gateAt.forEach((g, s) => { if (passed(uWas, pl.u, g)) { if (!cur.drawn) queue.push((s + 2) % SECTORS); checkpoint(g); } });
     pl.dist += (wrap(pl.u - uWas + M / 2) - M / 2) * st.ds[pl.i];
 
     // a drift charges a boost; straighten up, or swing over into the next drift, to use it
@@ -2379,7 +2440,7 @@
       rs.left -= h;
       const was = areaWanted();
       areaT += h;
-      if (areaWanted() !== was) tell(areaWanted());       // the AI turns to the other kind of country
+      if (areaWanted() !== was && !cur.drawn) tell(areaWanted());       // the AI turns to the other kind of country (a road you drew stays)
       if (rs.left <= RUN.low && !rs.low) { rs.low = true; rs.hooks.low(); }
       if (rs.left <= 0) { rs.left = 0; rs.phase = 'done'; rs.t = 0; pl.auto = true; rs.hooks.out(); }
     }
@@ -2638,8 +2699,8 @@
 
     if (!calm && cur && !build) duel(dt);
   }
-  // The first screen's show: the AI's car and yours run the road nose to tail, drifting through the bends, now one
-  // leading and now the other (the one behind is let a little faster, and the AI behind the wheel passes). Both are
+  // The first screen's show: the AI's car and yours drift in tandem, as at a drift event: the chase car follows the lead
+  // car's line close behind, and now and then they change places (the lead eases off and the chase passes). Both are
   // driven by the AI, in the cars of a race: the same tyres, the same walls, and they knock into each other; both leave
   // smoke and marks.
   function duel(dt) {
@@ -2649,12 +2710,16 @@
     skids.now.value += dt;
     let apart = cumAt(car.u) - cumAt(me.u);
     apart -= cur.L * Math.round(apart / cur.L);                       // how far the AI's car is ahead of yours, along the road
-    const lead = Math.sin(car.t * T.swap) * T.gap, both = [car, me];
+    const both = [car, me], want = Math.floor(car.t / T.hold) % 2 ? -1 : 1;       // 1: the AI's car should lead
+    const swapping = Math.sign(apart) !== want || Math.abs(apart) < T.clear;    // still changing places
     const n = Math.ceil(dt / T.step - 1e-6), h = dt / n;
     for (let k = 0; k < n; k++) {
       for (const [c, sgn] of [[car, 1], [me, -1]]) {
-        const keep = clamp((lead - apart) * T.pull, -T.most, T.most) * sgn;
-        const go = aiDrive(c, cur, h, cur.vmax * 1.04 * T.pace * (1 + keep), both);
+        const leads = sgn === want, behind = Math.abs(apart);
+        // the lead drives its own line; the chase follows it, the same line, as near as `gap`; only while they change
+        // places do they look out for each other, so the one passing goes by the side
+        const keep = swapping ? (leads ? T.most : -T.ease) : leads ? 0 : clamp((behind - T.gap) * T.pull, -T.most, T.most);
+        const go = aiDrive(c, cur, h, cur.vmax * 1.04 * T.pace * (1 + keep), swapping ? both : [c], AI_NET, !swapping && !leads && behind < T.near);
         sway(c, h);
         if (go.back) putBackAi(c, cur, both, true);
       }
@@ -2736,7 +2801,7 @@
       for (const q of quarters) { const pl = cur.plan(q, area); pl.steps.forEach((f) => f()); cur.adopt(pl.st); }
       showPlanet(cur, false);
     },
-    show() { const a = cumAt(car.u) - cumAt(car.me.u); return { apart: a - cur.L * Math.round(a / cur.L), ai: [car.lat, car.car.ang, car.v], me: [car.me.lat, car.me.car.ang, car.me.v] }; },   // for tests
+    show() { const a = cumAt(car.u) - cumAt(car.me.u); return { t: car.t, apart: a - cur.L * Math.round(a / cur.L), ai: [car.lat, car.car.ang, car.v], me: [car.me.lat, car.me.car.ang, car.me.v] }; },   // for tests
     hourTo(h) { const g = hourAt(trackAt(car.parked).p); heav.th += (h - g.hour) * Math.PI / 12; sunAt(0); },   // for tests
     zoomTo(z, now) { zoomGoal = clamp(z, 0, zoomCap()); if (now) zoom = zoomGoal; },   // for tests
     face(p, roll) { const c = v3(p).normalize(); globe.quaternion.setFromUnitVectors(c, camera.position.clone().normalize()); if (roll) globe.quaternion.premultiply(dq.setFromAxisAngle(camera.position.clone().normalize(), roll)); qPrev.copy(globe.quaternion); omega.set(0, 0, 0); quietUntil = performance.now() + 1e9; },   // for tests

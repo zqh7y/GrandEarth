@@ -29,6 +29,7 @@
   --measure:44ch;
   --dim:.45;
   --press:.985;
+  --drop:.6;
   --hair:1px solid var(--line);
   --focus:2px solid var(--ink);
 
@@ -130,6 +131,27 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transition:opacity var(--fast) ease;
 }
 #scene:active{cursor:grabbing}
+
+/* ---------- draw your road: a line drawn anywhere on the top half, no frame round it ---------- */
+.sketch{
+  position:absolute;left:0;top:0;
+  width:100%;height:50%;
+  overflow:visible;
+  touch-action:none;
+  pointer-events:none;
+  z-index:0;
+}
+.stage.is-drawing .sketch{pointer-events:auto;cursor:crosshair}
+.stage.is-drawing #scene{opacity:var(--dim);pointer-events:none}
+.sketch path{
+  fill:none;
+  stroke:var(--ink);
+  stroke-width:var(--u);
+  stroke-linecap:round;stroke-linejoin:round;
+  transform-origin:50% 100%;
+  transition:opacity var(--slow) var(--ease-out),transform var(--slow) var(--ease-out);
+}
+.sketch path.is-gone{opacity:0;transform:scale(var(--drop))}     /* the loop drops onto the planet as the AI starts on its road */
 @media (max-height:559px){
   #scene{touch-action:pan-y}      /* the page scrolls here: up and down swipes scroll, sideways ones spin */
 }
@@ -164,11 +186,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   border:var(--hair);
   border-radius:50%;
   background:var(--paper);
+  transition:opacity var(--quick) ease;
 }
 .icon-btn svg{width:calc(var(--u) * 5);height:calc(var(--u) * 5)}
 .tools{display:flex;align-items:center;gap:calc(var(--u) * 2)}
 .icon-btn[aria-pressed="true"] .is-off,
 .icon-btn[aria-pressed="false"] .is-on{display:none}
+.icon-btn[aria-disabled="true"]{opacity:var(--dim);cursor:default}
 
 /* ---------- middle ---------- */
 .mid{display:grid;grid-template-rows:1fr auto;min-height:0}

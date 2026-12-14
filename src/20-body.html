@@ -4,6 +4,8 @@
 <div class="stage" id="stage">
   <canvas id="scene" tabindex="0" role="img" aria-label="A tiny colourful planet with a race track around it. Drag it, or use the arrow keys, to spin it. Pinch, scroll, or press plus and minus to zoom; zoom all the way in to stand behind your car."></canvas>
 
+  <svg class="sketch" id="sketch" aria-hidden="true"><path id="sketchPath" d=""/></svg>
+
   <header class="top" id="top">
     <h1 class="wordmark">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M2.6 10.4c3-1.2 7.8-3.6 10.8-4.8" stroke-width="1.6"/></svg>
@@ -12,6 +14,12 @@
     <div class="tools">
       <button class="icon-btn" id="pause" type="button" aria-label="Pause" hidden>
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7.5 5.5v9"/><path d="M12.5 5.5v9"/></svg>
+      </button>
+      <button class="icon-btn" id="draw" type="button" aria-pressed="false" aria-label="Drawing is off. Draw a road">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.5 15.5l.9-3.6 8.2-8.2a1.9 1.9 0 0 1 2.7 2.7l-8.2 8.2z"/><path d="M12.4 4.9l2.7 2.7"/>
+          <g class="is-on"><path d="M9 17.4c1.3-1 2.4.8 3.7 0s2.3-.9 3.6 0"/></g>
+        </svg>
       </button>
       <button class="icon-btn" id="sound" type="button" aria-pressed="true" aria-label="Sound">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -41,7 +49,7 @@
 
     <section class="info" aria-labelledby="planetName">
       <div class="eyebrow-row">
-        <p class="eyebrow">AI-made planet <b><span class="no-word">No. </span><span id="planetNo">0000</span></b></p>
+        <p class="eyebrow"><span id="planetKind">AI-made planet</span> <b><span class="no-word">No. </span><span id="planetNo">0000</span></b></p>
         <button class="chip-btn" id="newPlanet" type="button">
           <svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M7 .8l1.5 4.1 4.1 1.5-4.1 1.5L7 12l-1.5-4.1L1.4 6.4l4.1-1.5z"/></svg>
           New planet

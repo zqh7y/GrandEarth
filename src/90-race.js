@@ -129,11 +129,11 @@ const raceHooks = {
     else { tone(520, 0.08, 0.05); setTimeout(() => tone(kind === 'boost' ? 780 : 1040, 0.14, 0.05), 70); }
   },
   finish(result) {
-    const rec = recordOf(seed) || {}, km = Math.round(kmOf(result.dist) * 100) / 100;      // compared as it is shown
+    const rec = recordOf(runKey(planet)) || {}, km = Math.round(kmOf(result.dist) * 100) / 100;      // compared as it is shown
     result.km = km;
     result.newBest = km > 0 && (!rec.km || km > rec.km);
     if (result.newBest) { rec.km = km; rec.gates = result.gates; rec.place = result.place; }
-    if (rec.km) { records[seed] = rec; store.set('runs', records); }
+    if (rec.km) { records[runKey(planet)] = rec; store.set('runs', records); }
     lastResult = result;
     openSheet('result', null);
     live.textContent = 'Out of time after ' + formatKm(km) + '. You finished ' + PLACES[result.place - 1] + ' of ' + result.rows.length + '.';
@@ -145,6 +145,8 @@ function showRace(on) {
   stage.classList.toggle('is-racing', on);
   menuParts.forEach((e) => { e.hidden = on; });
   hud.hidden = pauseBtn.hidden = !on;
+  drawBtn.hidden = on;
+  if (on) drawMode(false);
   canvas.setAttribute('aria-label', on ? RACE_LABEL : MENU_LABEL);
 }
 function beginRace(flying) {      // the cars on the grid, the count about to start; from the first screen the camera flies down to them
@@ -152,7 +154,7 @@ function beginRace(flying) {      // the cars on the grid, the count about to st
   clearTimeout(noteTimer); clearTimeout(countTimer);
   countEl.hidden = true;
   showRace(true);
-  const cars = planet.rivals.length + 1, mine = recordOf(seed);
+  const cars = planet.rivals.length + 1, mine = recordOf(runKey(planet));
   write(racePos, String(cars)); write($('#raceOf'), 'of ' + cars);
   write(raceDist, formatKm(0)); write(raceBest, 'Best ' + (mine ? formatKm(mine.km) : '-.-- km'));
   write(raceLeft, formatLeft(0)); write(raceGates, gatesText(0));
@@ -173,8 +175,8 @@ function startRace() {
   blip(880, 0.1);
   beginRace(true);
 }
-function freshPlanet() {          // a race leaves the planet with new road: put back the one its number stands for
-  planet = genPlanet(seed);
+function freshPlanet() {          // a race leaves the planet with new road: put back the one its number stands for (and the road you drew)
+  planet = planetOf(seed, drawing);
   view.showNow(planet);
 }
 function restartRace() {
@@ -270,7 +272,7 @@ scrim.addEventListener('click', closeSheet);
 // Keys: Escape closes a sheet or pauses; in a race the arrow keys (or A, D and S) steer and brake, the space bar is the handbrake.
 document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && swallowSpace) { e.preventDefault(); return; }
-  if (e.key === 'Escape') { if (sheet.open) closeSheet(); else pauseRace(); return; }
+  if (e.key === 'Escape') { if (sheet.open) closeSheet(); else if (drawingOn) drawMode(false); else pauseRace(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) { dropKeys(); return; }   // a shortcut, not driving; and a key let go under Cmd sends no keyup
   if (!racing || raceOver || sheet.open) return;
   if ((e.key === 'p' || e.key === 'P') && !e.repeat) { pauseRace(); return; }

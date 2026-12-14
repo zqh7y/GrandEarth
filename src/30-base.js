@@ -171,11 +171,13 @@ const AI_NET = [
   .297,.1445,-.8274,.7841,-.2813,-4.1894,-2.1856,-4.5943,.3177,.0587,-.0295,-.4148,-.4397,.3935,-.0127,-.5574,1.2188,
   -1.1399,-.9249,-1.1186,.8535,-.5067,.3112,.2788,-1.8165,-.9917,-.4761,-.5144,-1.6356,.2654,2.087,-3.4714
 ];
-// The first screen's tandem: the two cars `gap` apart along the road, the lead changing hands every pi/`swap` seconds.
-// The one that should be further on may go faster by `pull` for each planet radius of the gap it is out, at most `most`
-// faster (shares of its top speed), the one that should be behind as much slower. `pace`: their top speed, a share of a
-// race's. Smoke and marks past `smoke` of slide; driven in steps of `step` seconds, a puff every `puff`.
-const TANDEM = { gap: 0.07, swap: 0.15, pull: 1.2, most: 0.1, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
+// The first screen's tandem, as at a drift event: a lead car and a chase car on the same line, the chase `gap` behind
+// (along the road, in planet radii). The chase goes faster by `pull` for each planet radius it is out, at most `most`
+// faster or slower (shares of its top speed), and brakes when it is closer than `near`. Each `hold` seconds the two
+// change places: the lead eases off by `ease` and the chase, now looking out for the other car, passes; it leads once it
+// is `clear` ahead. `pace`: their top speed, a share of a race's. Smoke and marks past `smoke` of slide; driven in
+// steps of `step` seconds, a puff every `puff`.
+const TANDEM = { gap: 0.055, near: 0.032, pull: 1.4, most: 0.1, hold: 24, ease: 0.4, clear: 0.035, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
@@ -229,11 +231,15 @@ const LIFE = {
     sheep: { n: [4, 8], roam: 0.0325, walk: 0.006, run: 0.03, size: 1.15, rest: [1.5, 6.5] },   // and how big each is drawn, and how long it stands between walks
     cow: { n: [3, 5], roam: 0.0375, walk: 0.0045, run: 0.0225, size: 1.15, rest: [1.5, 6.5] },
     deer: { n: [2, 4], roam: 0.07, walk: 0.01, run: 0.055, size: 1.15, rest: [1.5, 6.5] },
-    rabbit: { n: [2, 5], roam: 0.025, walk: 0.008, run: 0.04, size: 1.25, rest: [0.4, 1.9] }
+    rabbit: { n: [2, 5], roam: 0.025, walk: 0.008, run: 0.04, size: 1.25, rest: [0.4, 1.9] },
+    croc: { n: [2, 4], roam: 0.02, walk: 0.0022, run: 0.018, size: 1.2, rest: [5, 16] }   // basking on the sand, and slow about it
   },
   spread: 0.006,        // how far from a grazing spot (or a spot it runs to) an animal stops
   flee: 0.085,          // a car this close sends animals running
   boat: { sail: 0.0065, motor: 0.016 },   // speed round a boat's course
+  // a pod of dolphins: how many, how fast round their circle, how long between leaps, how long a leap lasts and how high it goes,
+  // how far apart they swim, how deep they cruise with the fin showing, how deep they go after a leap and for how long, how big
+  pod: { n: [2, 4], speed: 0.018, gap: [2.5, 6], leap: 0.9, high: 0.011, behind: 0.012, under: 0.0055, deep: 0.006, dive: 0.9, size: 1.25 },
   wake: { stern: 0.016, every: { sail: 0.16, motor: 0.07 }, size: { sail: 0.011, motor: 0.016 } },   // the foam behind a boat: how far back, how often, how big
   walker: { speed: 0.0055, stride: 0.00225, bob: 0.0004 },   // people strolling along a pavement: speed, the length of a step, the lift of each step
   tractor: { size: 1.1, dust: 0.5, dustAt: 0.022 },        // drawn this big; a puff of dust this often, this high
@@ -287,6 +293,7 @@ const SCENE = {
   metal: '#dde1e6', steel: '#8a919b', glassHouse: '#d9f4f8', dome: '#f5f5f2', stripe: '#ef4b3c', canvas: ['#ff8a3a', '#49a9ee', '#ffd23f'],
   fire: '#ff9d3a', lampLight: '#ffd27a', beacon: '#ff3b30', hay: '#efc75a', water: '#8fd3ff',
   wool: '#ffffff', woolFace: '#3a3e46', cow: '#ffffff', cowPatch: '#2f3237', deer: '#b5784a', deerTail: '#f4e6d2', rabbit: '#c9b6a1', hoof: '#3a3e46',
+  croc: '#5f7f4a', crocBelly: '#c9c28e', dolphin: '#8fa3b5', dolphinBelly: '#eef3f7',
   skin: ['#f3c9a8', '#d59a70', '#8f5d3e'], cloth: ['#49a9ee', '#ff6b4a', '#ffd23f', '#00a86b', '#3a3e46', '#ffffff', '#b79cf0'],
   motorBoat: '#ffffff', plane: '#ffffff', planeStripe: '#ef4b3c',
   base: '#ffffff', builder: '#ffffff', halo: '255,255,255',

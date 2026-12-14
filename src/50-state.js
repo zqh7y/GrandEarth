@@ -7,11 +7,22 @@ let soundOn = store.get('sound', true) !== false;
 let paint = PAINTS.find((p) => p.id === store.get('paint', 'vermilion')) || PAINTS[0];
 let seed = Number(store.get('seed', DEFAULT_SEED));
 if (!Number.isInteger(seed) || seed < 1000 || seed > 9999) seed = DEFAULT_SEED;
-let planet = genPlanet(seed);
+// A road you drew (points across the top half, in shares of its width), kept with the planet; null for the AI's roads.
+let drawing = (() => { const d = store.get('drawn', null); return Array.isArray(d) && d.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) ? d : null; })();
+// The planet, with the road you drew when it makes one; else (and if a drawing ever fails to build) the AI's own.
+function planetOf(s, d) {
+  if (d) try { const p = genPlanet(s, d); if (p.drawn) return p; } catch (e) { if ('debug' in DEV) console.error(e); }
+  drawing = null;
+  store.set('drawn', null);
+  return genPlanet(s);
+}
+let planet = planetOf(seed, drawing);
 let building = false, hintDone = false, statusMode = 'hint';
 const records = (() => { const r = store.get('runs', {}); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; })();
+// Runs are kept per planet, and per road drawn on it.
+const runKey = (p) => (p.drawn && drawing ? p.seed + '-' + drawing.reduce((h, [x, y]) => (Math.imul(h, 31) + Math.round(x * 1e3) * 7 + Math.round(y * 1e3)) | 0, 7).toString(36) : String(p.seed));
 const recordOf = (s) => { const r = records[s]; return r && r.km > 0 && r.gates >= 0 && PLACES[r.place - 1] ? r : null; };   // your best run on a planet, if you have run there
-const bestRunOf = (p) => { const r = recordOf(p.seed); return r && r.km > p.parKm ? r.km : p.parKm; };   // yours, or the fastest AI's par
+const bestRunOf = (p) => { const r = recordOf(runKey(p)); return r && r.km > p.parKm ? r.km : p.parKm; };   // yours, or the fastest AI's par
 
 /* ---------- sound: short blips and ticks, only while sound is on ---------- */
 let audio = null;
@@ -39,6 +50,7 @@ function blip(freq, dur) { wakeAudio(); tone(freq, dur, 0.05); }
 /* ---------- the words on the screen ---------- */
 function renderInfo() {
   $('#planetNo').textContent = planet.seed;
+  $('#planetKind').textContent = kindOf(planet);
   $('#planetName').textContent = planet.name;
   $('#bestLap').textContent = formatKm(bestRunOf(planet));
   $('#bestBy').textContent = bestRunOf(planet) > planet.parKm ? 'You' : planet.rivals[0].name + ', AI';
@@ -57,7 +69,7 @@ function setStatus(mode, text, num) {
     hint.classList.toggle('is-gone', mode === 'off');
     if (mode !== 'off') {            // while it fades out, it keeps the look it had
       hint.classList.toggle('is-busy', mode === 'build' || mode === 'making');
-      hint.classList.toggle('is-plain', mode === 'race');
+      hint.classList.toggle('is-plain', mode === 'race' || mode === 'draw');
     }
   }
   if (text != null && hintText.textContent !== text) hintText.textContent = text;
@@ -72,8 +84,12 @@ const restHint = () => {
 const gatesText = (n) => n + (n === 1 ? ' checkpoint' : ' checkpoints');
 const CLOSE_HINT = 'Drag to look around';
 let closeView = false;
+let drawingOn = false;           // the pencil is on: a finger draws a road on the top half
+const DRAW_HINT = 'Draw a loop';
+const kindOf = (p) => (p.drawn ? 'Your road' : 'AI-made planet');
 function restStatus() {
-  if (closeView) setStatus('hint', CLOSE_HINT, '');
+  if (drawingOn) setStatus('draw', DRAW_HINT, '');
+  else if (closeView) setStatus('hint', CLOSE_HINT, '');
   else if (hintDone) setStatus('off');
   else setStatus('hint', restHint(), '');
 }
@@ -150,10 +166,11 @@ function buildHooks(data) {
     done() {
       building = false;
       newBtn.removeAttribute('aria-disabled');
+      drawBtn.removeAttribute('aria-disabled');
       renderInfo();
       countUp($('#bestLap'), bestRunOf(data), 700, formatKm);
       restStatus();
-      live.textContent = 'New planet ' + data.name + ' is ready.';
+      live.textContent = data.drawn ? 'Your road round ' + data.name + ' is ready.' : 'New planet ' + data.name + ' is ready.';
       tone(660, 0.09, 0.05);
       setTimeout(() => tone(990, 0.16, 0.05), 110);
     }
@@ -210,8 +227,8 @@ function garageContent() {
   return frag;
 }
 function recordsContent() {
-  const frag = document.createDocumentFragment(), mine = recordOf(planet.seed);
-  frag.append(make('p', 'sheet-note', mine
+  const frag = document.createDocumentFragment(), mine = recordOf(runKey(planet));
+  frag.append(make('p', 'sheet-note', mine && planet.drawn ? 'Your longest run on the road you drew round ' + planet.name + '.' : mine
     ? 'Your longest run on ' + planet.name + '. The AI builds new road on the far side while you drive, so the road never ends and never repeats.'
     : 'Your longest run on each planet shows here after your first run.'));
   const list = make('ul', 'rows');
