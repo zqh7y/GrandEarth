@@ -179,12 +179,13 @@ const AI_NET = [
   5.1603,1.9877,-3.1693,2.508,.798,-.3783,-2.4347
 ];
 // The first screen's tandem, as at a drift event: a lead car and a chase car on the same line, the chase `gap` behind
-// (along the road, in planet radii). The chase goes faster by `pull` for each planet radius it is out, at most `most`
-// faster or slower (shares of its top speed), and brakes when it is closer than `near`. Each `hold` seconds the two
-// change places: the lead eases off by `ease` and the chase, now looking out for the other car, passes; it leads once it
-// is `clear` ahead. `pace`: their top speed, a share of a race's. Smoke and marks past `smoke` of slide; driven in
-// steps of `step` seconds, a puff every `puff`.
-const TANDEM = { gap: 0.055, near: 0.032, pull: 1.4, most: 0.1, hold: 24, ease: 0.4, clear: 0.035, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
+// (along the road, in planet radii, from the middle of one car to the middle of the other; a car is 0.055 long). The
+// chase goes faster by `pull` for each planet radius it is out, at most `most` faster or slower (shares of its top
+// speed), and brakes when it is closer than `near`; the lead eases off by `wait` for each planet radius the chase has
+// fallen back, at most by `ease`. They do not change places on purpose: two drifting cars cannot pass on a road this
+// narrow without rubbing, so whichever is ahead leads. `pace`: their top speed, a share of a race's. Smoke and marks
+// past `smoke` of slide; driven in steps of `step` seconds, a puff every `puff`.
+const TANDEM = { gap: 0.09, near: 0.07, pull: 1.4, most: 0.1, wait: 4, ease: 0.4, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in

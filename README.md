@@ -11,8 +11,8 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
 - **First screen:** just the planet, its name, the pencil and the sound button. Drag to spin the planet, scroll or
   pinch to zoom. Zoom all the way in to ride behind your car.
   Your car and an AI rival drift round the road together while you watch, both driven by the trained AI driver, in
-  tandem like a drift event: neither keeps to a lane of its own; one leads and the other chases close behind on the
-  same line, drifting at the same angle without touching, and every so often they swap places. The planet turns to
+  tandem like a drift event: neither keeps to a lane of its own; yours leads and the AI's chases close behind on the
+  same line, drifting through the same bends without touching (the lead eases off if the chase falls back). The planet turns to
   keep them in its middle (spin it yourself and it waits a few seconds before it follows them again).
   Watch for a while and the country slowly changes, forest to Japan and back: a soft, ragged line sweeps across the
   planet over about half a minute, and as it passes, each house, tree and field shrinks away in a puff of leaves or

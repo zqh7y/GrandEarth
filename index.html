@@ -808,12 +808,13 @@ const AI_NET = [
   5.1603,1.9877,-3.1693,2.508,.798,-.3783,-2.4347
 ];
 // The first screen's tandem, as at a drift event: a lead car and a chase car on the same line, the chase `gap` behind
-// (along the road, in planet radii). The chase goes faster by `pull` for each planet radius it is out, at most `most`
-// faster or slower (shares of its top speed), and brakes when it is closer than `near`. Each `hold` seconds the two
-// change places: the lead eases off by `ease` and the chase, now looking out for the other car, passes; it leads once it
-// is `clear` ahead. `pace`: their top speed, a share of a race's. Smoke and marks past `smoke` of slide; driven in
-// steps of `step` seconds, a puff every `puff`.
-const TANDEM = { gap: 0.055, near: 0.032, pull: 1.4, most: 0.1, hold: 24, ease: 0.4, clear: 0.035, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
+// (along the road, in planet radii, from the middle of one car to the middle of the other; a car is 0.055 long). The
+// chase goes faster by `pull` for each planet radius it is out, at most `most` faster or slower (shares of its top
+// speed), and brakes when it is closer than `near`; the lead eases off by `wait` for each planet radius the chase has
+// fallen back, at most by `ease`. They do not change places on purpose: two drifting cars cannot pass on a road this
+// narrow without rubbing, so whichever is ahead leads. `pace`: their top speed, a share of a race's. Smoke and marks
+// past `smoke` of slide; driven in steps of `step` seconds, a puff every `puff`.
+const TANDEM = { gap: 0.09, near: 0.07, pull: 1.4, most: 0.1, wait: 4, ease: 0.4, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
@@ -6980,10 +6981,9 @@ function initView() {
 
     if (!calm && cur && !build && !bareShow) duel(dt);
   }
-  // The first screen's show: the AI's car and yours drift in tandem, as at a drift event: the chase car follows the lead
-  // car's line close behind, and now and then they change places (the lead eases off and the chase passes). Both are
-  // driven by the AI, in the cars of a race: the same tyres, the same walls, and they knock into each other; both leave
-  // smoke and marks.
+  // The first screen's show: your car and the AI's drift in tandem, as at a drift event: the lead drives its own line
+  // and the chase follows it close behind (yours starts ahead, on its place on the grid). Both are driven by the AI, in
+  // the cars of a race: the same tyres, the same walls, and they knock into each other; both leave smoke and marks.
   function duel(dt) {
     const me = car.me, T = TANDEM;
     if (!me) return;
@@ -6991,18 +6991,16 @@ function initView() {
     skids.now.value += dt;
     let apart = cumAt(car.u) - cumAt(me.u);
     apart -= cur.L * Math.round(apart / cur.L);                       // how far the AI's car is ahead of yours, along the road
-    const both = [car, me], want = Math.floor(car.t / T.hold) % 2 ? -1 : 1;       // 1: the AI's car should lead
-    const swapping = Math.sign(apart) !== want || Math.abs(apart) < T.clear;    // still changing places
+    const lead = apart > 0 ? car : me, behind = Math.abs(apart), top = cur.vmax * 1.04 * T.pace;
     const n = Math.ceil(dt / T.step - 1e-6), h = dt / n;
     for (let k = 0; k < n; k++) {
-      for (const [c, sgn] of [[car, 1], [me, -1]]) {
-        const leads = sgn === want, behind = Math.abs(apart);
-        // the lead drives its own line; the chase follows it, the same line, as near as `gap`; only while they change
-        // places do they look out for each other, so the one passing goes by the side
-        const keep = swapping ? (leads ? T.most : -T.ease) : leads ? 0 : clamp((behind - T.gap) * T.pull, -T.most, T.most);
-        const go = aiDrive(c, cur, h, cur.vmax * 1.04 * T.pace * (1 + keep), swapping ? both : [c], AI_NET, !swapping && !leads && behind < T.near);
+      for (const c of [car, me]) {
+        // the lead drives its own line and waits for a chase that has fallen back; the chase follows the same line, as
+        // near as `gap`. Neither looks out for the other: the chase keeps its distance by its speed alone
+        const keep = c === lead ? -clamp((behind - T.gap) * T.wait, 0, T.ease) : clamp((behind - T.gap) * T.pull, -T.most, T.most);
+        const go = aiDrive(c, cur, h, top * (1 + keep), [c], AI_NET, c !== lead && behind < T.near);
         sway(c, h);
-        if (go.back) putBackAi(c, cur, both, true);
+        if (go.back) putBackAi(c, cur, [car, me], true);
       }
       carsHit(car, me, cur);
       if (close(car, me)) { locateOn(car, cur); locateOn(me, cur); }
