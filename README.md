@@ -14,10 +14,18 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   tandem like a drift event: neither keeps to a lane of its own; yours leads and the AI's chases close behind on the
   same line, drifting through the same bends without touching (the lead eases off if the chase falls back). The planet turns to
   keep them in its middle (spin it yourself and it waits a few seconds before it follows them again).
-  Watch for a while and the country slowly changes, forest to Japan and back: a soft, ragged line sweeps across the
-  planet over about half a minute, and as it passes, each house, tree and field shrinks away in a puff of leaves or
-  petals while its Japanese (or forest) counterpart grows up in its place, and the land takes the new colours.
-- **Race:** tap the planet (or press Enter). The camera keeps your car in the middle of the picture, clear of your thumbs. Hold the left
+  Watch for a while and the country slowly changes: the sea floods in and draws back, then forest turns to Japan and
+  back again. A soft, ragged line sweeps across the planet over about half a minute, and as it passes, each house, tree and field shrinks away in a puff of
+  leaves or petals while its Japanese (or forest) counterpart grows up in its place, and the land takes the new colours.
+  The ocean comes as a tsunami: a wave with a white crest and spray rolls across the planet, the land, houses, trees and
+  streets sink under the water behind it, and the road rises onto long bridges. For about a minute you drive over open
+  sea, past boats and dolphins; then the sea draws back the other way and the land, woods and villages rise up out of it.
+- **Night:** turn the planet to its night side and the whole screen goes with it: the white paper behind the planet
+  warms at dusk, then turns night blue with stars, and the text turns light. At night the roads have lamps along both
+  edges, windows glow, fireflies swarm along the edges of the woods, and in Japanese country paper lanterns float up into
+  the sky and drift on the water.
+- **Race:** tapping the planet no longer starts a race (a new way in is coming; with `#debug` in the address a tap or Enter
+  still starts one, for tests). In a race the camera keeps your car in the middle of the picture, clear of your thumbs. Hold the left
   or right half of the screen to steer (or the arrow keys, A and D). Turn at speed
   and the tail steps out into a drift: keep steering into the bend to hold the slide and tighten the line. Let go and
   the car gathers itself up out of the slide; flick to the other side and it swings over into a drift that way.
@@ -29,7 +37,7 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
 - **Draw your road:** tap the pencil, just left of the sound button, and draw a closed loop with your finger across
   the top half of the screen. In about a second you see the AI tidy your line into a race track: the wobbles
   straightened, each corner rounded for a drift, and an O you drew in it widened until a car can drift round it (with
-  a bridge where the road crosses itself). The AI reads a drawing a few ways and shows them as small shapes right
+  a bridge where the road crosses itself); the AI keeps the O loops you draw rather than smoothing them away. The AI reads a drawing a few ways and shows them as small shapes right
   under your drawing: **Drift track** (straights and rounded corners), **Just as drawn** (close to your line, small
   curls kept) and **Fast and flowing** (big smooth sweeps); ones that come out alike are shown once. Point at a shape
   (or move to it with Tab) to see it big; tap the one you meant and the AI builds it, or just draw again (a tap
@@ -65,9 +73,9 @@ Google's Bubblewrap tool) would point at. The icons are drawn by `tools/icons.js
 - An endless road: while you race, the AI remakes the far side of the planet out of sight, so the road never repeats.
 - Big corners: long C-shaped hairpins that turn the road right back, and O-shaped loops that go all the way round,
   made for long drifts. Where the road crosses itself, it goes over on a bridge.
-- Two kinds of country that take turns about once a minute of driving: forest, and Japanese cherry-blossom country with
+- Three kinds of country that take turns about once a minute of driving: forest; Japanese cherry-blossom country with
   mountain-pass roads, rocky canyons to drift through, machiya villages, shrines and torii gates, pagodas, rice paddies, bamboo, koi ponds, a castle,
-  a volcano and falling petals.
+  a volcano and falling petals; and open ocean, where the road runs out over the sea on bridges.
 - A big little planet: the world is twice the size of the cars, roads and houses on it, so a lap is twice as long, with
   twice the bends, and the land holds four times as much.
 - Real car physics, nothing scripted: your car is a body with real momentum on four tyres. The engine drives the rear

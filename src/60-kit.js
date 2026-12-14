@@ -26,6 +26,7 @@ function initView() {
 
   const hemi = new T3.HemisphereLight(col(SCENE.skyLight), col(SCENE.nightLight), 0.55);   // turned to the sun each frame: day light on its side, night light on the other
   scene.add(hemi);
+  const hemiDay = hemi.intensity;
   const sun = new T3.DirectionalLight(col(SCENE.sunLight), 0.7);
   sun.position.set(-2.6, 3.8, 3.4);
   sun.castShadow = QUALITY.steps[qLevel].shadow > 0;
@@ -124,6 +125,8 @@ function initView() {
     '  float x = (acos(c) - front) / ' + f4(LIFE.surge.width) + ';',
     '  float dh = ' + f4(LIFE.surge.height) + ' * exp(-x * x) * (-2.0 * x / ' + f4(LIFE.surge.width) + ') * ' + SURGE_UP + ';',
     '  g += uSurge.xyz * (-dh / sqrt(1.0 - c * c));',
+    '  float tx = floodPast(sd), tw = floodWide(tx);',
+    '  g += uMorph.xyz * (uFloodHigh * exp(-tx * tx / tw) * 2.0 * tx / tw);',
     '  g *= ' + f4(1 / R) + ';',                                   // height per radian, over the radius: height per unit of the surface
     '  g -= sd * dot(g, sd);',
     '  normal = normalize(normalMatrix * normalize(sd - g * step(0.0, vDepth)));',
@@ -134,13 +137,29 @@ function initView() {
     'float seaCalm = 0.3 + 0.7 * smoothstep(0.0015, 0.024, aDepth), seaSwell = swellAt(seaDir, uTime) * seaCalm, seaSurge = surgeAt(seaDir, uTime);',
     'transformed += seaDir * (seaSwell + seaSurge) * step(0.0, aDepth);',
     'vSurge = seaSurge / ' + f4(LIFE.surge.height) + ';',
-    'vCrest = seaSwell / ' + f4(SWELL) + ';'
+    'vCrest = seaSwell / ' + f4(SWELL) + ';',
+    'float seaTsu = floodWave(seaDir);',
+    'transformed += seaDir * seaTsu;',
+    'float seaTop = seaTsu / max(uFloodHigh, 0.0001);',
+    'vSurge = max(vSurge, seaTop * seaTop * seaTop);'                     // white only along the crest
   ].join('\n');
   // The country turning, on the first screen: a front sweeps the planet along uMorph.xyz, at uMorph.w along it (from
   // the far side, -1, to the near, 1). Each piece marked going (aSide 1) shrinks into its foot as the front passes it,
   // each marked coming (2) grows from its foot just after, one marked 3 waits, hidden, for the end, and the rest (0)
   // stay as they are; the land takes the other country's colours (uMorphTo) as the front goes over it.
   const morphAt = { value: new T3.Vector4(0, 1, 0, -9) }, morphTo = { value: 0 };
+  // The sea coming in over the land, or going back (OCEAN), on the same front (uMorph): while uFloodOn is 1, the land
+  // goes from where it was (aWas) to where it is now as the front passes, and the road and its bridges go with it;
+  // uFloodHigh is the height of the tsunami that rides the front, steep ahead of it and long behind.
+  const floodOn = { value: 0 }, floodHigh = { value: 0 };
+  const f6 = (x) => x.toFixed(6);
+  const FLOOD_K = (morph) => [
+    morph ? 'uniform vec4 uMorph;' : '', 'uniform float uFloodOn;', 'uniform float uFloodHigh;',
+    'float floodPast(vec3 p) { return uMorph.w - dot(normalize(p), uMorph.xyz); }',
+    'float floodDone(vec3 p) { return uFloodOn > 0.5 ? smoothstep(0.0, ' + f4(OCEAN.sink) + ', floodPast(p)) : 1.0; }',
+    'float floodWide(float x) { return x < 0.0 ? ' + f6(OCEAN.ahead * OCEAN.ahead) + ' : ' + f6(OCEAN.behind * OCEAN.behind) + '; }',
+    'float floodWave(vec3 p) { float x = floodPast(p); return uFloodHigh * exp(-x * x / floodWide(x)); }'
+  ].join('\n');
   const MORPH_K = [
     'uniform vec4 uMorph;',
     'float morphPast(vec3 foot) {',
@@ -159,10 +178,10 @@ function initView() {
   function lit(material, isSea) {
     material.customProgramCacheKey = () => (isSea ? 'pebble-sea' : 'pebble-land');
     material.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, tones, { uRim: rimColor, uTime: seaTime, uFoam: foamColor, uSurge: surgeFrom, uMorph: morphAt, uMorphTo: morphTo });
-      const given = isSea ? 'attribute float aDepth;\nvarying float vDepth;\nvarying vec3 vObj;\n' + SEA_WAVES : 'attribute vec4 aField;\nattribute float aArea;\nvarying vec4 vField;\nvarying float vArea;\nuniform float uMorphTo;\n' + MORPH_K;
+      Object.assign(sh.uniforms, tones, { uRim: rimColor, uTime: seaTime, uFoam: foamColor, uSurge: surgeFrom, uMorph: morphAt, uMorphTo: morphTo, uFloodOn: floodOn, uFloodHigh: floodHigh });
+      const given = isSea ? 'attribute float aDepth;\nvarying float vDepth;\nvarying vec3 vObj;\n' + SEA_WAVES + '\n' + FLOOD_K(true) : 'attribute vec4 aField;\nattribute float aArea;\nvarying vec4 vField;\nvarying float vArea;\nuniform float uMorphTo;\n' + MORPH_K;
       const taken = isSea
-        ? 'uniform float uTime;\nuniform vec4 uSurge;\nuniform mat3 normalMatrix;\nuniform vec3 uFoam;\nuniform vec3 uShallow;\nuniform vec3 uDeep;\nvarying float vDepth;\nvarying vec3 vObj;\nvarying float vSurge;\nvarying float vCrest;'
+        ? 'uniform float uTime;\nuniform vec4 uSurge;\nuniform mat3 normalMatrix;\nuniform vec3 uFoam;\nuniform vec3 uShallow;\nuniform vec3 uDeep;\nvarying float vDepth;\nvarying vec3 vObj;\nvarying float vSurge;\nvarying float vCrest;\n' + FLOOD_K(true)
         : 'uniform vec3 uSand;\nuniform vec3 uLandA;\nuniform vec3 uLandB;\nuniform vec3 uRock;\nuniform vec3 uSnow;\nuniform float uRockAt;\nuniform float uSnowAt;\nuniform vec3 uJLandA;\nuniform vec3 uJLandB;\nvarying vec4 vField;\nvarying float vArea;';
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vBall;\n' + given)
@@ -314,6 +333,51 @@ function initView() {
     player: std(paint.hex, { roughness: 0.4 }),
     rival: std(SCENE.rivalCar, { roughness: 0.4 })
   };
+  // The flood on the land: the ground goes from where it was to where it is now as the front passes (heights and shading).
+  mat.land.defaultAttributeValues = Object.assign({}, mat.land.defaultAttributeValues, { aWas: [0, 0, 0], aWasN: [0, 0, 0] });
+  chain(mat.land, 'flood', (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aWas;\nattribute vec3 aWasN;')
+      .replace('void main() {', FLOOD_K(false) + '\nvoid main() {')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = normalize(mix(aWasN, objectNormal, floodDone(position)));')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = mix(aWas, transformed, floodDone(position));');
+  });
+  // The road, likewise: laid where it will be, and held down where it was (aRise lower) until the front has passed.
+  const rising = (material) => {
+    material.defaultAttributeValues = Object.assign({}, material.defaultAttributeValues, { aRise: [0] });
+    return chain(material, 'rise', (sh) => {
+      Object.assign(sh.uniforms, { uMorph: morphAt, uFloodOn: floodOn, uFloodHigh: floodHigh });
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aRise;')
+        .replace('void main() {', FLOOD_K(true) + '\nvoid main() {')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed -= normalize(position) * aRise * (1.0 - floodDone(position));');
+    });
+  };
+  [mat.road, mat.kerb, mat.line].forEach(rising);
+  // And what stands on the road, bridges and tunnels: the new comes up out of the water behind the front (side 1), the old
+  // goes down under it (side -1), by `OCEAN_LIFT`. A shared material is copied once for each side; a piece's own
+  // material is changed in place, and its side set again each time (0: stays put).
+  const OCEAN_LIFT = 0.15, shared = new Set(Object.values(mat)), liftCopies = new Map();
+  function lifting(material, side) {
+    if (shared.has(material)) {
+      const key = material.uuid + ':' + side;
+      if (!liftCopies.has(key)) liftCopies.set(key, lifting(material.clone(), side));
+      return liftCopies.get(key);
+    }
+    if (!material.userData.lift) {
+      const lift = material.userData.lift = { value: side }, landLike = /pebble-land/.test(material.customProgramCacheKey());
+      chain(material, 'lift', (sh) => {
+        Object.assign(sh.uniforms, { uMorph: morphAt, uFloodOn: floodOn, uFloodHigh: floodHigh, uLiftSide: lift });
+        sh.vertexShader = sh.vertexShader
+          .replace('void main() {', FLOOD_K(!landLike) + '\nuniform float uLiftSide;\nvoid main() {')
+          .replace('#include <begin_vertex>', ['#include <begin_vertex>',
+            'float liftK = floodDone(position), liftBy = uLiftSide > 0.5 ? 1.0 - liftK : (uLiftSide < -0.5 && uFloodOn > 0.5 ? liftK : 0.0);',
+            'transformed -= normalize(position) * ' + f4(OCEAN_LIFT) + ' * liftBy;'].join('\n'));
+      });
+    }
+    material.userData.lift.value = side;
+    return material;
+  }
 
   /* a small model kit */
   // Shade a part from its foot (low) to its top (high), optionally in a colour of its own.

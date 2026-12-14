@@ -9,7 +9,7 @@ const ROAD_NOTE = 'AI is building new road';
 const NOTES = {
   boost: ['Boost', 1200], boost2: ['Big boost', 1400],
   off: ['Off track', 1200], back: ['Back on the road', 1400], splash: ['Splash', 1400],
-  japan: ['Cherry blossom country ahead', 2600], forest: ['Forest country ahead', 2600]
+  japan: ['Cherry blossom country ahead', 2600], forest: ['Forest country ahead', 2600], ocean: ['Open sea ahead', 2600]
 };
 let racing = false, raceOver = false, lastResult = null, makingRoad = false, roadNoteUntil = 0, lastSecond = 0, gatesNow = 0, distNow = 0;
 const kmOf = (units) => units * planet.kmPerUnit;
@@ -263,7 +263,7 @@ SHEETS.result = {
   dismiss: quitRace
 };
 
-function onPlanetTap() { if (!racing && !sheet.open) startRace(); }   // the planet is the way in to a race
+function onPlanetTap() { if ('debug' in DEV && !racing && !sheet.open) startRace(); }   // a tap on the planet races in tests only, till the new way in
 pauseBtn.addEventListener('click', () => { blip(500, 0.06); pauseRace(); });
 document.addEventListener('visibilitychange', () => {   // out of sight (another app, the screen off): the run waits and the sound sleeps
   if (document.hidden) { pauseRace(); if (audio && audio.state === 'running') audio.suspend().catch(() => {}); }

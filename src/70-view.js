@@ -18,8 +18,12 @@
   const ONE = new T3.Vector3(1, 1, 1), tm = new T3.Matrix4(), ts = new T3.Vector3(), tq = new T3.Quaternion();
 
   // A strip of road surface between sample indices, hugging the sphere and climbing over the bridges.
+  // While the sea comes in or goes (OCEAN), how far each sample of the road rises from where it was: the road is laid
+  // where it will be and held down by this until the front passes it.
+  let roadRise = null;
+  const risen = (g, rise) => { if (roadRise) g.setAttribute('aRise', new T3.Float32BufferAttribute(rise, 1)); return g; };
   function strips(data, hw, lift, ranges) {
-    const pos = [], nor = [], idx = [];
+    const pos = [], nor = [], idx = [], rise = [];
     for (const [from, to] of ranges) {
       const base = pos.length / 3;
       for (let j = 0; j <= to - from; j++) {
@@ -27,10 +31,11 @@
         const l = norm(add(p, scale(b, hw))), r = norm(sub(p, scale(b, hw))), rr = R + lift + data.E[i];
         pos.push(l[0] * rr, l[1] * rr, l[2] * rr, r[0] * rr, r[1] * rr, r[2] * rr);
         nor.push(l[0], l[1], l[2], r[0], r[1], r[2]);
+        if (roadRise) rise.push(roadRise[i], roadRise[i]);
         if (j < to - from) { const a = base + j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       }
     }
-    return finish(pos, nor, idx);
+    return risen(finish(pos, nor, idx), rise);
   }
   function finish(pos, nor, idx) {
     const g = new T3.BufferGeometry();
@@ -110,8 +115,9 @@
 
   // The ground and the sea over it, from the same corners, so the shoreline and its foam agree.
   // Colours are worked out per pixel from the fields stored at each corner.
-  function shapeGround(st, from, to, only) {    // heights and fields for some of the corners, from a state of the planet
-    const { land, field, depth, sea, area } = ground;
+  function shapeGround(st, from, to, only, aside) {    // heights and fields for some of the corners, from a state of the planet
+    const { land } = ground, field = (aside && aside.field) || ground.field, area = (aside && aside.area) || ground.area;   // `aside`: arrays to
+    const sea = (aside && aside.sea) || ground.sea, depth = (aside && aside.depth) || ground.depth;                          // keep some in till later
     for (let i = from; i < to; i++) {
       if (only && !only[i]) continue;
       const p = BALL.verts[i], t = cur.terrainOf(st, p), j = i * 3, rr = R + t.h;
@@ -168,13 +174,15 @@
       const p = data.P[i % M], side = data.B[i % M], rr = R + 0.003 + data.E[i % M];
       return [norm(add(p, scale(side, hw))), norm(sub(p, scale(side, hw)))].map((q) => [q, rr]);
     };
+    const rise = [];
     for (let i = 0; i < M; i++) {
       const [l0, r0] = edges(i), [l1, r1] = edges(i + 1), base = pos.length / 3;
       const c = bend[i] > 2.2 && Math.floor(i / 4) % 2 === 0 ? stripe : plain;
       for (const [q, rr] of [l0, r0, l1, r1]) { pos.push(q[0] * rr, q[1] * rr, q[2] * rr); nor.push(q[0], q[1], q[2]); colours.push(c.r, c.g, c.b); }
+      if (roadRise) rise.push(roadRise[i], roadRise[i], roadRise[(i + 1) % M], roadRise[(i + 1) % M]);
       idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
     }
-    const g = finish(pos, nor, idx);
+    const g = risen(finish(pos, nor, idx), rise);
     g.setAttribute('color', new T3.Float32BufferAttribute(colours, 3));
     return g;
   }
@@ -504,6 +512,58 @@
       ' float across = 1.0 - abs(vUv.x * 2.0 - 1.0); float a = across * across * pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.04, vUv.y) * nightHere * 0.55; if (a < 0.003) discard; gl_FragColor = vec4(uBeam * a, 1.0); }',
     ...GLOW, side: T3.DoubleSide
   });
+  // Lights that float, drawn as dots: a light in the kerb (aKind 0) stands still; a firefly (1) wanders round its home and
+  // blinks; a paper lantern (2) rises from its spot, swaying, fades out high up and comes again from below; one afloat (3)
+  // drifts round its spot on the water, bobbing. Only where
+  // the sun has set, added on as light is, and never wider on the screen than uMost.
+  const floatMat = new T3.ShaderMaterial({
+    uniforms: { uSunDir: sunDir, uTime: seaTime, uScale: { value: 1 }, uMost: { value: 28 },
+      uRise: { value: AFTER_DARK.lanterns.rise / AFTER_DARK.lanterns.top }, uTop: { value: AFTER_DARK.lanterns.top }, uRoam: { value: AFTER_DARK.bugs.roam } },
+    vertexShader: [
+      'attribute vec3 aColor; attribute float aSize; attribute float aPhase; attribute float aKind;',
+      'uniform vec3 uSunDir; uniform float uTime; uniform float uScale; uniform float uMost; uniform float uRise; uniform float uTop; uniform float uRoam;',
+      'varying vec3 vColor; varying float vOn;',
+      'void main(){',
+      '  vec3 up = normalize(position), p = position;',
+      '  vec3 t = normalize(cross(up, abs(up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), s = cross(up, t);',
+      '  float on = 1.0, a = uTime + aPhase * 97.0;',
+      '  if (aKind > 0.5 && aKind < 1.5) {',
+      '    p += (t * sin(a * 0.61) + s * sin(a * 0.83 + 1.7)) * uRoam + up * sin(a * 0.97) * uRoam * 0.4;',
+      '    on = 0.35 + 0.65 * pow(max(sin(a * 1.9), 0.0), 2.0);',
+      '  } else if (aKind > 1.5) {',
+      '    float k = fract(uTime * uRise + aPhase);',
+      '    p += up * k * uTop + (t * sin(a * 0.7) + s * cos(a * 0.53)) * 0.012 * k;',
+      '    on = smoothstep(0.0, 0.08, k) * (1.0 - smoothstep(0.6, 1.0, k)) * (0.85 + 0.15 * sin(a * 6.0));',
+      '  } else if (aKind > 2.5) {',
+      '    p += (t * sin(a * 0.11) + s * cos(a * 0.13)) * uRoam * 1.5 + up * sin(a * 1.3) * 0.0015;',
+      '    on = 0.8 + 0.2 * sin(a * 5.0);',
+      '  }',
+      '  vec4 w = modelMatrix * vec4(p, 1.0);',
+      '  float night = smoothstep(0.06, -0.2, dot(normalize(w.xyz), uSunDir));',
+      '  vColor = aColor; vOn = on * night;',
+      '  vec4 mv = viewMatrix * w;',
+      '  gl_PointSize = night > 0.001 ? min(aSize * uScale / -mv.z, uMost) : 0.0;',
+      '  gl_Position = projectionMatrix * mv;',
+      '}'].join('\n'),
+    fragmentShader: 'varying vec3 vColor; varying float vOn; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float halo = 1.0 - smoothstep(0.0, 1.0, d); ' +
+      'float core = 1.0 - smoothstep(0.0, 0.3, d); float a = (halo * halo * 0.7 + core * 0.9) * vOn; if (a < 0.004) discard; gl_FragColor = vec4(mix(vColor, vec3(1.0), core * 0.5) * a, 1.0); }',
+    ...GLOW
+  });
+  pointMats.push(floatMat);
+  const floats = (list) => {                   // [{ at: [x, y, z], c: colour, size, phase, kind }]
+    const n = list.length, at = new Float32Array(n * 3), cl = new Float32Array(n * 3), size = new Float32Array(n), phase = new Float32Array(n), kind = new Float32Array(n);
+    list.forEach((f, i) => { at.set(f.at, i * 3); cl[i * 3] = f.c.r; cl[i * 3 + 1] = f.c.g; cl[i * 3 + 2] = f.c.b; size[i] = f.size; phase[i] = f.phase; kind[i] = f.kind; });
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.BufferAttribute(at, 3));
+    g.setAttribute('aColor', new T3.BufferAttribute(cl, 3));
+    g.setAttribute('aSize', new T3.BufferAttribute(size, 1));
+    g.setAttribute('aPhase', new T3.BufferAttribute(phase, 1));
+    g.setAttribute('aKind', new T3.BufferAttribute(kind, 1));
+    const pts = new T3.Points(g, floatMat);
+    pts.frustumCulled = false; pts.renderOrder = 3;
+    return pts;
+  };
+  const unhang = (o, shared) => { if (!o) return; if (o.parent) o.parent.remove(o); if (!shared) o.geometry.dispose(); if (o.dispose) o.dispose(); };
   const lightBeam = (() => {                   // two crossed fans, sweeping out on both sides of the lamp
     const pos = [], uv = [], idx = [], L = 0.34, w0 = 0.003, w1 = 0.045;
     let n = 0;
@@ -529,7 +589,10 @@
     const pool = (d, x, z, size) => pools.push({ m: frameOf(d, 0.0016, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, 0, z)).multiply(new T3.Matrix4().makeScale(size, 1, size)), o: d.o });
     for (const d of data.decor) {
       switch (d.type) {
-        case 'house': smokers.push({ at: v3(d.p).multiplyScalar(R + d.e + d.hh + d.w * 0.5), p: d.p, d, every: LIFE.smoke.house.every, size: LIFE.smoke.house.size, last: -Math.random() * LIFE.smoke.house.every }); break;
+        case 'house': smokers.push({ at: v3(d.p).multiplyScalar(R + d.e + d.hh + d.w * 0.5), p: d.p, d, every: LIFE.smoke.house.every, size: LIFE.smoke.house.size, last: -Math.random() * LIFE.smoke.house.every });
+          if (d.lit) pool(d, 0, 0, Math.max(d.w, d.d) * AFTER_DARK.house);
+          break;
+        case 'jhouse': if (d.lit) pool(d, 0, 0, Math.max(d.w, d.d) * AFTER_DARK.house); break;
         case 'mill': rotors.millRotor.push(hub(d, 0, 0.078, 0.014, 1.4 + d.o * 1.2)); break;
         case 'turbine': rotors.turbineRotor.push(hub(d, 0, 0.0795, 0.0046, (d.spin || 1) * 2.2)); beacons.push(spotOf(d, 0, 0.0828, -0.002)); break;
         case 'ferris': { const h = hub(d, 0, 0.051, 0, 0.18); rotors.ferrisWheel.push(h); hangs.push(h); break; }
@@ -1056,10 +1119,46 @@
 
   // Everything the land holds, made again from a state of the planet: a step at a time while racing.
   const stepCost = {};                         // for tests: what the last few rounds of each step of remaking the scenery took
+  // After dark over the land: swarms of fireflies blinking at the woods' edge, and paper lanterns rising over Japan and
+  // drifting on its waters.
+  // Places are drawn at random over the planet (the same for the same planet) and kept where there is land, off the road.
+  let nightFloats = null;
+  function makeNight(data) {
+    unhang(nightFloats); nightFloats = null;
+    const { bugs, lanterns, colours } = AFTER_DARK, rnd = mulberry32(data.seed * 31 + 7), list = [];
+    const bugC = col(colours.bug), lanC = col(colours.lantern), within = (r, f) => r[0] + (r[1] - r[0]) * f;
+    const land = (p) => { const t = data.terrainOf(data.st, p); return t.water || t.d < HW + 0.03 ? null : t; };
+    let swarms = 0, nl = 0, afloat = 0;
+    for (let n = 0; n < 5000 && (swarms < bugs.swarms || nl < lanterns.n || afloat < lanterns.afloat); n++) {
+      const y = rnd() * 2 - 1, phi = rnd() * TAU, c = Math.sqrt(1 - y * y), p = [c * Math.cos(phi), y, c * Math.sin(phi)];
+      const t = data.terrainOf(data.st, p);
+      if (t.water) {
+        if (t.jp > AREA.japan && afloat < lanterns.afloat && t.d > HW + 0.03) { afloat++; list.push({ at: scale(p, R + SEA + 0.004), c: lanC, size: lanterns.float, phase: rnd(), kind: 3 }); }
+        continue;
+      }
+      if (t.d < HW + 0.03) continue;
+      if (t.jp > AREA.japan) {
+        if (nl >= lanterns.n) continue;
+        nl++; list.push({ at: scale(p, R + t.h + within(lanterns.high, rnd())), c: lanC, size: lanterns.size, phase: rnd(), kind: 2 });
+        continue;
+      }
+      const woods = data.zoneOf(p).woods;
+      if (swarms >= bugs.swarms || woods < LIFE.woods - 0.08 || woods > LIFE.woods + 0.05) continue;
+      swarms++;
+      const side = norm(cross(p, Math.abs(p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), on = cross(p, side);
+      for (let k = Math.round(within(bugs.each, rnd())); k > 0; k--) {
+        const a = rnd() * TAU, r = Math.sqrt(rnd()) * bugs.wide / R, q = norm(add(p, add(scale(side, Math.cos(a) * r), scale(on, Math.sin(a) * r)))), tq = land(q);
+        if (tq) list.push({ at: scale(q, R + tq.h + within(bugs.high, rnd())), c: bugC, size: bugs.size, phase: rnd(), kind: 1 });
+      }
+    }
+    if (!list.length) return;
+    nightFloats = floats(list);
+    world.add(nightFloats);
+  }
   function sceneryJob(data) {
     const timed = (name, f) => () => { const t = performance.now(); f(); (stepCost[name] = stepCost[name] || []).push(+(performance.now() - t).toFixed(1)); if (stepCost[name].length > 6) stepCost[name].shift(); };
     return [timed('tones', () => tonesOf(data.biome)), ...builtSteps(data, 4).map((step, k) => timed('built' + k, step)), timed('plants', () => makePlants(data)),
-      timed('works', () => makeWorks(data)), timed('paving', () => layPaving(data)), timed('fields', () => layFields(data)), timed('life', () => makeLife(data)),
+      timed('works', () => makeWorks(data)), timed('paving', () => layPaving(data)), timed('fields', () => layFields(data)), timed('life', () => makeLife(data)), timed('night', () => makeNight(data)),
       timed('show', () => setScenery(grown.value))];
   }
   function makeScenery(data) { sceneryJob(data).forEach((step) => step()); }
@@ -1078,7 +1177,28 @@
       world.add(road.kerb, road.lane, road.dash, road.check);
     } else for (const key in shapes) { drop(road[key].geometry); road[key].geometry = shapes[key]; }
     road.dashes = dashes;
+    kerbLights(data);
     if (gate) { basisQuat(data.P[0], data.T[0], gate.quaternion); gate.position.copy(v3(data.P[0])).multiplyScalar(R); }
+  }
+
+  // After dark, the road's own lights: one set in the kerb on both sides every few samples (none in a tunnel), each with
+  // its pool on the road. In the road's order, two to a sample, so they come in with the road as it is laid.
+  let kerbLit = null;
+  function kerbLights(data) {
+    if (kerbLit) { unhang(kerbLit.pools, true); unhang(kerbLit.beads); }
+    const K = AFTER_DARK.kerb, hw = HW + 0.008, at = [], list = [], c = col(AFTER_DARK.colours.bead);
+    for (let i = K.every >> 1; i < M; i += K.every) if (!(data.tun[i] > 0.5)) at.push(i);
+    const pools = new T3.InstancedMesh(geo.pool, poolMat, Math.max(1, at.length * 2));
+    at.forEach((i, j) => [1, -1].forEach((side, k) => {
+      const q = norm(add(data.P[i], scale(data.B[i], side * hw))), rr = R + 0.003 + data.E[i];
+      pools.setMatrixAt(j * 2 + k, m4.compose(foot3.set(q[0], q[1], q[2]).multiplyScalar(rr + 0.0012), basisQuat(q, data.T[i], q3), s3.set(K.pool, 1, K.pool)));
+      list.push({ at: scale(q, rr + 0.005), c, size: K.bead, phase: 0, kind: 0 });
+    }));
+    pools.count = at.length * 2;
+    pools.frustumCulled = false; pools.renderOrder = 2;
+    const beads = floats(list);
+    world.add(pools, beads);
+    kerbLit = { pools, beads, at };
   }
 
   function buildWorld(data) {
@@ -1088,7 +1208,7 @@
     const land = shadowed(new T3.Mesh(ground.landG, mat.land), true, true), sea = shadowed(new T3.Mesh(ground.seaG, mat.water), false, true);
     land.frustumCulled = sea.frustumCulled = false;
     g.add(land, sea);
-    halo.material.color.copy(col(b.sky));
+    haloDay.copy(col(b.sky)); halo.material.color.copy(haloDay);
     rimColor.value.copy(col(b.sky)); rimBase.copy(rimColor.value);
     mat.hull.color.copy(col(b.roof[0]));
     mat.flag.color.copy(col(b.roof[1]));
@@ -1218,6 +1338,11 @@
     let n = 0;
     for (const [from, to] of road.dashes) { if (from >= segs) break; n += Math.min(to - from, segs - from) * 6; }
     road.dash.geometry.setDrawRange(0, n);
+    if (kerbLit) {
+      let k = 0;
+      while (k < kerbLit.at.length && kerbLit.at[k] < segs) k++;
+      kerbLit.pools.count = k * 2; kerbLit.beads.geometry.setDrawRange(0, k * 2);
+    }
     for (const cl of cells) for (const br of cl.bridges) br.objs.forEach((o) => { o.visible = segs >= M || segs > br.at + 4; });
   }
   function setScenery(k) {                     // k runs from 0 (nothing yet) to 1 (all grown); each piece grows in its turn
@@ -1231,7 +1356,7 @@
       set.mesh.instanceMatrix.needsUpdate = true;
     }
     if (built) built.castShadow = k >= 1;                                       // the shadows come once all stands
-    for (const obj of [life, works, paving, farmland]) if (obj) obj.visible = k > 0.02;
+    for (const obj of [life, works, paving, farmland, nightFloats]) if (obj) obj.visible = k > 0.02;
     for (const cl of cells) cl.late.forEach((o) => { o.visible = sizeOf(cl.o) > 0.5; });
     lifeFrame(0, true);
     worksFrame(0);
@@ -1415,6 +1540,7 @@
     halo.quaternion.copy(camera.quaternion);
     const pointScale = H * DPR / (2 * Math.tan(camera.fov * Math.PI / 360));
     pointMats.forEach((m) => { m.uniforms.uScale.value = pointScale; });
+    floatMat.uniforms.uMost.value = 28 * DPR;
   }
   let hintAt = '';
   function menuCamera() {
@@ -1589,7 +1715,7 @@
       return;
     }
     if (mode === 'race') return;
-    if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); onPlanetTap(); return; }
+    if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && 'debug' in DEV) { e.preventDefault(); onPlanetTap(); return; }   // for tests only, as a tap
     if (closeOn) {                             // by the car, left and right walk round it
       const turn = { ArrowLeft: -0.5, ArrowRight: 0.5 }[e.key];
       if (turn) { e.preventDefault(); yawGoal += turn; }
@@ -1706,10 +1832,12 @@
   /* ---------- the far side, remade by the AI while it is out of sight ---------- */
   let job = null;
   const queue = [];
-  // The kind of country the AI grows: forest, then Japan's cherry blossom after a minute's driving, then forest again.
+  // The kind of country the AI grows: forest, then Japan's cherry blossom after a minute's driving, then the open sea
+  // with the road on bridges, then forest again.
   let areaT = 0;
   const areaEvery = +DEV.area || AREA.every;                 // for tests, #area=N turns it over every N seconds
-  const areaWanted = () => (Math.floor(areaT / areaEvery) % 2 ? 'japan' : 'forest');
+  const AREA_ROUND = ['forest', 'japan', 'ocean'];
+  const areaWanted = () => AREA_ROUND[Math.floor(areaT / areaEvery) % AREA_ROUND.length];
   function remake(dt) {                        // a little of the work each frame, so the race never stutters
     if (!job) {
       if (!queue.length) return;
@@ -1783,40 +1911,138 @@
     return 1 - g * g * (3 - 2 * g);
   }
   const morphDir = new T3.Vector3();
+  // The first screen's round of changes: the sea comes in over everything and, a minute later, goes back; later the
+  // country turns to Japan, and then back to the forest.
+  const MORPH_ROUND = ['ocean', 'land', 'japan', 'forest'];
+  let morphN = 0, landKept = null;               // landKept: the land as it was before the sea came, to give back
+  const seaNow = () => cur.st.sectors.some((sec) => sec.area === 'ocean');
   function morphStart() {
-    const to = cur.st.sectors.filter((sec) => sec.area === 'japan').length * 2 >= SECTORS ? 'forest' : 'japan';
+    if (seaNow()) {                              // the sea goes back, if what it covered is still this road's land
+      if (landKept && landKept.P === cur.st.P) { morphN = MORPH_ROUND.indexOf('land') + 1; floodStart(false); }
+      else morphWait = MORPH.every;
+      return;
+    }
+    let kind = MORPH_ROUND[morphN++ % MORPH_ROUND.length];
+    if (kind === 'land') kind = MORPH_ROUND[morphN++ % MORPH_ROUND.length];
+    if (kind === 'ocean') { floodStart(true); return; }
+    const japan = cur.st.sectors.filter((sec) => sec.area === 'japan').length * 2 >= SECTORS;
+    restyleStart(japan ? 'forest' : 'japan');
+  }
+  function markOld(m) {                          // the old things marked going (or staying), and set aside
+    m.old = { scenery, sets, built, farmland };
+    for (const set of sets) {
+      const a = set.mesh.geometry.attributes.aSide;
+      set.items.forEach((it, i) => { a.array[i] = m.goes(it.d) ? 1 : 0; });
+      a.needsUpdate = true;
+    }
+    for (const mesh of [built, farmland]) {
+      if (!mesh) continue;
+      const a = mesh.geometry.attributes.aSide;
+      for (const [d, from, n] of mesh.userData.spans) a.array.fill(m.goes(d) ? 1 : 0, from, from + n);
+      a.needsUpdate = true;
+    }
+    scenery = built = farmland = null; sets = [];
+  }
+  function frontFromLeft() {                     // the front sets off from your left, a little low, and crosses the face you see
+    qG.copy(globe.quaternion).invert();
+    camG.copy(camera.position).applyQuaternion(qG).normalize();
+    const dir = morphDir.set(1, 0.4, 0).applyQuaternion(camera.quaternion).applyQuaternion(qG);
+    dir.addScaledVector(camG, -dir.dot(camG)).normalize();
+    morphAt.value.set(dir.x, dir.y, dir.z, morphSpan[0]);
+    return dir;
+  }
+  const bigThing = (d) => BUILT[d.type] || PLANTS[d.type] === 'tree' || PLANTS[d.type] === 'blossom' || PLANTS[d.type] === 'bamboo' || d.paddy !== undefined;
+  function restyleStart(to) {
     const { st, map } = cur.restyle(to);
     const next = Object.assign(Object.create(cur), { st, decor: st.decor, fields: st.fields, herds: st.herds, sectors: st.sectors });
     const was = new Set(cur.decor.concat(cur.fields));
     const goes = (d) => map.has(d) && map.get(d) !== d, comes = (d) => (was.has(d) ? 3 : 2);
     const m = morph = { to, st, goes, steps: [], old: null, sweep: false, puffs: [], at: 0, pal: to === 'japan' ? PETAL : cur.biome.tree.map(rgb) };
-    m.steps.push(() => {                         // the old things marked, and set aside
-      m.old = { scenery, sets, built, farmland };
-      for (const set of sets) {
-        const a = set.mesh.geometry.attributes.aSide;
-        set.items.forEach((it, i) => { a.array[i] = goes(it.d) ? 1 : 0; });
-        a.needsUpdate = true;
-      }
-      for (const mesh of [built, farmland]) {
-        if (!mesh) continue;
-        const a = mesh.geometry.attributes.aSide;
-        for (const [d, from, n] of mesh.userData.spans) a.array.fill(goes(d) ? 1 : 0, from, from + n);
-        a.needsUpdate = true;
-      }
-      scenery = built = farmland = null; sets = [];
-    });
+    m.steps.push(() => markOld(m));
     m.steps.push(() => makePlants(next, comes), ...builtSteps(next, 4, comes), () => layFields(next, comes));
-    m.steps.push(() => {                         // the front sets off from your left, a little low, and crosses the face you see
-      qG.copy(globe.quaternion).invert();
-      camG.copy(camera.position).applyQuaternion(qG).normalize();
-      const dir = morphDir.set(1, 0.4, 0).applyQuaternion(camera.quaternion).applyQuaternion(qG);
-      dir.addScaledVector(camG, -dir.dot(camG)).normalize();
-      morphAt.value.set(dir.x, dir.y, dir.z, morphSpan[0]);
+    m.steps.push(() => {
+      const dir = frontFromLeft();
       morphTo.value = to === 'japan' ? 1 : 0;
-      const big = (d) => BUILT[d.type] || PLANTS[d.type] === 'tree' || PLANTS[d.type] === 'blossom' || PLANTS[d.type] === 'bamboo' || d.paddy !== undefined;
-      m.puffs = cur.decor.concat(cur.fields).filter((d) => goes(d) && big(d)).map((d) => [d.p[0] * dir.x + d.p[1] * dir.y + d.p[2] * dir.z, d]).sort((a, b) => a[0] - b[0]);
+      m.puffs = cur.decor.concat(cur.fields).filter((d) => goes(d) && bigThing(d)).map((d) => [d.p[0] * dir.x + d.p[1] * dir.y + d.p[2] * dir.z, d]).sort((a, b) => a[0] - b[0]);
       m.sweep = true;
     });
+  }
+  // The sea comes in (toOcean) or goes back. A tsunami rolls across the planet from your left; behind it the land sinks
+  // under the waves (or rises out of them), what stood on it goes (or grows), and the road rises onto its bridges (or
+  // comes down off them), with the cars on it. All made first, a little each frame, then the front set going.
+  const SPRAY = ['#ffffff', '#e4f5ff', '#a9dcf7'].map(rgb);
+  function floodStart(toOcean) {
+    const plan = toOcean ? cur.flood() : null, st = toOcean ? plan.st : landKept, n = BALL.verts.length;
+    if (toOcean) landKept = cur.st;
+    const was = new Set(cur.decor.concat(cur.fields)), comes = () => 2;
+    const next = Object.create(cur);                 // the planet as it will be, for making its things
+    for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
+    const m = morph = { flood: true, toOcean, st, goes: (d) => was.has(d), steps: plan ? plan.steps.slice() : [], old: null, sweep: false, puffs: [], at: 0, pal: SPRAY, secs: OCEAN.secs, cells: [], gm: null };
+    m.steps.push(() => {
+      markOld(m);
+      m.steps.unshift(() => makePlants(next, comes), ...builtSteps(next, 4, comes), () => layFields(next, comes));
+    });
+    m.steps.push(() => {                          // the ground as it is kept, for the land to go from
+      const g = ground.landG;
+      g.setAttribute('aWas', new T3.BufferAttribute(Float32Array.from(ground.land), 3));
+      g.setAttribute('aWasN', new T3.BufferAttribute(Float32Array.from(ground.normal), 3));
+      // the sea's own colours wait for the end when the land comes in, the land's when the sea goes
+      m.gm = { at: 0, aside: toOcean ? { field: Float32Array.from(ground.field), area: Float32Array.from(ground.area) } : { sea: Float32Array.from(ground.sea), depth: Float32Array.from(ground.depth) } };
+    });
+    m.steps.push(function shape() {               // and where it will be, a little each frame
+      const gm = m.gm, t0 = performance.now();
+      while (gm.at < n && performance.now() - t0 < 8) { const to = Math.min(n, gm.at + 128); shapeGround(st, gm.at, to, null, gm.aside); gm.at = to; }
+      if (gm.at < n) { m.steps.unshift(shape); return; }
+      ballNormals(ground.land, ground.normal);
+      const dir = frontFromLeft();               // from here on the ground is drawn from where it was, till the front passes
+      m.dir = [dir.x, dir.y, dir.z];
+      morphTo.value = cur.st.sectors.filter((sec) => sec.area === 'japan').length * 2 >= SECTORS ? 1 : 0;
+      floodOn.value = 1; floodHigh.value = 0;
+      sendGround();
+      for (const key of ['aWas', 'aWasN']) ground.landG.attributes[key].needsUpdate = true;
+    });
+    m.steps.push(() => {                          // the road, laid where it will be and held down where it is
+      const rise = new Float32Array(M);
+      for (let i = 0; i < M; i++) rise[i] = st.E[i] - cur.E[i];
+      roadRise = rise; layRoad(next); roadRise = null;
+      if (kerbLit) kerbLit.pools.visible = kerbLit.beads.visible = false;
+      if (!toOcean) layPaving(next);              // the streets go down with the land, or come up with it
+      lifting(pavingMat, toOcean ? -1 : 1);
+      cells.forEach((cl) => liftCell(cl, -1));
+    });
+    for (let c = 0; c < cur.st.cells.length; c++) m.steps.push(() => { const cl = m.cells[c] = makeCell(st, c); liftCell(cl, 1); world.add(cl.group); });
+    m.steps.push(() => {                          // and off it goes: the cars' road moves with the drawn one
+      m.oldE = cur.E; m.liveE = Float32Array.from(cur.E); cur.E = m.liveE;
+      floodHigh.value = OCEAN.high * (toOcean ? 1 : OCEAN.back);
+      const dir = morphAt.value;
+      m.puffs = cur.decor.concat(cur.fields).filter((d) => bigThing(d)).map((d) => [d.p[0] * dir.x + d.p[1] * dir.y + d.p[2] * dir.z, d]).sort((a, b) => a[0] - b[0]);
+      m.sweep = true;
+    });
+  }
+  function liftCell(cl, side) {                  // a piece's bridges and tunnel made to come up behind the front, or go down
+    cl.group.traverse((o) => {
+      if (!o.isMesh) return;
+      if (!o.userData.own) o.userData.own = o.material;
+      o.material = side ? lifting(o.userData.own, side) : shared.has(o.userData.own) ? o.userData.own : lifting(o.userData.own, 0);
+    });
+  }
+  function floodFrame(m, w, dt) {
+    const d = morphAt.value, from = m.oldE, to = m.st.E, P = cur.P;
+    for (let i = 0; i < M; i++) { const p = P[i]; m.liveE[i] = from[i] + (to[i] - from[i]) * smooth(0, OCEAN.sink, w - (p[0] * d.x + p[1] * d.y + p[2] * d.z)); }
+    // spray thrown up along the crest where you can see it
+    qG.copy(globe.quaternion).invert();
+    camG.copy(camera.position).applyQuaternion(qG).normalize();
+    const c = Math.sqrt(Math.max(0, 1 - w * w));
+    if (c < 0.05) return;
+    m.spray = (m.spray || 0) + dt * 40;
+    const u = norm(cross([d.x, d.y, d.z], [camG.x, camG.y, camG.z])), v = cross([d.x, d.y, d.z], u);
+    for (; m.spray >= 1; m.spray--) {
+      const a = Math.random() * TAU, p = [d.x * w + c * (u[0] * Math.cos(a) + v[0] * Math.sin(a)), d.y * w + c * (u[1] * Math.cos(a) + v[1] * Math.sin(a)), d.z * w + c * (u[2] * Math.cos(a) + v[2] * Math.sin(a))];
+      if (p[0] * camG.x + p[1] * camG.y + p[2] * camG.z < 0.35) continue;
+      const e = R + SEA + floodHigh.value * 0.9;
+      emit([p[0] * e, p[1] * e, p[2] * e], [p[0] * 0.06 - d.x * 0.03 + jitter(0.02), p[1] * 0.06 - d.y * 0.03 + jitter(0.02), p[2] * 0.06 - d.z * 0.03 + jitter(0.02)],
+        SPRAY[Math.floor(Math.random() * SPRAY.length)], 0.014, 1.0, 0.8, 0.1, 0.85);
+    }
   }
   function morphFrame(dt) {
     if (!morph) {
@@ -1826,7 +2052,8 @@
     }
     const m = morph;
     if (!m.sweep) { m.steps.shift()(); return; }
-    const w = morphAt.value.w += dt * (morphSpan[1] - morphSpan[0]) / MORPH.secs;
+    const w = morphAt.value.w += dt * (morphSpan[1] - morphSpan[0]) / (m.secs || MORPH.secs);
+    if (m.flood) floodFrame(m, w, dt);
     while (m.at < m.puffs.length && m.puffs[m.at][0] + MORPH.width * 0.5 <= w) {      // a puff as each thing goes, where you see it
       const d = m.puffs[m.at++][1], p = d.p;
       camG.copy(camera.position).applyQuaternion(qG.copy(globe.quaternion).invert()).normalize();
@@ -1849,16 +2076,34 @@
     for (const mesh of [m.old.built, m.old.farmland]) if (mesh) { world.remove(mesh); drop(mesh.geometry); }
     for (const a of sets.map((set) => set.mesh.geometry.attributes.aSide).concat([built, farmland].filter(Boolean).map((mesh) => mesh.geometry.attributes.aSide))) { a.array.fill(0); a.needsUpdate = true; }
     morphAt.value.w = -9;
-    cur.adopt(m.st);
+    if (m.flood) {                             // the sea in (or gone): the new road's things stay as they are, the ground done
+      cells.forEach(dropCell);
+      cells = m.cells;
+      cells.forEach((cl) => liftCell(cl, 0));
+      const a = m.gm.aside;
+      if (a.field) { ground.field.set(a.field); ground.area.set(a.area); }
+      if (a.sea) { ground.sea.set(a.sea); ground.depth.set(a.depth); }
+      sendGround();
+      floodOn.value = 0; floodHigh.value = 0;
+      cur.adopt(m.st);
+      layRoad(cur);
+      if (m.toOcean) layPaving(cur);
+      lifting(pavingMat, 0);
+      if (!m.toOcean) landKept = null;
+    } else cur.adopt(m.st);
     makeWorks(cur);
     makeLife(cur);
-    const k = morphTo.value;                   // the land's colours, as the front left them (tunnel hills too)
-    world.traverse((o) => { const a = o.geometry && o.geometry.attributes.aArea; if (a) { a.array.fill(k); a.needsUpdate = true; } });
-    morphWait = morphEvery || MORPH.every;
+    makeNight(cur);
+    if (!m.flood) {
+      const k = morphTo.value;                 // the land's colours, as the front left them (tunnel hills too)
+      world.traverse((o) => { const a = o.geometry && o.geometry.attributes.aArea; if (a) { a.array.fill(k); a.needsUpdate = true; } });
+    }
+    morphWait = morphEvery || (m.flood && m.toOcean ? OCEAN.stay : MORPH.every);
   }
   function morphDrop() {                       // another planet: the change goes with the old one
     morph = null;
     morphAt.value.w = -9;
+    floodOn.value = 0; floodHigh.value = 0; roadRise = null; landKept = null;
     morphWait = morphEvery || MORPH.first;
   }
 
@@ -1869,7 +2114,7 @@
   const sunL = new T3.Vector3(), sunW = new T3.Vector3(), moonL = new T3.Vector3(), moonW = new T3.Vector3(), skyP = new T3.Vector3();
   const camR = new T3.Vector3(), camU = new T3.Vector3(), camD = new T3.Vector3(), focusW = new T3.Vector3();
   const skyAt = new T3.Vector3(), skyE = new T3.Vector3(), skyK = new T3.Vector3(), skyF = new T3.Vector3(), skyQ = new T3.Quaternion();
-  const sunC = col(SCENE.sunLight), duskC = col(SCENE.dusk), rimBase = new T3.Color();
+  const sunC = col(SCENE.sunLight), duskC = col(SCENE.dusk), rimBase = new T3.Color(), haloDay = new T3.Color(), haloNight = col(SCENE.haloNight);
   function pathAround(axis, tilt, toward, outA, out1, out2) {   // a circle round `axis` leaned by `tilt`, and two directions across it
     const ref = Math.abs(axis.y) < 0.9 ? AY : AX;
     out1.crossVectors(axis, ref).normalize(); out2.crossVectors(axis, out1);
@@ -1918,6 +2163,11 @@
     // The light is warm when the sun is low where the view looks; the planet's edge glows less at night.
     focusW.copy(camera.position).normalize().lerp(nW, down).normalize();
     const high = focusW.dot(sunW);
+    // After dark there, the page goes the night's colours and the glow round the planet turns a night blue with it
+    // (the same band of the sun's height as the sky's own shader uses)
+    const night = 1 - smooth(-0.22, 0.12, high);
+    halo.material.color.copy(haloDay).lerp(haloNight, onNight(night));
+    hemi.intensity = hemiDay * (1 - AFTER_DARK.dim * night);
     sun.color.copy(duskC).lerp(sunC, smooth(-0.02, 0.35, high));
     rimColor.value.copy(rimBase).multiplyScalar(0.3 + 0.7 * smooth(-0.2, 0.12, high));
     dome.visible = down > 0.002;
@@ -2959,7 +3209,7 @@
       showPlanet(cur, false);
     },
     morphGo(w) { if (!morph) morphStart(); while (!morph.sweep) morph.steps.shift()(); morphAt.value.w = w; if (w >= morphSpan[1]) morphEnd(); },   // for tests: the front put at w
-    morphed() { return { on: !!morph, sweep: !!(morph && morph.sweep), front: +morphAt.value.w.toFixed(3), wait: +morphWait.toFixed(1), japan: cur.st.sectors.filter((sec) => sec.area === 'japan').length, types: cur.decor.reduce((o, d) => ((o[d.type] = (o[d.type] || 0) + 1), o), {}), paddies: cur.fields.filter((f) => f.paddy).length, herds: cur.herds.map((h) => h.kind).join(','), sets: sets.length, kids: world.children.length }; },   // for tests
+    morphed() { return { on: !!morph, sweep: !!(morph && morph.sweep), front: +morphAt.value.w.toFixed(3), wait: +morphWait.toFixed(1), japan: cur.st.sectors.filter((sec) => sec.area === 'japan').length, ocean: cur.st.sectors.filter((sec) => sec.area === 'ocean').length, flood: !!(morph && morph.flood), kept: !!landKept, deck: Array.from(cur.E).filter((e) => e > 0.05).length / M, types: cur.decor.reduce((o, d) => ((o[d.type] = (o[d.type] || 0) + 1), o), {}), paddies: cur.fields.filter((f) => f.paddy).length, herds: cur.herds.map((h) => h.kind).join(','), sets: sets.length, kids: world.children.length }; },   // for tests
     show() { const a = cumAt(car.u) - cumAt(car.me.u); return { t: car.t, apart: a - cur.L * Math.round(a / cur.L), ai: [car.lat, car.car.ang, car.v], me: [car.me.lat, car.me.car.ang, car.me.v] }; },   // for tests
     hourTo(h) { const g = hourAt(trackAt(car.parked).p); heav.th += (h - g.hour) * Math.PI / 12; sunAt(0); },   // for tests
     zoomTo(z, now) { zoomGoal = clamp(z, 0, zoomCap()); if (now) zoom = zoomGoal; },   // for tests
@@ -2984,7 +3234,7 @@
     peek() {                                   // for tests
       return { zoom, near, closeOn, yaw, tilt: tiltNow, raceZoom, rpx: Rpx, fly: !!fly, tun: cur.tun[pl.i], deck: cur.E[pl.i], tally: rs.tally, phase: rs.phase, clock: rs.clock, left: rs.left, gates: rs.gates, lap: pl.lap, u: pl.u, lat: pl.lat, v: pl.v, beta: pl.beta, held: pl.held, steer: pl.car.s, drift: pl.car.drift, drifting: pl.drifting, off: pl.off, down: pl.down, charge: pl.charge, dist: pl.dist,
         gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), slips: rivals.map((r) => +r.slip.toFixed(2)), rv: rivals.map((r) => [+r.lat.toFixed(3), +r.v.toFixed(3), r.down > 0 ? 1 : 0, r.lap * M + r.u]), px: [aiCar, playerCar, globe].map((o) => { o.getWorldPosition(wp).project(camera); return [Math.round((wp.x + 1) * W / 2), Math.round((1 - wp.y) * H / 2)]; }), duo: [car.car.ang, car.me ? car.me.car.ang : 0].map((x) => +x.toFixed(2)), me: pl.lap * M + pl.u,
-        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, quality: qLevel, dpr: DPR, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, quality: qLevel, dpr: DPR, sun: sunL.toArray(), lights: { kerb: kerbLit ? kerbLit.at.length * 2 : 0, floats: nightFloats ? Array.from(nightFloats.geometry.getAttribute('aKind').array).reduce((n, k) => (n[k] = (n[k] || 0) + 1, n), {}) : {} }, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
     }
   };
 }

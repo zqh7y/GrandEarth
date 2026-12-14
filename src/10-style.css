@@ -1,11 +1,24 @@
 :root{
   /* Layout: one white 9:16 stage. A colourful planet fills the centre, text is left-aligned
      on a 4px base, there is one ink action, and the accent belongs to the player's car only. */
-  --paper:#ffffff;
+  --paper-day:#ffffff;
+  --ink-day:#15171b;
+  --mute-day:#646a75;
+  --line-day:#e3e6eb;
+  /* after dark on the planet's night side, where the view looks: the stage goes the colour of the night sky, through
+     a warm dusk, the text turns light, and stars come out behind the planet */
+  --paper-dusk:#ffe3cc;
+  --paper-night:#0d1433;
+  --ink-night:#eef1f8;
+  --mute-night:#9ca6c0;
+  --line-night:#2a3462;
+  --star:#ffffff;
+  --twinkle:5s;
+  --paper:var(--paper-day);
   --backdrop:#eceef1;
-  --ink:#15171b;
-  --mute:#646a75;
-  --line:#e3e6eb;
+  --ink:var(--ink-day);
+  --mute:var(--mute-day);
+  --line:var(--line-day);
   --accent:#ff4a1c;
   --shade:21 23 27;
 
@@ -102,6 +115,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 /* ---------- frame: the screen. The planet's stage fills it, and steps aside (--pan 0 to 1) for the window ---------- */
 @property --pan{syntax:'<number>';inherits:true;initial-value:0}
+@property --ink{syntax:'<color>';inherits:true;initial-value:#15171b}
+@property --mute{syntax:'<color>';inherits:true;initial-value:#646a75}
+@property --night{syntax:'<number>';inherits:true;initial-value:0}
 .frame{
   --pan:0;
   position:relative;
@@ -130,8 +146,45 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   isolation:isolate;
   transform-origin:100% 50%;                           /* aside, its right edge stays on the screen's left */
   transform:translateX(calc(var(--pan) * var(--aside) * -100%)) scale(calc(1 - var(--pan) * var(--aside-shrink)));
-  transition:border-radius var(--quick) ease;
+  transition:border-radius var(--quick) ease,--ink var(--slow) ease,--mute var(--slow) ease,--night var(--slow) ease;
+  /* --night (0 day to 1 night) and --dusk (how warm) are set from the planet, for the place in view. The paper darkens
+     with them; the text turns light once it is more night than day (is-night), as the paper steps over to the night */
+  --night:0;
+  --dusk:0;
+  color:var(--ink);
+  --paper:color-mix(in oklab, color-mix(in oklab, var(--paper-day), var(--paper-dusk) calc(var(--dusk) * 100%)), var(--paper-night) calc(var(--night) * 100%));
+  --line:color-mix(in oklab, var(--line-day), var(--line-night) calc(var(--night) * 100%));
+  --hair:1px solid var(--line);
+  --focus:2px solid var(--ink);
 }
+.stage.is-night{--ink:var(--ink-night);--mute:var(--mute-night);color-scheme:dark}
+.stage::before,.stage::after{                          /* the stars, behind the planet */
+  content:"";position:absolute;inset:0;z-index:-1;
+  pointer-events:none;
+  opacity:calc(var(--night) * var(--night));
+  background-image:
+    radial-gradient(1.5px 1.5px at 14% 12%, var(--star), transparent),
+    radial-gradient(1px 1px at 31% 22%, var(--star), transparent),
+    radial-gradient(1.5px 1.5px at 72% 9%, var(--star), transparent),
+    radial-gradient(1px 1px at 88% 27%, var(--star), transparent),
+    radial-gradient(1px 1px at 52% 31%, var(--star), transparent),
+    radial-gradient(1.5px 1.5px at 7% 41%, var(--star), transparent),
+    radial-gradient(1px 1px at 93% 52%, var(--star), transparent),
+    radial-gradient(1px 1px at 41% 6%, var(--star), transparent),
+    radial-gradient(1px 1px at 63% 19%, color-mix(in srgb, var(--star) 60%, transparent), transparent 70%),
+    radial-gradient(1px 1px at 23% 3%, color-mix(in srgb, var(--star) 60%, transparent), transparent 70%);
+}
+.stage::after{
+  background-image:
+    radial-gradient(1px 1px at 20% 27%, var(--star), transparent),
+    radial-gradient(1.5px 1.5px at 81% 16%, var(--star), transparent),
+    radial-gradient(1px 1px at 46% 14%, var(--star), transparent),
+    radial-gradient(1px 1px at 4% 22%, var(--star), transparent),
+    radial-gradient(1.5px 1.5px at 96% 38%, var(--star), transparent),
+    radial-gradient(1px 1px at 59% 4%, var(--star), transparent);
+  animation:twinkle var(--twinkle) ease-in-out infinite alternate;
+}
+@keyframes twinkle{from{opacity:calc(var(--night) * var(--night) * .25)}to{opacity:calc(var(--night) * var(--night))}}
 .frame.is-moving .stage,.frame.is-away .stage{border-radius:var(--radius-sheet)}
 @media (min-width:600px) and (min-height:600px){
   body{padding:calc(var(--u) * 5)}
@@ -402,6 +455,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   cursor:pointer;
 }
 .peek:focus-visible{outline-offset:calc(var(--u) * -2)}
+.stage.is-night ~ .space .peek{--focus:2px solid var(--ink-night)}   /* its ring is drawn over the stage's edge */
 .window{
   position:absolute;top:0;bottom:0;
   left:calc((1 - var(--aside)) * 100% + var(--u) * 4);right:calc(var(--u) * 4);

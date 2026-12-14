@@ -76,10 +76,11 @@ function setStatus(mode, text, num) {
   if (text != null && hintText.textContent !== text) hintText.textContent = text;
   if (hintNum.textContent !== (num || '')) hintNum.textContent = num || '';
 }
-// The planet is the way in to a race: a tap on it (a click, or Enter) starts one. Till you have turned it, it says so too.
-const restHint = () => (matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click') + ' the planet to race' + (hintDone ? '' : ', drag to spin');
+// What to try on the first screen: spin the planet; once you have, zoom in. (Tapping the planet no longer starts a race:
+// a new way in is coming.)
+const restHint = () => (hintDone ? (matchMedia('(pointer: coarse)').matches ? 'Pinch' : 'Scroll') + ' to zoom in' : 'Drag to spin the planet');
 const gatesText = (n) => n + (n === 1 ? ' checkpoint' : ' checkpoints');
-const CLOSE_HINT = 'Tap to race, drag to look around';
+const CLOSE_HINT = 'Drag to look around';
 let closeView = false;
 let drawingOn = false;           // the pencil is on: a finger draws a road on the top half
 const DRAW_HINT = 'Draw a loop', FIRST_HINT = 'Draw your race track', PENCIL_HINT = 'Tap the pencil to draw your track';
@@ -94,6 +95,22 @@ function onClose(on) {           // the view came down behind your car, or went 
   closeView = on;
   stage.classList.toggle('is-close', on);
   if (on ? statusMode === 'off' || statusMode === 'hint' : statusMode === 'hint' && hintText.textContent === CLOSE_HINT) restStatus();
+}
+// After dark where the view looks (0 day to 1 night): the stage takes the night's colours (--night and --dusk in the
+// style). The paper warms first, as the sun goes down, and dims a little; once it is more night than day (a little
+// either side of halfway, so it never flickers) the text turns light and the paper steps over to the night's blue in
+// one soft move (the style eases it). It never stops half way, where neither dark nor light text would read.
+const PAPER_NIGHT = { day: 0.1, night: 0.8 };   // how far to the night's blue the paper goes: most by day, least by night
+let nightWas = -1, paperNow = 0;
+function onNight(k) {             // gives back how far the paper has gone to the night, for the glow round the planet
+  if (Math.abs(k - nightWas) < 0.004 && !((k === 0 || k === 1) && k !== nightWas)) return paperNow;
+  nightWas = k;
+  const dark = smooth(0.35, 0.65, k);
+  if (dark > 0.6 || dark < 0.4) stage.classList.toggle('is-night', dark > 0.6);
+  const paper = stage.classList.contains('is-night') ? PAPER_NIGHT.night + (1 - PAPER_NIGHT.night) * smooth(0.4, 1, dark) : PAPER_NIGHT.day * smooth(0, 0.6, dark);
+  stage.style.setProperty('--night', paper.toFixed(3));
+  stage.style.setProperty('--dusk', clamp(1 - Math.abs(k - 0.3) / 0.3, 0, 1).toFixed(3));
+  return paperNow = paper;
 }
 function onSpin(speed) { setStatus('spin', 'Spinning', Math.round(speed * 60 / TAU) + ' rpm'); }
 function onSpinEnd() { if (statusMode === 'spin') restStatus(); }

@@ -16,7 +16,7 @@
    'tangle' (it crosses itself too often or too flat, or passes too close by itself, or one quarter would hold too much
    of it). pts: [x, y] on the screen, y down. */
 const FIT = { n: 160, reach: Math.PI, road: 0.16, shore: [0.1, 0.3], infield: 0.08, deep: 0.24, sea: [0.28, 0.75] };   // how a drawn road shapes its land (see landOfRoad)
-const DRAWN = { edge: 2.0, mean: 1.4, cut: 0.45, loops: 6, widen: 1.8, meant: 0.25, n: 720, smooth: 0.006, least: 6, room: 0.04, grid: 24, tight: 0.7, step: 4, passes: 900, bend: 0.02, most: 4.4, cross: 8, square: 30, clear: 0.09, side: 0.055, grow: 1.7, stuck: 600, apart: 0.45, spread: 30, ends: 0.06, thin: 0.45, like: 0.8, slim: 0.03, soft: [0, 3, 7, 14], reach: 0.7, open: 0.25, tails: 0.3, paint: 150, bigger: 1.25 };
+const DRAWN = { xAngle: 1.2, xTurn: 1.75, round: 2.4, edge: 2.0, mean: 1.4, cut: 0.45, loops: 6, widen: 1.8, meant: 0.25, n: 720, smooth: 0.006, least: 6, room: 0.04, grid: 24, tight: 0.7, step: 4, passes: 900, bend: 0.02, most: 4.4, cross: 8, square: 30, clear: 0.09, side: 0.055, grow: 1.7, stuck: 600, apart: 0.45, spread: 30, ends: 0.06, thin: 0.45, like: 0.8, slim: 0.03, soft: [0, 3, 7, 14], reach: 0.7, open: 0.25, tails: 0.3, paint: 150, bigger: 1.25 };
 // However it is drawn, the AI tries to keep your idea: round the middle with the most room first; if one quarter of the
 // planet would hold too much of it, round a middle that shares it out more evenly; then laid smaller, step by step.
 const FITS = [{ even: false, shrink: 1 }, { even: true, shrink: 1 }, { even: true, shrink: 0.85 }, { even: true, shrink: 0.72 }, { even: true, shrink: 0.6 }];
@@ -44,7 +44,7 @@ function roadOfDrawing(raw, look = 'drift') {
   const lay = (pts, keeps) => {
     let o = { fail: 'loop' };
     for (const keep of keeps) {
-      for (const fit of FITS) { o = layDrawing(pts, keep, tidy, fit); if (o.fail !== 'long') break; }
+      for (const fit of FITS) { o = layDrawing(pts, keep, tidy, fit); if (!o.fail || (o.fail !== 'long' && keep <= 0)) break; }   // with its Os kept, every way of laying it is tried before they are given up
       if (!o.fail) break;
     }
     if (!o.fail) o.like = like(o);
@@ -259,14 +259,29 @@ function walkedOuter(raw) {
 }
 // A line whose ends do not meet: if it runs back by itself near its ends (a tail drawn on past where the loop closed,
 // or a start overshot), the loop is the part between, the tails dropped; else the ends are joined as they are.
-function endsOf(raw) {
+function endsOf(raw) { return forward(endsCut(raw)); }
+function endsCut(raw) {
   const m = raw.length, gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (m < DRAWN.least) return raw;
   const xs = raw.map((p) => p[0]), ys = raw.map((p) => p[1]), size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
   const near = size * DRAWN.ends;
-  if (gap(raw[0], raw[m - 1]) <= near) return raw;
   const S = [0];
   for (let i = 1; i < m; i++) S.push(S[i - 1] + gap(raw[i - 1], raw[i]));
+  // drawn on past where it began (an O's end over its start): both ends cut where the end crosses the start, so the loop
+  // closes there, going on round, not back over itself
+  let over = null;
+  for (let i = 0; i < m - 1 && S[i] < S[m - 1] * DRAWN.tails; i++) {
+    const p = raw[i], q = raw[i + 1];
+    for (let j = m - 2; j > i + 1 && S[m - 1] - S[j] < S[m - 1] * DRAWN.tails; j--) {
+      const r = raw[j], t = raw[j + 1], den = (q[0] - p[0]) * (t[1] - r[1]) - (q[1] - p[1]) * (t[0] - r[0]);
+      if (!den) continue;
+      const a = ((r[0] - p[0]) * (t[1] - r[1]) - (r[1] - p[1]) * (t[0] - r[0])) / den, b = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / den;
+      if (a < 0 || a > 1 || b < 0 || b > 1) continue;
+      if (!over || S[j] - S[i] > over.len) over = { i, j, len: S[j] - S[i], x: [p[0] + (q[0] - p[0]) * a, p[1] + (q[1] - p[1]) * a] };
+    }
+  }
+  if (over && over.len > S[m - 1] * (1 - 2 * DRAWN.tails)) return [over.x, ...raw.slice(over.i + 1, over.j + 1)];
+  if (gap(raw[0], raw[m - 1]) <= near) return raw;
   let best = null;
   for (let i = 0; i < m && S[i] < S[m - 1] * DRAWN.tails; i++) {
     for (let j = m - 1; j > i && S[m - 1] - S[j] < S[m - 1] * DRAWN.tails; j--) {
@@ -275,6 +290,24 @@ function endsOf(raw) {
     }
   }
   return best ? raw.slice(best[0], best[1] + 1) : raw;
+}
+// A line closed from its end to its start: the ends trimmed (no more than DRAWN.tails of it) till the closing step goes on
+// the way the line was going, not back over where it has just been (a finger that drew on a little past its start).
+function forward(L) {
+  const gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), most = Math.floor(L.length * DRAWN.tails / 2);
+  if (L.length < DRAWN.least * 2) return L;
+  let s = 0, e = L.length - 1;
+  const back = () => {
+    const c = [L[s][0] - L[e][0], L[s][1] - L[e][1]], tin = [L[e][0] - L[e - 1][0], L[e][1] - L[e - 1][1]], tout = [L[s + 1][0] - L[s][0], L[s + 1][1] - L[s][1]];
+    if (gap(L[s], L[e]) < 1e-9) return 0;
+    return (c[0] * tin[0] + c[1] * tin[1] < 0 ? 1 : 0) + (c[0] * tout[0] + c[1] * tout[1] < 0 ? 2 : 0);
+  };
+  for (let k = 0; k < 2 * most; k++) {
+    const b = back();
+    if (!b) break;
+    if (b & 1 && e - 1 > L.length - 1 - most) e--; else if (b & 2 && s + 1 < most) s++; else break;
+  }
+  return s || e < L.length - 1 ? L.slice(s, e + 1) : L;
 }
 // A ring round the line, along its longest way and at least DRAWN.thin of that across: for a drawing with no loop in it.
 function ringOf(raw) {
@@ -532,6 +565,32 @@ function openLoops(pts, n, keep, shrink = 1) {
   };
   const least = 1 / (KMAX * DRAWN.tight * scale);
   const cut = new Uint8Array(m), inO = new Uint8Array(m), moved = pts.map((p) => p.slice()), taken = [];
+  // A finger draws an o nearly along the line it leaves, so it crosses it too flat for a bridge: the road is turned into
+  // it and out of it, either side of the crossing, till the two cross at DRAWN.xAngle, like a ribbon's loop. Each point
+  // turns about the crossing, the most at the crossing, less and less away from it, out along the line and round the o.
+  const steepen = (o) => {
+    const X = o.x, dir = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]), wrapA = (x) => x - TAU * Math.round(x / TAU);
+    let area = 0;
+    for (let k = o.i + 1; k < o.j; k++) area += (moved[k][0] - X[0]) * (moved[k + 1][1] - X[1]) - (moved[k + 1][0] - X[0]) * (moved[k][1] - X[1]);
+    const sgn = Math.sign(area) || 1, into = dir(pts[o.i], pts[o.i + 1]), outOf = dir(pts[o.j], pts[(o.j + 1) % m]);
+    const turn = Math.min(DRAWN.xTurn, DRAWN.xAngle - sgn * wrapA(into - outOf));
+    if (!(turn > 0)) return;
+    const half = (o.j - o.i) / 2, reach = Math.min(half, m / 12);
+    const twist = (k, phi) => {
+      const p = moved[k], dx = p[0] - X[0], dy = p[1] - X[1], c = Math.cos(phi), sn = Math.sin(phi);
+      moved[k] = [X[0] + dx * c - dy * sn, X[1] + dx * sn + dy * c];
+    };
+    const fade = (d, span) => 1 - smooth(0, span, d);
+    for (let d = 0; d < reach; d++) {                                 // along the line, before and after (kept as it is turned)
+      const w = fade(d + 0.5, reach), a = (o.i - d + m) % m, b = (o.j + 1 + d) % m;
+      twist(a, sgn * turn / 2 * w); twist(b, -sgn * turn / 2 * w);
+      inO[a] = inO[b] = 1;
+    }
+    for (let k = o.i + 1; k <= o.j; k++) {                            // round the o: into it on the way in, out of it at the end
+      const from = k - o.i - 0.5, to = o.j + 0.5 - k;
+      twist(k, (sgn * turn / 2) * (from < to ? fade(from, half) : -fade(to, half)));
+    }
+  };
   let kept = 0;
   for (const o of found) {
     if (taken.some(([a, b]) => o.i < b && o.j > a)) continue;            // inside or across one already done
@@ -549,6 +608,7 @@ function openLoops(pts, n, keep, shrink = 1) {
         f = Math.min(DRAWN.grow, Math.max(1, need / squeeze / o.len, tight * least / squeeze * DRAWN.widen));   // no loop grown past `grow`: your drawing keeps its proportions
       }
       for (let k = o.i + 1; k <= o.j; k++) { moved[k] = [o.x[0] + (pts[k][0] - o.x[0]) * f, o.x[1] + (pts[k][1] - o.x[1]) * f]; inO[k] = 1; }
+      steepen(o);
     } else for (let k = o.i + 1; k <= o.j; k++) cut[k] = 1;
   }
   const out = [], flag = [];
@@ -565,6 +625,17 @@ function openLoops(pts, n, keep, shrink = 1) {
     mask[k] = flag[j] && flag[j + 1] ? 1 : 0;
   }
   return { pts: res, mask };
+}
+// How unevenly a loop (closed, evenly spaced) turns: the most it turns over a sixteenth of its length, against a
+// sixteenth of a whole turn. About 1 for an O, 2 for an egg, 4 and more where it has corners or crosses itself.
+function roundness(pts) {
+  const m = pts.length, w = Math.max(2, Math.round(m / 16)), dirs = [];
+  for (let i = 0; i < m; i++) { const p = pts[i], q = pts[(i + 1) % m]; dirs.push(Math.atan2(q[1] - p[1], q[0] - p[0])); }
+  const turn = dirs.map((d, i) => { let t = dirs[(i + 1) % m] - d; t -= TAU * Math.round(t / TAU); return t; });
+  let sum = 0, most = 0;
+  for (let i = 0; i < w; i++) sum += turn[i];
+  for (let i = 0; i < m; i++) { most = Math.max(most, Math.abs(sum)); sum += turn[(i + w) % m] - turn[i]; }
+  return most / (TAU / 16);
 }
 // The AI's tidy drawing of a loop (closed, evenly spaced): its wobbles straightened, its corners rounded; n points again.
 // Where the line runs by itself closer than two roads need, without crossing it, the two stretches are eased apart (on
@@ -614,6 +685,8 @@ function spreadLoop(pts, shrink = 1) {
 function tidyLoop(pts, size, n, loops, tidy = TIDY.drift, shrink = 1) {
   const opened = openLoops(pts, n, loops, shrink), mask = opened.mask;
   pts = opened.pts;
+  // an O (a drawing that bends all the way round, with no corner in it) is tidied as an O: smoothed, not made straight
+  if (roundness(pts) < DRAWN.round) tidy = TIDY.drawn;
   const m = pts.length, eps = tidy.eps * size, gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const off = (p, a, b) => {                       // how far p is from the line a to b
     const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
@@ -1010,23 +1083,28 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const c = centres[s], d = p[0] * c[0] + p[2] * c[2];
       if (d <= 0) continue;
       const w = d * d;
-      rest -= w; sum += w * sectors[s].noise(p, freq); sq += w * w;
+      rest -= w; sum += w * (sectors[s].area === 'ocean' ? -OCEAN.deep : sectors[s].noise(p, freq)); sq += w * w;
     }
-    if (rest > 0.001) { sum += rest * polar(p, freq); sq += rest * rest; }
-    return sum / Math.sqrt(sq) - sea + (fit ? fit(p) : 0);
+    const wet = anyOcean(sectors) ? sectors.filter((sec) => sec.area === 'ocean').length / SECTORS : 0;
+    if (rest > 0.001) { sum += rest * (wet ? polar(p, freq) * (1 - wet) - OCEAN.deep * wet : polar(p, freq)); sq += rest * rest; }
+    return sum / Math.sqrt(sq) - sea + (fit ? (wet ? fit(p) * (1 - oceanOf(sectors, p)) : fit(p)) : 0);
   };
   // How Japanese the land is here, 0 to 1: the quarters' kinds, each weighed by how near its middle the place is.
-  const areaOf = (sectors, p) => {
+  const shareOf = (sectors, p, area) => {
     let sum = 0, all = 0;
     for (let s = 0; s < SECTORS; s++) {
       const c = centres[s], d = p[0] * c[0] + p[2] * c[2];
       if (d <= 0) continue;
       const w = Math.pow(d, AREA.sharp);
-      all += w; if (sectors[s].area === 'japan') sum += w;
+      all += w; if (sectors[s].area === area) sum += w;
     }
     if (all > 1e-6) return sum / all;
-    return sectors.filter((sec) => sec.area === 'japan').length / SECTORS;     // at the poles, a share of all four
+    return sectors.filter((sec) => sec.area === area).length / SECTORS;     // at the poles, a share of all four
   };
+  const areaOf = (sectors, p) => shareOf(sectors, p, 'japan');
+  // and how far out in the open sea, 0 to 1 (none of it unless some quarter is sea)
+  const anyOcean = (sectors) => sectors.some((sec) => sec.area === 'ocean');
+  const oceanOf = (sectors, p) => (anyOcean(sectors) ? shareOf(sectors, p, 'ocean') : 0);
   // The nearest point of the road: how far it is, and which sample. Only samples at about the same longitude can be near
   // (give or take how far any strays from its own place round the loop, where the road turns back on itself).
   const nearest = (st, p) => {
@@ -1052,7 +1130,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   const terrainOf = (st, p) => {
     const near = nearest(st, p), d = near.d, i = near.i;
     let bank = 0.12 - 5 * Math.max(0, d - (HW + 0.02));                 // the road's own strip of land, falling away gently on both sides
-    if (d < 0.1) bank -= (1 - st.bank[i]) * 0.7;                          // no strip of land under a bridge
+    if (d < 0.1 || (anyOcean(st.sectors) && oceanOf(st.sectors, p) > 0.5)) bank -= (1 - st.bank[i]) * 0.7;   // no strip of land under a bridge
     const lv = Math.max(levelOf(st.sectors, p), bank), jp = areaOf(st.sectors, p);
     if (lv < 0) return { water: true, h: -0.05 * Math.sqrt(Math.min(1, -lv / 0.4)), v: lv, d, i, jp };   // a short beach, then the seabed falls away
     const open = smooth(HW + 0.025, HW + 0.13, d);                         // 0 beside the road, 1 in open country
@@ -1143,7 +1221,9 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   const features = (st, cells, r) => {
     const { P, B, K } = st, doing = new Set(cells);
     st.nat = P.map((p) => levelOf(st.sectors, p));
-    const wet = (i) => st.nat[i] < -0.04;
+    // out in the open sea (none on a planet without): the road there keeps clear of the grid, on its causeway
+    const open = anyOcean(st.sectors) ? P.map((p) => oceanOf(st.sectors, p) > 0.5) : null;
+    const wet = (i) => st.nat[i] < -0.04 && !(open && open[i] && nearStart(i, OCEAN.clear));
     // every stretch of road that would lie in the sea
     const runs = [];
     let s0 = 0;
@@ -1174,6 +1254,22 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       else joined.push(Object.assign({}, run));
     }
     for (const run of joined) {
+      if (open && open[wrap(run.a + (run.n >> 1))]) {
+        // Out in the open sea the whole stretch goes on bridges, however long: all of it that is being made, clear of
+        // the grid and short of the bridges kept from before, in as many bridges as those leave room for.
+        const free = (i) => doing.has(cellOf(st, i)) && !nearStart(i, BRIDGE_RAMP) && !kept.some((k) => wrap(i - k.a) <= k.n);
+        const ok = Array.from({ length: run.n }, (_, j) => free(wrap(run.a + j)));
+        const room = ok.map((_, j) => { for (let d = -OCEAN.gap; d <= OCEAN.gap; d++) { const x = j + d; if (x >= 0 && x < run.n && !ok[x]) return false; if ((x < 0 || x >= run.n) && !free(wrap(run.a + x))) return false; } return true; });
+        for (let j = 0; j < run.n;) {
+          if (!room[j]) { j++; continue; }
+          let n = 0;
+          while (j + n < run.n && room[j + n]) n++;
+          const a = wrap(run.a + j), len = arcLen(st, a, n);
+          if (len >= 0.05) { const br = { a, n, len }; st.cells[cellOf(st, a + (n >> 1))].bridges.push(br); kept.push(reach(br)); }
+          j += n;
+        }
+        continue;
+      }
       const c = cellOf(st, run.a + (run.n >> 1)), all = reach(run);
       if (!doing.has(c) || run.len < 0.05 || run.len > 0.6 || kept.some((k) => overlaps(k, all))) continue;   // a puddle needs no bridge; a sea gets a causeway
       let plain = true;
@@ -2005,6 +2101,22 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const herds = cur.herds.map((h) => (kinds[h.kind] ? Object.assign({}, h, { kind: kinds[h.kind] }) : h));
       const sectors = cur.sectors.map((sec) => Object.assign({}, sec, { area: to }));
       return { st: Object.assign({}, cur, { sectors, decor, fields, herds }), map };
+    },
+    // The whole planet under the sea, for the first screen: the land of every quarter sinks deep, the road keeps its shape
+    // and goes on bridges all the way round but at the grid, and boats and dolphins fill the new sea (in steps to run
+    // one a frame). Nothing changes until the result is adopted; the land as it was is kept by whoever wants it back.
+    flood() {
+      const was = data.st, sectors = was.sectors.map((sec) => Object.assign({}, sec, { area: 'ocean' }));
+      const made = Object.assign({}, was, { sectors, cells: was.cells.map(() => null), decor: [], ways: [], fields: [], herds: [], boats: [], pods: [] });
+      let growing = null;
+      return {
+        st: made,
+        steps: [
+          () => features(made, made.cells.map((_, c) => c), mulberry32(mixSeed(97, data.seed))),
+          () => { growing = grow(made, () => true, 1, mulberry32(mixSeed(98, data.seed))); },
+          ...Array.from({ length: 31 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
+        ]
+      };
     },
     adopt(next) {
       data.st = next;

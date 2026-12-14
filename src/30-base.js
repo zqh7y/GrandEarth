@@ -51,8 +51,15 @@ const BIG = {
 // land is a little of each, more sharply the higher `sharp`. While you drive, the kind the AI grows changes every `every`
 // seconds, so the far side it remakes after that is the other kind. Japan's mountains stand `peaks` times higher, and
 // land is counted as Japan, for what grows there, past `japan` of the way.
-const COUNTRY = { forest: ROADS, japan: TOUGE };
+const COUNTRY = { forest: ROADS, japan: TOUGE, ocean: ROADS };
 const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
+// The open sea, a third kind of country: where it is, the land lies `deep` under the waves and the road crosses on bridges
+// all the way, but for the grid and `clear` samples round it, which keep a causeway. A bridge stops `gap` samples short
+// of one kept from before. On the first screen the whole planet goes under: a tsunami `high` (scene units) rolls across
+// it in `secs` seconds, its front `ahead` steep and `behind` long (along the front's direction); the land sinks, and the
+// road rises onto its bridges, over `sink` of the way behind it. The sea stays `stay` seconds, then draws back the same way
+// with a lower wave (`back` of the height).
+const OCEAN = { deep: 0.62, clear: 18, gap: 34, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, sink: 0.07, stay: 60, back: 0.4 };
 // The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
 // `width` of the way across (along the front's direction, -1 to 1), a little early or late by up to `ragged` of that,
@@ -66,6 +73,20 @@ const QUALITY = { settle: 4, window: 3, slow: 26, gain: 0.9, steps: [{ dpr: 2, s
 const MORPH = { first: 30, every: 75, secs: 36, width: 0.09, ragged: 0.5, puff: 5 };
 // Cherry petals in Japan, round your car in a race: the chance of one each puff of the trail, how far ahead and to each
 // side, how high, how fast the wind carries them across, their size, life, and how fast they fall.
+// After dark, the lights that come on (sizes in scene units). Along the race road, a light set in the kerb on both sides
+// every `every` samples (none in tunnels), with its pool on the road and a bright `bead`; round each lit house a pool `house`
+// times its size; and over the land, fireflies blinking over the woods and paper lanterns rising over Japan: how many
+// of each are looked for, how high they float, how big each is drawn, and for lanterns how fast they rise and how high
+// they go before they fade; and on Japan's waters, `afloat` lanterns drift (`float` across). Fireflies keep together in swarms (`each` to a swarm, `wide` across) at the woods' edge. `dim`: how much the land's soft light goes down when the place in view is at night, so the
+// lights stand out.
+const AFTER_DARK = {
+  dim: 0.5,
+  kerb: { every: 12, pool: 0.11, bead: 0.022 },
+  house: 4,
+  bugs: { swarms: 90, each: [8, 14], wide: 0.022, high: [0.012, 0.06], size: 0.04, roam: 0.012 },
+  lanterns: { n: 130, high: [0.004, 0.03], size: 0.05, rise: 0.011, top: 0.36, afloat: 130, float: 0.04 },
+  colours: { bead: '#ffe2a0', bug: '#d4ff6a', lantern: '#ff9a3c' }
+};
 const PETALS = { chance: 0.55, ahead: 0.15, wide: 0.06, high: [0.03, 0.09], drift: 0.025, size: 0.007, life: 2.4, fall: 0.03 };
 // How a quarter is laid: the steepest a straight may run (degrees off along the loop), the least any corner turns
 // (degrees), the least straight at each end of a quarter, how far the levels where quarters meet go off the loop's lean,
@@ -260,7 +281,7 @@ const SEA = -0.016;    // the sea's surface, measured from the planet's radius (
 const FOAM = 0.018;    // how deep the seabed is where the shore foam ends
 const DEFAULT_SEED = 2607;
 const PLACES = ['1st', '2nd', '3rd', '4th'];
-const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), morph=N (the first screen's country turns after N s and every N s after; 0: never), quality=N (a fixed step of QUALITY, 0 the best; no auto quality), debug
+const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: debug (a tap on the planet, or Enter, starts a race: for players that way in is cut for now), bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), morph=N (the first screen's country turns after N s and every N s after; 0: never), quality=N (a fixed step of QUALITY, 0 the best; no auto quality), debug
 
 const $ = (s, root = document) => root.querySelector(s);
 const make = (tag, cls, text) => {
@@ -292,7 +313,7 @@ const SCENE = {
   skid: '#202227',
   // the sky: the sun's disc and glow, its light low in the sky, the light of the night side, the sky round the car by day
   // (horizon, overhead) and by night, the moon's face and its seas, and what lights up after dark
-  sunDisc: '#ffd23f', sunEdge: '#ffa62b', sunGlow: '255,186,64', dusk: '#ffae78', nightLight: '#5a6fb0',
+  sunDisc: '#ffd23f', sunEdge: '#ffa62b', sunGlow: '255,186,64', dusk: '#ffae78', nightLight: '#44559a',
   sunCore: '#ffffff', skyDay: ['#ffffff', '#cfe6ff'], skyNight: ['#2b3d72', '#0a1130'], skyDusk: '#ffc59a', star: '#ffffff',
   moonFace: '#f1ede4', moonSea: '#c9c4ba', windowGlow: '#ffc35c', beam: '#fff0c4', marking: '#ffffff',
   // the living world: village streets, their pavements and kerbs, building materials, tents and fire, light from lamps,
@@ -304,7 +325,7 @@ const SCENE = {
   croc: '#5f7f4a', crocBelly: '#c9c28e', dolphin: '#8fa3b5', dolphinBelly: '#eef3f7',
   skin: ['#f3c9a8', '#d59a70', '#8f5d3e'], cloth: ['#49a9ee', '#ff6b4a', '#ffd23f', '#00a86b', '#3a3e46', '#ffffff', '#b79cf0'],
   motorBoat: '#ffffff', plane: '#ffffff', planeStripe: '#ef4b3c',
-  base: '#ffffff', builder: '#ffffff', halo: '255,255,255',
+  base: '#ffffff', builder: '#ffffff', halo: '255,255,255', haloNight: '#3d5fb8',
   smoke: '#ffffff', spark: ['#ffd23f', '#ffffff', '#ff8a3a'],
   // Japan's paint: shrine vermilion, dark tile and wood, a castle's gold, the koi
   vermilion: '#e5482f', tile: '#3a404a', darkWood: '#5a3b2c', gold: '#f2c14e', koi: ['#ff7a2f', '#ffffff']
