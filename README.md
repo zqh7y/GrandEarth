@@ -81,8 +81,9 @@ Google's Bubblewrap tool) would point at. The icons are drawn by `tools/icons.js
 - Trained AI drivers: every AI car is a small neural network at the wheel of a car exactly like yours (same tyres,
   same walls, same bumps). It sees its speed and slide, where it is on the road, the bends and the road ahead, the
   walls, and the nearest car. It learned to drive the new physics first by copying an autopilot (handbrake included),
-  then by evolution on many planets. Against that autopilot it is about 12% faster, hits the walls less, never needs
-  putting back on the road, and drifts a little over half the time. See `train/`.
+  then by evolution on 26 planets for 90 minutes. Against that autopilot it is 13% faster, never needs putting back
+  on the road, bumps other cars a tenth as often, steers five times more smoothly and drifts a little over half the
+  time; it brushes the walls somewhat more often. See `train/`.
 - AI rivals, bridges and tunnels, villages with people, animals, boats, a sun and moon with day and night
   that change as you drive round the planet.
 - Auto quality: on a phone that cannot keep up, the picture gets lighter step by step (a little less sharp, then
