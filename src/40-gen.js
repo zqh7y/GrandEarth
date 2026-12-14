@@ -1072,7 +1072,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     return { water: false, h, top, v: lv, d, i, jp };
   };
 
-  /* what stands on the road: bridges over water, a tunnel, a boost pad and corner signs, worked out piece by piece */
+  /* what stands on the road: bridges over water, a tunnel and corner signs, worked out piece by piece */
   const deckTop = (len) => clamp(0.05 + 0.06 * len, 0.055, 0.07);     // how high a bridge's deck stands: longer bridges a little higher
   const nearStart = (i, pad = 0) => i > M - 70 - pad || i < 24 + pad;     // the grid and the line stay plain
   const cellOf = (st, i) => Math.floor(wrap(i + st.i0) / PIECE);
@@ -1159,7 +1159,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     st.cells.forEach((cell, c) => { if (cell && !doing.has(c)) kept.push(...cell.bridges.map(reach)); });
     // and no new causeway climbs under an overpass that is kept: the road under it stays at the height it was built for
     st.cells.forEach((cell, c) => { if (cell && !doing.has(c)) for (const br of cell.bridges) if (br.over) kept.push({ a: wrap(br.under - OVER.keep), n: 2 * OVER.keep }); });
-    for (const c of cells) st.cells[c] = { bridges: [], tunnel: null, canyon: null, pad: -1, signs: [], o: r() };
+    for (const c of cells) st.cells[c] = { bridges: [], tunnel: null, canyon: null, signs: [], o: r() };
     // stretches of sea close together make one bridge, over the island between them
     const joined = [];
     for (const run of runs) {
@@ -1249,15 +1249,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     masks(st);
     for (const c of cells) {
       const cell = st.cells[c], a = wrap(c * PIECE - st.i0);
-      if (r() < 0.5) {
-        let bi = -1;
-        for (let j = 4; j < PIECE - 4; j++) {
-          const i = wrap(a + j);
-          if (st.tun[i] > 0 || nearStart(i, 4) || st.calm[i] > 2) continue;
-          if (bi < 0 || st.calm[i] < st.calm[bi]) bi = i;
-        }
-        cell.pad = bi;
-      }
+      r();                                       // once the draw for a boost pad (there are none now): still made, so every planet stays as it was
       const sharp = st.cornerAt.filter((i) => cellOf(st, i) === c && Math.abs(K[i]) >= 6.4 && !st.hill[i] && !st.gorge[i] && Math.abs(st.E[i]) < 0.004 && !nearStart(i))
         .sort((x, y) => Math.abs(K[y]) - Math.abs(K[x])).slice(0, 2);
       for (const i of sharp) {

@@ -7,7 +7,7 @@ const RACE_LABEL = 'The run, seen from behind your car. Hold the left or right h
 const CUT_MS = parseFloat(getComputedStyle(stage).getPropertyValue('--fast')) * 1000 || 120;
 const ROAD_NOTE = 'AI is building new road';
 const NOTES = {
-  boost: ['Boost', 1200], boost2: ['Big boost', 1400], pad: ['Boost pad', 1200],
+  boost: ['Boost', 1200], boost2: ['Big boost', 1400],
   off: ['Off track', 1200], back: ['Back on the road', 1400], splash: ['Splash', 1400],
   japan: ['Cherry blossom country ahead', 2600], forest: ['Forest country ahead', 2600]
 };
@@ -265,16 +265,45 @@ SHEETS.result = {
 
 function onPlanetTap() { if (!racing && !sheet.open) startRace(); }   // the planet is the way in to a race
 pauseBtn.addEventListener('click', () => { blip(500, 0.06); pauseRace(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRace(); });
+document.addEventListener('visibilitychange', () => {   // out of sight (another app, the screen off): the run waits and the sound sleeps
+  if (document.hidden) { pauseRace(); if (audio && audio.state === 'running') audio.suspend().catch(() => {}); }
+  else if (audio && soundOn && audio.state === 'suspended') audio.resume().catch(() => {});
+});
 window.addEventListener('blur', dropKeys);
 
 $('#sheetClose').addEventListener('click', closeSheet);
 scrim.addEventListener('click', closeSheet);
 
+// Escape, and the phone's Back: the window goes, a sheet closes, drawing stops (not while the AI reads), or the run pauses.
+function goBack() { if (away) goAside(false); else if (sheet.open) closeSheet(); else if (drawingOn) { if (!building) drawMode(false); } else pauseRace(); }
+// In the installed app, Back is the phone's. While there is something for it to close (the window, a sheet, a run,
+// drawing), one step waits in the history for it, and is taken away again if that closes some other way; with nothing
+// open, Back leaves the app. Not in another page's frame (the preview), whose history is that page's. #app: as if installed.
+const APP = window.top === window && (DEV.app !== undefined || ['standalone', 'fullscreen', 'minimal-ui'].some((m) => matchMedia('(display-mode: ' + m + ')').matches) || document.referrer.startsWith('android-app://'));
+if (APP) {
+  let armed = false, skip = false;
+  const open = () => frame.classList.contains('is-away') || sheet.open || stage.classList.contains('is-racing') || stage.classList.contains('is-drawing');
+  const sync = () => {
+    if (open() && !armed) { history.pushState({ grandEarth: 1 }, ''); armed = true; }
+    else if (!open() && armed) { armed = false; skip = true; history.back(); }
+  };
+  window.addEventListener('popstate', () => {
+    if (skip) { skip = false; return; }
+    if (!armed) return;
+    armed = false;
+    goBack();
+    sync();
+  });
+  const watch = new MutationObserver(sync);
+  watch.observe(stage, { attributes: true, attributeFilter: ['class'] });
+  watch.observe(frame, { attributes: true, attributeFilter: ['class'] });
+  watch.observe(sheet, { attributes: true, attributeFilter: ['open'] });
+}
+
 // Keys: Escape closes a sheet or pauses; in a race the arrow keys (or A, D and S) steer and brake, the space bar is the handbrake.
 document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && swallowSpace) { e.preventDefault(); return; }
-  if (e.key === 'Escape') { if (away) goAside(false); else if (sheet.open) closeSheet(); else if (drawingOn) { if (!building) drawMode(false); } else pauseRace(); return; }
+  if (e.key === 'Escape') { goBack(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) { dropKeys(); return; }   // a shortcut, not driving; and a key let go under Cmd sends no keyup
   if (!racing || raceOver || sheet.open) return;
   if ((e.key === 'p' || e.key === 'P') && !e.repeat) { pauseRace(); return; }

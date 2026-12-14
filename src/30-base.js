@@ -5,7 +5,7 @@ const R = 2;          // planet radius, scene units. Lengths over the planet's f
 const HW = 0.035;     // half the track width
 const M = 1440;       // track samples round the lap
 const SECTORS = 4;    // the quarters the AI can remake, one at a time, while a race is on
-const PIECES = 16;    // the stretches what stands on the road is worked out in: a boost pad and two corner signs at most in
+const PIECES = 16;    // the stretches what stands on the road is worked out in: two corner signs at most in
                       // each, a tunnel at most in each two side by side; a quarter is remade with the stretches round it
 const KMAX = 17;      // the tightest bend the road may have (1 / radius)
 const BRIDGE_RAMP = 16;  // samples of road that climb onto a bridge, and come down from it
@@ -70,7 +70,6 @@ const DRIVE = {
   // a drift held this long (s) gives a boost when it ends, and held for `big` a bigger one: extra top speed (a share of
   // it), for how long
   charge: 0.45, big: 1.0, boost: { small: [0.12, 0.7], big: [0.22, 1.0] },
-  pad: { lift: 0.2, time: 0.9 },   // a boost pad: extra top speed (a share of it), for how long
   rough: 0.5,         // off the road the top speed drops to this share
   // Every car, yours and the AI drivers': a body on its tyres that goes where their grip pushes it. Its axles' distance
   // from its middle and how hard it is to turn (its radius of gyration, squared); half its length and width, wheels and

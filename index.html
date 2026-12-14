@@ -631,7 +631,7 @@ const R = 2;          // planet radius, scene units. Lengths over the planet's f
 const HW = 0.035;     // half the track width
 const M = 1440;       // track samples round the lap
 const SECTORS = 4;    // the quarters the AI can remake, one at a time, while a race is on
-const PIECES = 16;    // the stretches what stands on the road is worked out in: a boost pad and two corner signs at most in
+const PIECES = 16;    // the stretches what stands on the road is worked out in: two corner signs at most in
                       // each, a tunnel at most in each two side by side; a quarter is remade with the stretches round it
 const KMAX = 17;      // the tightest bend the road may have (1 / radius)
 const BRIDGE_RAMP = 16;  // samples of road that climb onto a bridge, and come down from it
@@ -696,7 +696,6 @@ const DRIVE = {
   // a drift held this long (s) gives a boost when it ends, and held for `big` a bigger one: extra top speed (a share of
   // it), for how long
   charge: 0.45, big: 1.0, boost: { small: [0.12, 0.7], big: [0.22, 1.0] },
-  pad: { lift: 0.2, time: 0.9 },   // a boost pad: extra top speed (a share of it), for how long
   rough: 0.5,         // off the road the top speed drops to this share
   // Every car, yours and the AI drivers': a body on its tyres that goes where their grip pushes it. Its axles' distance
   // from its middle and how hard it is to turn (its radius of gyration, squared); half its length and width, wheels and
@@ -2084,7 +2083,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     return { water: false, h, top, v: lv, d, i, jp };
   };
 
-  /* what stands on the road: bridges over water, a tunnel, a boost pad and corner signs, worked out piece by piece */
+  /* what stands on the road: bridges over water, a tunnel and corner signs, worked out piece by piece */
   const deckTop = (len) => clamp(0.05 + 0.06 * len, 0.055, 0.07);     // how high a bridge's deck stands: longer bridges a little higher
   const nearStart = (i, pad = 0) => i > M - 70 - pad || i < 24 + pad;     // the grid and the line stay plain
   const cellOf = (st, i) => Math.floor(wrap(i + st.i0) / PIECE);
@@ -2171,7 +2170,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     st.cells.forEach((cell, c) => { if (cell && !doing.has(c)) kept.push(...cell.bridges.map(reach)); });
     // and no new causeway climbs under an overpass that is kept: the road under it stays at the height it was built for
     st.cells.forEach((cell, c) => { if (cell && !doing.has(c)) for (const br of cell.bridges) if (br.over) kept.push({ a: wrap(br.under - OVER.keep), n: 2 * OVER.keep }); });
-    for (const c of cells) st.cells[c] = { bridges: [], tunnel: null, canyon: null, pad: -1, signs: [], o: r() };
+    for (const c of cells) st.cells[c] = { bridges: [], tunnel: null, canyon: null, signs: [], o: r() };
     // stretches of sea close together make one bridge, over the island between them
     const joined = [];
     for (const run of runs) {
@@ -2261,15 +2260,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     masks(st);
     for (const c of cells) {
       const cell = st.cells[c], a = wrap(c * PIECE - st.i0);
-      if (r() < 0.5) {
-        let bi = -1;
-        for (let j = 4; j < PIECE - 4; j++) {
-          const i = wrap(a + j);
-          if (st.tun[i] > 0 || nearStart(i, 4) || st.calm[i] > 2) continue;
-          if (bi < 0 || st.calm[i] < st.calm[bi]) bi = i;
-        }
-        cell.pad = bi;
-      }
+      r();                                       // once the draw for a boost pad (there are none now): still made, so every planet stays as it was
       const sharp = st.cornerAt.filter((i) => cellOf(st, i) === c && Math.abs(K[i]) >= 6.4 && !st.hill[i] && !st.gorge[i] && Math.abs(st.E[i]) < 0.004 && !nearStart(i))
         .sort((x, y) => Math.abs(K[y]) - Math.abs(K[x])).slice(0, 2);
       for (const i of sharp) {
@@ -4240,7 +4231,7 @@ function initView() {
     return basisQuat(p, add(scale(t, Math.cos(yaw)), scale(s, Math.sin(yaw))), out);
   }
 
-  /* what stands on one piece of the road: bridges, a tunnel, a boost pad, corner signs */
+  /* what stands on one piece of the road: bridges, a tunnel, corner signs */
   const TUBE = { wi: HW + 0.007, hi: 0.05, seg: 10 };            // the inside of a tunnel: half its width, its height, its steps round
   const CUTTING = { wi: HW + 0.01, wo: HW + 0.0375, roof: HW + 0.0425 };   // a cutting's walls, inner and outer face; how wide the roof over a tunnel is
   const PIER_GAP = 7;                                               // samples between a bridge's piers
@@ -4357,19 +4348,6 @@ function initView() {
       const rock = shadowed(new T3.Mesh(wallG, mat.canyon));
       g.add(rock);
       out.late.push(rock);
-    }
-    if (cell.pad >= 0) {
-      const i = cell.pad, p = st.P[i], b = st.B[i], t = st.T[i], rr = R + 0.0082 + st.E[i], pos = [];
-      const at = (x, s) => { const q = norm(add(add(p, scale(b, x)), scale(t, s))); return [q[0] * rr, q[1] * rr, q[2] * rr]; };
-      for (let k = -1; k <= 1; k++) for (const side of [1, -1]) {                // three arrowheads pointing down the road
-        const s0 = k * 0.013, a = at(side * 0.022, s0 - 0.006), tip = at(0, s0 + 0.004), top = at(0, s0 + 0.01), d = at(side * 0.022, s0);
-        pos.push(...a, ...d, ...tip, ...tip, ...d, ...top);
-      }
-      const padG = new T3.BufferGeometry();
-      padG.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
-      const pad = new T3.Mesh(own(mine(padG)), mat.pad);
-      g.add(pad);
-      out.late.push(pad);
     }
     if (cell.signs.length) {
       const parts = [], red = lin(SCENE.kerbStripe), white = lin(SCENE.kerb);
@@ -5960,7 +5938,7 @@ function initView() {
   const rs = { tally: {}, phase: 'off', t: 0, n: 0, clock: 0, left: 0, gates: 0, keys: {}, paused: false, told: false, hudAt: 0, bumpAt: 0, low: false, hooks: null };
   // Your car. Its travel direction (d) and its heading (h) are apart by the slip angle (beta): in a drift the tail swings out.
   const pl = { p: [0, 0, 1], d: [0, 1, 0], h: [0, 1, 0], cam: [0, 1, 0], v: 0, beta: 0, car: newCar(), roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
-    i: 0, u: 0, lat: 0, lap: 0, charge: 0, flips: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
+    i: 0, u: 0, lat: 0, lap: 0, charge: 0, flips: 0, boost: 0, boostFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
     auto: false, held: false, drifting: false, sprayed: false };
   const rivals = [];
   const progress = (c) => c.lap * M + c.u;
@@ -5989,7 +5967,7 @@ function initView() {
     for (const r of rivals) showCar(r.obj, r, true);
     const at = trackAt(slots[3]);
     Object.assign(pl, { p: norm(add(at.p, scale(cross(at.p, at.t), -LANE))), d: at.t.slice(), h: at.t.slice(), cam: at.t.slice(), v: 0, beta: 0, car: newCar(), roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
-      i: wrap(Math.floor(slots[3])), u: slots[3], lat: -LANE, lap: slots[3] > M / 2 ? -1 : 0, charge: 0, flips: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
+      i: wrap(Math.floor(slots[3])), u: slots[3], lat: -LANE, lap: slots[3] > M / 2 ? -1 : 0, charge: 0, flips: 0, boost: 0, boostFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
       auto: 'bot' in DEV, held: false, drifting: false, sprayed: false });
     gateAt = cur.gatesOf(cur.st);
     const first = gateAt.reduce((b, g) => (wrap(g - pl.i) < wrap(b - pl.i) ? g : b), gateAt[0]);
@@ -6296,7 +6274,7 @@ function initView() {
   function aiNewCar(st, i, lat, v) {
     const p = norm(add(st.P[i], scale(st.B[i], lat)));
     const o = { p, h: st.T[i].slice(), d: st.T[i].slice(), i, u: i, lat, lap: 0, car: newCar(v), v, think: 0, act: [0, false, false], dist: 0,
-      wrong: 0, stuck: 0, charge: 0, flips: 0, boost: 0, boostFor: 0, padFor: 0, down: 0 };
+      wrong: 0, stuck: 0, charge: 0, flips: 0, boost: 0, boostFor: 0, down: 0 };
     locateOn(o, st);
     return o;
   }
@@ -6312,7 +6290,6 @@ function initView() {
     const over = Math.abs(o.lat) - (HW + 0.006), wall = wallAt(st, i), wet = st.E[i] > 0.008 && st.bank[i] < 1;
     let tp = stop ? 0.01 : top;
     if (o.boostFor > 0) { o.boostFor -= h; tp *= 1 + o.boost; }
-    if (o.padFor > 0) { o.padFor -= h; tp *= 1 + DRIVE.pad.lift; }
     if (over > 0) tp *= DRIVE.rough;
     const n = Math.ceil(h * CAR.steps - 1e-6), dt = h / n;
     for (let k = 0; k < n; k++) { carStep(c, dt, steer, brake, hand, tp, over > 0 ? CAR.grass : 1); carMove(o, dt); }
@@ -6328,9 +6305,6 @@ function initView() {
       o.charge = 0;
     }
     if (drifting) o.charge += h;
-    if (o.padFor <= 0.3 && st.cells) for (const cell of st.cells) {
-      if (cell && cell.pad >= 0 && Math.abs(wrap(o.u - cell.pad + M / 2) - M / 2) < 2.2 && Math.abs(o.lat) < HW) o.padFor = DRIVE.pad.time;
-    }
     o.wrong = dot(o.d, st.T[o.i]) < -0.2 ? o.wrong + h : 0;
     o.stuck = o.v < CAR.stuck[0] ? o.stuck + h : 0;
     const out = Math.abs(o.lat) - (HW + 0.006);
@@ -6404,7 +6378,6 @@ function initView() {
     const over = Math.abs(pl.lat) - (HW + 0.006), wet = st.E[i] > 0.008 && st.bank[i] < 1, wall = wallAt(st, i);
     let top = rs.phase === 'done' ? 0.01 : cur.vmax * 1.04;          // the clock ran out: the car rolls to a stop
     if (pl.boostFor > 0) { pl.boostFor -= h; top *= 1 + pl.boost; }
-    if (pl.padFor > 0) { pl.padFor -= h; top *= 1 + DRIVE.pad.lift; }
     if (over > 0) { top *= DRIVE.rough; if (!pl.off) tell('off'); pl.off += h; } else pl.off = 0;
     const n = Math.ceil(h * CAR.steps - 1e-6), dt = h / n;
     for (let k = 0; k < n; k++) { carStep(c, dt, steer, brake, hand, top, over > 0 ? CAR.grass : 1); carMove(pl, dt); }
@@ -6442,9 +6415,6 @@ function initView() {
 
     sway(pl, h);
 
-    if (pl.padFor <= 0.3) for (const cell of st.cells) {
-      if (cell.pad >= 0 && Math.abs(wrap(pl.u - cell.pad + M / 2) - M / 2) < 2.2 && Math.abs(pl.lat) < HW) { pl.padFor = DRIVE.pad.time; tell('pad'); }
-    }
   }
   // The body on its springs: it rolls out of the bend and dips its nose under braking.
   function sway(o, h) {
@@ -6464,7 +6434,7 @@ function initView() {
     const lat = [0, LANE, -LANE].reduce((b, l) => (room(l) > room(b) ? l : b), 0);
     if (!force && room(lat) < 0.06) return false;
     const fresh = aiNewCar(st, o.i, lat, st.v[o.i] * 0.5);
-    for (const k of ['p', 'h', 'd', 'u', 'lat', 'car', 'v', 'think', 'act', 'wrong', 'stuck', 'charge', 'flips', 'boost', 'boostFor', 'padFor']) o[k] = fresh[k];
+    for (const k of ['p', 'h', 'd', 'u', 'lat', 'car', 'v', 'think', 'act', 'wrong', 'stuck', 'charge', 'flips', 'boost', 'boostFor']) o[k] = fresh[k];
     o.down = 0; o.roll = o.rollV = o.pitch = o.alat = o.alon = 0;
     return true;
   }
@@ -6623,7 +6593,7 @@ function initView() {
       pl.cam = norm(lerp(pl.cam, aim, 1 - Math.exp(-dt * 5)));
       pl.cam = norm(sub(pl.cam, scale(pl.p, dot(pl.cam, pl.p))));
       const fast = clamp((pl.v / (cur.vmax * 1.04) - 0.55) * 7, 0, 3.5);
-      kick += ((calm ? 0 : fast + (pl.boostFor > 0 || pl.padFor > 0 ? 5 : 0)) - kick) * (1 - Math.exp(-dt * 4));
+      kick += ((calm ? 0 : fast + (pl.boostFor > 0 ? 5 : 0)) - kick) * (1 - Math.exp(-dt * 4));
       shake = calm ? 0 : shake * Math.exp(-dt * 9);
       if (pl.off > 0 && !calm) shake = Math.max(shake, 0.0025);
     }
@@ -6687,7 +6657,7 @@ function initView() {
         const q = add(rear, scale(lft, s * REAR.wide * R * 1.1));
         emit(q, up(0.04 + Math.abs(pl.beta) * 0.05), SMOKE, 0.04 + Math.abs(pl.beta) * 0.03, 0.8, 1.8, 0, 0.5);
       }
-      if (pl.boostFor > 0 || pl.padFor > 0) emit(rear, [-pl.h[0] * 0.12 + jitter(0.03), -pl.h[1] * 0.12 + jitter(0.03), -pl.h[2] * 0.12 + jitter(0.03)], SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.024, 0.3, -0.6, 0, 1);
+      if (pl.boostFor > 0) emit(rear, [-pl.h[0] * 0.12 + jitter(0.03), -pl.h[1] * 0.12 + jitter(0.03), -pl.h[2] * 0.12 + jitter(0.03)], SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.024, 0.3, -0.6, 0, 1);
       if (Math.random() < PETALS.chance && cur.areaOf(cur.st, pl.p) > AREA.japan) {   // cherry petals drift down round the car
         const sideways = cross(pl.p, pl.h), ahead = PETALS.ahead * Math.random(), across = (Math.random() * 2 - 1) * PETALS.wide, hgt = rr + PETALS.high[0] + Math.random() * (PETALS.high[1] - PETALS.high[0]);
         const q = norm(add(add(pl.p, scale(pl.h, ahead)), scale(sideways, across)));
@@ -7390,7 +7360,7 @@ const RACE_LABEL = 'The run, seen from behind your car. Hold the left or right h
 const CUT_MS = parseFloat(getComputedStyle(stage).getPropertyValue('--fast')) * 1000 || 120;
 const ROAD_NOTE = 'AI is building new road';
 const NOTES = {
-  boost: ['Boost', 1200], boost2: ['Big boost', 1400], pad: ['Boost pad', 1200],
+  boost: ['Boost', 1200], boost2: ['Big boost', 1400],
   off: ['Off track', 1200], back: ['Back on the road', 1400], splash: ['Splash', 1400],
   japan: ['Cherry blossom country ahead', 2600], forest: ['Forest country ahead', 2600]
 };
@@ -7648,16 +7618,45 @@ SHEETS.result = {
 
 function onPlanetTap() { if (!racing && !sheet.open) startRace(); }   // the planet is the way in to a race
 pauseBtn.addEventListener('click', () => { blip(500, 0.06); pauseRace(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRace(); });
+document.addEventListener('visibilitychange', () => {   // out of sight (another app, the screen off): the run waits and the sound sleeps
+  if (document.hidden) { pauseRace(); if (audio && audio.state === 'running') audio.suspend().catch(() => {}); }
+  else if (audio && soundOn && audio.state === 'suspended') audio.resume().catch(() => {});
+});
 window.addEventListener('blur', dropKeys);
 
 $('#sheetClose').addEventListener('click', closeSheet);
 scrim.addEventListener('click', closeSheet);
 
+// Escape, and the phone's Back: the window goes, a sheet closes, drawing stops (not while the AI reads), or the run pauses.
+function goBack() { if (away) goAside(false); else if (sheet.open) closeSheet(); else if (drawingOn) { if (!building) drawMode(false); } else pauseRace(); }
+// In the installed app, Back is the phone's. While there is something for it to close (the window, a sheet, a run,
+// drawing), one step waits in the history for it, and is taken away again if that closes some other way; with nothing
+// open, Back leaves the app. Not in another page's frame (the preview), whose history is that page's. #app: as if installed.
+const APP = window.top === window && (DEV.app !== undefined || ['standalone', 'fullscreen', 'minimal-ui'].some((m) => matchMedia('(display-mode: ' + m + ')').matches) || document.referrer.startsWith('android-app://'));
+if (APP) {
+  let armed = false, skip = false;
+  const open = () => frame.classList.contains('is-away') || sheet.open || stage.classList.contains('is-racing') || stage.classList.contains('is-drawing');
+  const sync = () => {
+    if (open() && !armed) { history.pushState({ grandEarth: 1 }, ''); armed = true; }
+    else if (!open() && armed) { armed = false; skip = true; history.back(); }
+  };
+  window.addEventListener('popstate', () => {
+    if (skip) { skip = false; return; }
+    if (!armed) return;
+    armed = false;
+    goBack();
+    sync();
+  });
+  const watch = new MutationObserver(sync);
+  watch.observe(stage, { attributes: true, attributeFilter: ['class'] });
+  watch.observe(frame, { attributes: true, attributeFilter: ['class'] });
+  watch.observe(sheet, { attributes: true, attributeFilter: ['open'] });
+}
+
 // Keys: Escape closes a sheet or pauses; in a race the arrow keys (or A, D and S) steer and brake, the space bar is the handbrake.
 document.addEventListener('keydown', (e) => {
   if (e.key === ' ' && swallowSpace) { e.preventDefault(); return; }
-  if (e.key === 'Escape') { if (away) goAside(false); else if (sheet.open) closeSheet(); else if (drawingOn) { if (!building) drawMode(false); } else pauseRace(); return; }
+  if (e.key === 'Escape') { goBack(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) { dropKeys(); return; }   // a shortcut, not driving; and a key let go under Cmd sends no keyup
   if (!racing || raceOver || sheet.open) return;
   if ((e.key === 'p' || e.key === 'P') && !e.repeat) { pauseRace(); return; }

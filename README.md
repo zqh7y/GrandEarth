@@ -19,7 +19,8 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   and the tail steps out into a drift: keep steering into the bend to hold the slide and tighten the line. Let go and
   the slide runs on, straight, to the next bend; hold the other side and the car swings over into a drift that way.
   Each drift you end or swing out of gives a boost. Hold both halves (or the down arrow, S) to brake; Space is the
-  handbrake. Reach each checkpoint before the clock runs out. P or Escape pauses.
+  handbrake. Reach each checkpoint before the clock runs out. P or Escape pauses (and the phone's Back button, in the
+  installed app; leaving the app pauses too, and the sound sleeps until you are back).
 - **The first time:** the planet has land and no road yet. Draw your race track on it: a faded example loop shows
   how, and a race waits (it says so) until there is a track.
 - **Draw your road:** tap the pencil, just left of the sound button, and draw a closed loop with your finger across
@@ -69,7 +70,7 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   walls, and the nearest car. It learned first by copying a drifting autopilot, then by evolution on 26 planets for
   100 minutes. Against that autopilot it is 11% faster, bumps other cars less than half as often, never needs putting
   back on the road, steers five times more smoothly, and drifts 91% of the time. See `train/`.
-- AI rivals, bridges and tunnels, boost pads, villages with people, animals, boats, a sun and moon with day and night
+- AI rivals, bridges and tunnels, villages with people, animals, boats, a sun and moon with day and night
   that change as you drive round the planet.
 - Wildlife and traffic in the air: crocodiles basking on sandy beaches (they run if a car comes close), pods of
   dolphins out at sea that swim with their fins showing and take turns leaping clear with a splash, and three planes:

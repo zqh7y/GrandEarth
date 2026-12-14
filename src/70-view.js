@@ -190,7 +190,7 @@
     return basisQuat(p, add(scale(t, Math.cos(yaw)), scale(s, Math.sin(yaw))), out);
   }
 
-  /* what stands on one piece of the road: bridges, a tunnel, a boost pad, corner signs */
+  /* what stands on one piece of the road: bridges, a tunnel, corner signs */
   const TUBE = { wi: HW + 0.007, hi: 0.05, seg: 10 };            // the inside of a tunnel: half its width, its height, its steps round
   const CUTTING = { wi: HW + 0.01, wo: HW + 0.0375, roof: HW + 0.0425 };   // a cutting's walls, inner and outer face; how wide the roof over a tunnel is
   const PIER_GAP = 7;                                               // samples between a bridge's piers
@@ -307,19 +307,6 @@
       const rock = shadowed(new T3.Mesh(wallG, mat.canyon));
       g.add(rock);
       out.late.push(rock);
-    }
-    if (cell.pad >= 0) {
-      const i = cell.pad, p = st.P[i], b = st.B[i], t = st.T[i], rr = R + 0.0082 + st.E[i], pos = [];
-      const at = (x, s) => { const q = norm(add(add(p, scale(b, x)), scale(t, s))); return [q[0] * rr, q[1] * rr, q[2] * rr]; };
-      for (let k = -1; k <= 1; k++) for (const side of [1, -1]) {                // three arrowheads pointing down the road
-        const s0 = k * 0.013, a = at(side * 0.022, s0 - 0.006), tip = at(0, s0 + 0.004), top = at(0, s0 + 0.01), d = at(side * 0.022, s0);
-        pos.push(...a, ...d, ...tip, ...tip, ...d, ...top);
-      }
-      const padG = new T3.BufferGeometry();
-      padG.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
-      const pad = new T3.Mesh(own(mine(padG)), mat.pad);
-      g.add(pad);
-      out.late.push(pad);
     }
     if (cell.signs.length) {
       const parts = [], red = lin(SCENE.kerbStripe), white = lin(SCENE.kerb);
@@ -1910,7 +1897,7 @@
   const rs = { tally: {}, phase: 'off', t: 0, n: 0, clock: 0, left: 0, gates: 0, keys: {}, paused: false, told: false, hudAt: 0, bumpAt: 0, low: false, hooks: null };
   // Your car. Its travel direction (d) and its heading (h) are apart by the slip angle (beta): in a drift the tail swings out.
   const pl = { p: [0, 0, 1], d: [0, 1, 0], h: [0, 1, 0], cam: [0, 1, 0], v: 0, beta: 0, car: newCar(), roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
-    i: 0, u: 0, lat: 0, lap: 0, charge: 0, flips: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
+    i: 0, u: 0, lat: 0, lap: 0, charge: 0, flips: 0, boost: 0, boostFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
     auto: false, held: false, drifting: false, sprayed: false };
   const rivals = [];
   const progress = (c) => c.lap * M + c.u;
@@ -1939,7 +1926,7 @@
     for (const r of rivals) showCar(r.obj, r, true);
     const at = trackAt(slots[3]);
     Object.assign(pl, { p: norm(add(at.p, scale(cross(at.p, at.t), -LANE))), d: at.t.slice(), h: at.t.slice(), cam: at.t.slice(), v: 0, beta: 0, car: newCar(), roll: 0, rollV: 0, pitch: 0, steer: 0, alat: 0, alon: 0,
-      i: wrap(Math.floor(slots[3])), u: slots[3], lat: -LANE, lap: slots[3] > M / 2 ? -1 : 0, charge: 0, flips: 0, boost: 0, boostFor: 0, padFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
+      i: wrap(Math.floor(slots[3])), u: slots[3], lat: -LANE, lap: slots[3] > M / 2 ? -1 : 0, charge: 0, flips: 0, boost: 0, boostFor: 0, off: 0, wrong: 0, stuck: 0, down: 0, sink: 0, fell: false, blink: 0, dist: 0,
       auto: 'bot' in DEV, held: false, drifting: false, sprayed: false });
     gateAt = cur.gatesOf(cur.st);
     const first = gateAt.reduce((b, g) => (wrap(g - pl.i) < wrap(b - pl.i) ? g : b), gateAt[0]);
@@ -2246,7 +2233,7 @@
   function aiNewCar(st, i, lat, v) {
     const p = norm(add(st.P[i], scale(st.B[i], lat)));
     const o = { p, h: st.T[i].slice(), d: st.T[i].slice(), i, u: i, lat, lap: 0, car: newCar(v), v, think: 0, act: [0, false, false], dist: 0,
-      wrong: 0, stuck: 0, charge: 0, flips: 0, boost: 0, boostFor: 0, padFor: 0, down: 0 };
+      wrong: 0, stuck: 0, charge: 0, flips: 0, boost: 0, boostFor: 0, down: 0 };
     locateOn(o, st);
     return o;
   }
@@ -2262,7 +2249,6 @@
     const over = Math.abs(o.lat) - (HW + 0.006), wall = wallAt(st, i), wet = st.E[i] > 0.008 && st.bank[i] < 1;
     let tp = stop ? 0.01 : top;
     if (o.boostFor > 0) { o.boostFor -= h; tp *= 1 + o.boost; }
-    if (o.padFor > 0) { o.padFor -= h; tp *= 1 + DRIVE.pad.lift; }
     if (over > 0) tp *= DRIVE.rough;
     const n = Math.ceil(h * CAR.steps - 1e-6), dt = h / n;
     for (let k = 0; k < n; k++) { carStep(c, dt, steer, brake, hand, tp, over > 0 ? CAR.grass : 1); carMove(o, dt); }
@@ -2278,9 +2264,6 @@
       o.charge = 0;
     }
     if (drifting) o.charge += h;
-    if (o.padFor <= 0.3 && st.cells) for (const cell of st.cells) {
-      if (cell && cell.pad >= 0 && Math.abs(wrap(o.u - cell.pad + M / 2) - M / 2) < 2.2 && Math.abs(o.lat) < HW) o.padFor = DRIVE.pad.time;
-    }
     o.wrong = dot(o.d, st.T[o.i]) < -0.2 ? o.wrong + h : 0;
     o.stuck = o.v < CAR.stuck[0] ? o.stuck + h : 0;
     const out = Math.abs(o.lat) - (HW + 0.006);
@@ -2354,7 +2337,6 @@
     const over = Math.abs(pl.lat) - (HW + 0.006), wet = st.E[i] > 0.008 && st.bank[i] < 1, wall = wallAt(st, i);
     let top = rs.phase === 'done' ? 0.01 : cur.vmax * 1.04;          // the clock ran out: the car rolls to a stop
     if (pl.boostFor > 0) { pl.boostFor -= h; top *= 1 + pl.boost; }
-    if (pl.padFor > 0) { pl.padFor -= h; top *= 1 + DRIVE.pad.lift; }
     if (over > 0) { top *= DRIVE.rough; if (!pl.off) tell('off'); pl.off += h; } else pl.off = 0;
     const n = Math.ceil(h * CAR.steps - 1e-6), dt = h / n;
     for (let k = 0; k < n; k++) { carStep(c, dt, steer, brake, hand, top, over > 0 ? CAR.grass : 1); carMove(pl, dt); }
@@ -2392,9 +2374,6 @@
 
     sway(pl, h);
 
-    if (pl.padFor <= 0.3) for (const cell of st.cells) {
-      if (cell.pad >= 0 && Math.abs(wrap(pl.u - cell.pad + M / 2) - M / 2) < 2.2 && Math.abs(pl.lat) < HW) { pl.padFor = DRIVE.pad.time; tell('pad'); }
-    }
   }
   // The body on its springs: it rolls out of the bend and dips its nose under braking.
   function sway(o, h) {
@@ -2414,7 +2393,7 @@
     const lat = [0, LANE, -LANE].reduce((b, l) => (room(l) > room(b) ? l : b), 0);
     if (!force && room(lat) < 0.06) return false;
     const fresh = aiNewCar(st, o.i, lat, st.v[o.i] * 0.5);
-    for (const k of ['p', 'h', 'd', 'u', 'lat', 'car', 'v', 'think', 'act', 'wrong', 'stuck', 'charge', 'flips', 'boost', 'boostFor', 'padFor']) o[k] = fresh[k];
+    for (const k of ['p', 'h', 'd', 'u', 'lat', 'car', 'v', 'think', 'act', 'wrong', 'stuck', 'charge', 'flips', 'boost', 'boostFor']) o[k] = fresh[k];
     o.down = 0; o.roll = o.rollV = o.pitch = o.alat = o.alon = 0;
     return true;
   }
@@ -2573,7 +2552,7 @@
       pl.cam = norm(lerp(pl.cam, aim, 1 - Math.exp(-dt * 5)));
       pl.cam = norm(sub(pl.cam, scale(pl.p, dot(pl.cam, pl.p))));
       const fast = clamp((pl.v / (cur.vmax * 1.04) - 0.55) * 7, 0, 3.5);
-      kick += ((calm ? 0 : fast + (pl.boostFor > 0 || pl.padFor > 0 ? 5 : 0)) - kick) * (1 - Math.exp(-dt * 4));
+      kick += ((calm ? 0 : fast + (pl.boostFor > 0 ? 5 : 0)) - kick) * (1 - Math.exp(-dt * 4));
       shake = calm ? 0 : shake * Math.exp(-dt * 9);
       if (pl.off > 0 && !calm) shake = Math.max(shake, 0.0025);
     }
@@ -2637,7 +2616,7 @@
         const q = add(rear, scale(lft, s * REAR.wide * R * 1.1));
         emit(q, up(0.04 + Math.abs(pl.beta) * 0.05), SMOKE, 0.04 + Math.abs(pl.beta) * 0.03, 0.8, 1.8, 0, 0.5);
       }
-      if (pl.boostFor > 0 || pl.padFor > 0) emit(rear, [-pl.h[0] * 0.12 + jitter(0.03), -pl.h[1] * 0.12 + jitter(0.03), -pl.h[2] * 0.12 + jitter(0.03)], SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.024, 0.3, -0.6, 0, 1);
+      if (pl.boostFor > 0) emit(rear, [-pl.h[0] * 0.12 + jitter(0.03), -pl.h[1] * 0.12 + jitter(0.03), -pl.h[2] * 0.12 + jitter(0.03)], SPARKS[Math.floor(Math.random() * SPARKS.length)], 0.024, 0.3, -0.6, 0, 1);
       if (Math.random() < PETALS.chance && cur.areaOf(cur.st, pl.p) > AREA.japan) {   // cherry petals drift down round the car
         const sideways = cross(pl.p, pl.h), ahead = PETALS.ahead * Math.random(), across = (Math.random() * 2 - 1) * PETALS.wide, hgt = rr + PETALS.high[0] + Math.random() * (PETALS.high[1] - PETALS.high[0]);
         const q = norm(add(add(pl.p, scale(pl.h, ahead)), scale(sideways, across)));
