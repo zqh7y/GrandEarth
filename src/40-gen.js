@@ -1,30 +1,57 @@
 /* ---------- the planet generator: one seed makes one planet, its land, its road and its AI drivers ----------
    The road is a loop bent by waves. The waves and the land come in four overlapping quarters, so that during
    a race the AI can remake the quarter on the far side of the planet while nobody is looking at it. */
-/* ---------- a road you draw: a loop drawn on the screen, laid on the planet's face ----------
+/* ---------- a road you draw: a loop drawn on the screen, laid round the whole planet ----------
    The drawing is laid on the planet like a map round its pole: the drawing's middle (a point the loop goes round once,
    as far from the loop as can be) on the pole, the way round the middle the longitude, and the distance from it the
-   angle from the pole, in proportion, so the drawing keeps its shape; sized so that all of it faces you at once (its
-   furthest point DRAWN.edge from the pole, and the loop on average no further than DRAWN.mean). Seen from over the
-   pole, the road is the drawing, the right way round, its top toward longitude `up`. Before that the AI tidies it the
-   way a track is drawn: the finger's wobbles straightened out (anything within DRAWN.eps of the size from a straight line
-   is that line) and each corner rounded for a drift (on a radius DRAWN.round of the size, taking at most DRAWN.cut of the
-   straight either side); `outline` is the tidied loop as it lies, back on the screen, for showing. A corner too tight for the road is
+   angle from the pole, in proportion, so the drawing keeps its shape; sized to go round the whole planet, whatever size
+   it was drawn (the loop on average DRAWN.mean from the pole, about the equator, and its furthest point no further than
+   DRAWN.edge, well into the far half). Seen from over the pole, the road is the drawing, the right way round, its top
+   toward longitude `up`. Before that the AI tidies it the way a track is drawn, in one of a few ways (LOOKS, see
+   TIDY): the finger's wobbles straightened out (anything within `eps` of the size from a straight line is that line)
+   and each corner rounded for a drift (on a radius `round` of the size, taking at most DRAWN.cut of the straight either
+   side); `outline` is the tidied loop as it lies, back on the screen, for showing. A corner too tight for the road is
    rounded off where it is, measured as it lies on the planet. Cut into the four quarters where the loop runs most steadily round, exactly on the quarters' edges, with the
    level at each cut. { fail } when it makes no road: 'loop' (no loop: too few points, or no middle it goes round) or
    'tangle' (it crosses itself too often or too flat, or passes too close by itself, or one quarter would hold too much
    of it). pts: [x, y] on the screen, y down. */
-const FIT = { n: 112, reach: 1.75, road: 0.16, shore: [0.1, 0.3], infield: 0.08, deep: 0.24, sea: [0.28, 0.75] };   // how a drawn road shapes its land (see landOfRoad)
-const DRAWN = { edge: 1.1, mean: 0.9, eps: 0.03, round: 0.2, cut: 0.45, loops: 2, widen: 1.8, meant: 0.25, n: 720, smooth: 0.006, least: 6, room: 0.04, grid: 24, tight: 0.7, step: 4, passes: 900, bend: 0.02, most: 4.4, cross: 3, square: 45, clear: 0.09, apart: 0.45 };
-function roadOfDrawing(raw) {
-  if (roadOfDrawing.last && roadOfDrawing.last.raw === raw) return roadOfDrawing.last.out;      // checked once, built once
-  // with its Os kept if it can, else with them cut off, else as drawn
+const FIT = { n: 160, reach: Math.PI, road: 0.16, shore: [0.1, 0.3], infield: 0.08, deep: 0.24, sea: [0.28, 0.75] };   // how a drawn road shapes its land (see landOfRoad)
+const DRAWN = { edge: 2.0, mean: 1.4, cut: 0.45, loops: 6, widen: 1.8, meant: 0.25, n: 720, smooth: 0.006, least: 6, room: 0.04, grid: 24, tight: 0.7, step: 4, passes: 900, bend: 0.02, most: 4.4, cross: 8, square: 30, clear: 0.09, side: 0.055, grow: 2.2, stuck: 600, apart: 0.45, spread: 30 };
+// However it is drawn, the AI tries to keep your idea: round the middle with the most room first; if one quarter of the
+// planet would hold too much of it, round a middle that shares it out more evenly; then laid smaller, step by step.
+const FITS = [{ even: false, shrink: 1 }, { even: true, shrink: 1 }, { even: true, shrink: 0.85 }, { even: true, shrink: 0.72 }, { even: true, shrink: 0.6 }];
+// The ways the AI reads a drawing, offered to you to choose from; the first is its own best guess.
+// Far enough apart that their shapes look different, small, side by side.
+const TIDY = { drift: { eps: 0.06, round: 0.16 }, drawn: { eps: 0.006, round: 0.04 }, flow: { eps: 0.12, round: 0.6 } };
+const LOOKS = [{ id: 'drift', name: 'Drift track' }, { id: 'drawn', name: 'Just as drawn' }, { id: 'flow', name: 'Fast and flowing' }];
+function roadOfDrawing(raw, look = 'drift') {
+  const was = roadOfDrawing.last;
+  if (was && was.raw === raw && was.outs[look]) return was.outs[look];      // checked once, built once
+  if (!was || was.raw !== raw) roadOfDrawing.last = { raw, outs: {} };
+  // with its loops kept if it can, else with them cut off, else as drawn; each laid as FITS says, until one fits
   let out = null;
-  for (const keep of [DRAWN.loops, 0, -1]) { out = layDrawing(raw, keep); if (!out.fail) break; }
-  roadOfDrawing.last = { raw, out };
+  for (const keep of [DRAWN.loops, 0, -1]) {
+    for (const fit of FITS) { out = layDrawing(raw, keep, TIDY[look] || TIDY.drift, fit); if (out.fail !== 'long') break; }
+    if (!out.fail) break;
+  }
+  // nothing fits: its outline, all the way round it, which always makes a road
+  if (out.fail && out.fail !== 'loop') { const o = layDrawing(hullOf(raw), -1, TIDY[look] || TIDY.drift, FITS[0]); if (!o.fail) out = o; }
+  roadOfDrawing.last.outs[look] = out;
   return out;
 }
-function layDrawing(raw, keep = DRAWN.loops) {
+// The line's convex outline, as many points round it as the line had.
+function hullOf(raw) {
+  const P = raw.map((p) => p.slice()).sort((a, b) => a[0] - b[0] || a[1] - b[1]), cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], hi = [];
+  for (const p of P) { while (lo.length > 1 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of P.reverse()) { while (hi.length > 1 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  const H = lo.slice(0, -1).concat(hi.slice(0, -1)), out = [];
+  if (H.length < 3) return raw;
+  const per = Math.max(2, Math.ceil(raw.length / H.length));
+  H.forEach((p, i) => { const q = H[(i + 1) % H.length]; for (let k = 0; k < per; k++) out.push([p[0] + (q[0] - p[0]) * k / per, p[1] + (q[1] - p[1]) * k / per]); });
+  return out;
+}
+function layDrawing(raw, keep = DRAWN.loops, tidy = TIDY.drift, fit = FITS[0]) {
   const n = DRAWN.n, span = TAU / SECTORS, h = DRAWN.step, no = (why) => ({ fail: why });
   if (!raw || raw.length < DRAWN.least || !raw.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return no('loop');
   const gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -51,23 +78,41 @@ function layDrawing(raw, keep = DRAWN.loops) {
   let [x0, x1, y0, y1] = box(pts);
   const size = Math.max(x1 - x0, y1 - y0);
   if (!(size > 0)) return no('loop');
-  pts = tidyLoop(pts, size, n, keep);
+  pts = spreadLoop(tidyLoop(pts, size, n, keep, tidy, fit.shrink), fit.shrink);
   [x0, x1, y0, y1] = box(pts);
   // the middle (the winding counted on the screen, y down)
-  const winding = (c) => {
+  const winding = (c) => {                       // on every third point: plenty, the line is dense
     let a = 0;
-    for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; let d = Math.atan2(q[1] - c[1], q[0] - c[0]) - Math.atan2(p[1] - c[1], p[0] - c[0]); d -= TAU * Math.round(d / TAU); a += d; }
+    for (let i = 0; i < n; i += 3) { const p = pts[i], q = pts[(i + 3) % n]; let d = Math.atan2(q[1] - c[1], q[0] - c[0]) - Math.atan2(p[1] - c[1], p[0] - c[0]); d -= TAU * Math.round(d / TAU); a += d; }
     return Math.round(a / TAU);
   };
-  let mid = null;
+  const mids = [];
   for (let gx = 0; gx <= DRAWN.grid; gx++) for (let gy = 0; gy <= DRAWN.grid; gy++) {
     const c = [x0 + (x1 - x0) * gx / DRAWN.grid, y0 + (y1 - y0) * gy / DRAWN.grid], turns = winding(c);
     if (Math.abs(turns) !== 1) continue;
     let room = Infinity;
     for (const p of pts) room = Math.min(room, gap(p, c));
-    if (!mid || room > mid.room) mid = { c, room, turns };
+    mids.push({ c, room, turns });
   }
+  mids.sort((a, b) => b.room - a.room);
+  let mid = mids[0];
   if (!mid || mid.room < size * DRAWN.room) return no('loop');
+  if (fit.even) {                                // the middle that leaves the least of the line in any one quarter round it
+    const lens = [];
+    for (let i = 0; i < n; i += 4) lens.push(gap(pts[i], pts[(i + 4) % n]));
+    let least = Infinity;
+    for (const m of mids.slice(0, 80)) {
+      if (m.room < Math.max(size * DRAWN.room, mids[0].room * 0.3)) break;
+      const az = lens.map((_, k) => Math.atan2(m.c[1] - pts[4 * k][1], pts[4 * k][0] - m.c[0]));
+      let most = Infinity;
+      for (let r = 0; r < 8; r++) {
+        const bins = [0, 0, 0, 0];
+        for (let i = 0; i < az.length; i++) { const a = az[i] - (r / 8) * span; bins[Math.floor((((a % TAU) + TAU) % TAU) / span) % SECTORS] += lens[i]; }
+        most = Math.min(most, Math.max(...bins));
+      }
+      if (most < least) { least = most; mid = m; }
+    }
+  }
   if (mid.turns > 0) pts.reverse();              // round the middle the way the road runs: anticlockwise as drawn
   const c = mid.c;
   // laid on the planet: the longitude (unbroken round the loop) and latitude of each point
@@ -78,7 +123,7 @@ function layDrawing(raw, keep = DRAWN.loops) {
     let mean = 0, along = 0;
     for (let i = 0; i < n; i++) { const s = gap(pts[i], pts[(i + 1) % n]); mean += rho[i] * s; along += s; }
     mean /= along;
-    const s = Math.min(DRAWN.edge / Math.max(...rho), DRAWN.mean / mean);   // radians of the planet to a unit of the drawing
+    const s = Math.min(DRAWN.edge / Math.max(...rho), DRAWN.mean / mean) * fit.shrink;   // radians of the planet to a unit of the drawing
     return { az, lat: rho.map((r) => Math.PI / 2 - r * s), s };
   };
   // a corner too tight for the road, as it lies on the planet, is rounded off there, on the planet, and the rest kept
@@ -86,7 +131,7 @@ function layDrawing(raw, keep = DRAWN.loops) {
   if (Math.abs(W) !== 1) return no('loop');
   let { az, lat } = laid;
   const azAt = (j) => az[((j % n) + n) % n] + W * TAU * Math.floor(j / n);
-  for (let it = 0; it <= DRAWN.passes; it++) {
+  for (let it = 0, fewest = Infinity, since = 0; it <= DRAWN.passes; it++) {
     const sharp = new Uint8Array(n), C = [0];
     for (let i = 1; i <= n; i++) {                 // how far along it is on the planet, to measure each bend over the same stretch
       const a = i - 1, b = i % n, d = azAt(i) - azAt(a);
@@ -106,7 +151,9 @@ function layDrawing(raw, keep = DRAWN.loops) {
       if (bend > KMAX * DRAWN.tight) { sharp[i] = 1; any = true; }
     }
     if (!any) break;
-    if (it === DRAWN.passes) return no('knot');       // a knot too tight to round off
+    const left = sharp.reduce((a, b) => a + b, 0);
+    if (left < fewest) { fewest = left; since = 0; } else since++;
+    if (it === DRAWN.passes || since > DRAWN.stuck) return no('knot');       // a knot too tight to round off (or no nearer after `stuck` goes)
     const near = new Uint8Array(n);
     for (let i = 0; i < n; i++) if (sharp[i]) for (let k = -3 * h; k <= 3 * h; k++) near[((i + k) % n + n) % n] = 1;
     for (let sweep = 0; sweep < 3; sweep++) {
@@ -184,6 +231,7 @@ function layDrawing(raw, keep = DRAWN.loops) {
     const dx = dot(d, e1), dy = dot(d, e2), ux = dot(U, e1), uy = dot(U, e2), vx = dot(V, e1), vy = dot(V, e2);
     const den = ux * vy - uy * vx, sA = den ? (dx * vy - dy * vx) / den : -1, sB = den ? (dx * uy - dy * ux) / den : -1;
     const hit = sA >= 0 && sA <= 1 && sB >= 0 && sB <= 1;
+    if (!hit && dot(d, d) >= DRAWN.side * DRAWN.side) continue;       // side by side, apart enough: two roads, no bridge
     const near = xings.find((x) => along(a, x.a) < DRAWN.apart && along(b, x.b) < DRAWN.apart);
     const steep = hit ? Math.abs(den) / Math.hypot(ux, uy) / Math.hypot(vx, vy) : 0;
     if (near) { near.steep = Math.max(near.steep, steep); continue; }
@@ -203,14 +251,14 @@ function layDrawing(raw, keep = DRAWN.loops) {
 // widened from the crossing, so it still crosses at the same angle. Only the biggest DRAWN.loops are; a curl too small
 // to be meant (a shake of the finger) is cut off at its crossing. Closed loop in, closed loop out, n points evenly spaced.
 // keep: how many Os to keep (-1: leave the loop as drawn).
-function openLoops(pts, n, keep) {
+function openLoops(pts, n, keep, shrink = 1) {
   if (keep < 0) return { pts, mask: new Uint8Array(pts.length) };
   const m = pts.length, gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), S = [0];
   for (let i = 1; i <= m; i++) S.push(S[i - 1] + gap(pts[i - 1], pts[i % m]));
   const total = S[m];
   // the least loop a car can take, on the screen: the tightest bend the road allows, at about the scale it will be laid
   const cx = pts.reduce((a, p) => a + p[0], 0) / m, cy = pts.reduce((a, p) => a + p[1], 0) / m, rho = pts.map((p) => Math.hypot(p[0] - cx, p[1] - cy));
-  const scale = Math.min(DRAWN.edge / Math.max(...rho), DRAWN.mean / (rho.reduce((a, r) => a + r, 0) / m));
+  const scale = Math.min(DRAWN.edge / Math.max(...rho), DRAWN.mean / (rho.reduce((a, r) => a + r, 0) / m)) * shrink;
   const need = TAU / (KMAX * DRAWN.tight * scale) * DRAWN.widen;
   const found = [];
   for (let i = 0; i < m; i++) {
@@ -242,9 +290,15 @@ function openLoops(pts, n, keep) {
     taken.push([o.i, o.j + 1]);
     if (kept < keep && o.len > need * DRAWN.meant) {
       kept++;
-      let tight = 0;
+      let tight = 0, f = 1;
       for (let k = o.i + 1; k <= o.j; k++) tight = Math.max(tight, bendAt(k));
-      const f = Math.max(1, need / o.len, tight * least * DRAWN.widen);
+      // far from the middle the planet squeezes the drawing across (sin r / r), so an O out there is made bigger still
+      for (let it = 0; it < 3; it++) {
+        let gx = 0, gy = 0;
+        for (let k = o.i + 1; k <= o.j; k++) { gx += o.x[0] + (pts[k][0] - o.x[0]) * f; gy += o.x[1] + (pts[k][1] - o.x[1]) * f; }
+        const r = Math.hypot(gx / (o.j - o.i) - cx, gy / (o.j - o.i) - cy) * scale, squeeze = Math.max(0.3, r > 1e-3 ? Math.sin(Math.min(r, 3)) / r : 1);
+        f = Math.min(DRAWN.grow, Math.max(1, need / squeeze / o.len, tight * least / squeeze * DRAWN.widen));   // no loop grown past `grow`: your drawing keeps its proportions
+      }
       for (let k = o.i + 1; k <= o.j; k++) { moved[k] = [o.x[0] + (pts[k][0] - o.x[0]) * f, o.x[1] + (pts[k][1] - o.x[1]) * f]; inO[k] = 1; }
     } else for (let k = o.i + 1; k <= o.j; k++) cut[k] = 1;
   }
@@ -264,10 +318,54 @@ function openLoops(pts, n, keep) {
   return { pts: res, mask };
 }
 // The AI's tidy drawing of a loop (closed, evenly spaced): its wobbles straightened, its corners rounded; n points again.
-function tidyLoop(pts, size, n, loops) {
-  const opened = openLoops(pts, n, loops), mask = opened.mask;
+// Where the line runs by itself closer than two roads need, without crossing it, the two stretches are eased apart (on
+// the screen, at about the scale it will lie on the planet), so a drawing that grazes itself still makes a road.
+function spreadLoop(pts, shrink = 1) {
+  const m = pts.length, gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const cx = pts.reduce((a, p) => a + p[0], 0) / m, cy = pts.reduce((a, p) => a + p[1], 0) / m, rho = pts.map((p) => Math.hypot(p[0] - cx, p[1] - cy));
+  const scale = Math.min(DRAWN.edge / Math.max(...rho), DRAWN.mean / (rho.reduce((a, r) => a + r, 0) / m)) * shrink;
+  const apart = DRAWN.apart / scale, w = 8, at = (i) => ((i % m) + m) % m;
+  const xs0 = pts.map((p) => p[0]), ys0 = pts.map((p) => p[1]), size = Math.max(Math.max(...xs0) - Math.min(...xs0), Math.max(...ys0) - Math.min(...ys0));
+  const most = size * 0.08, step = size * 0.006;   // no pair is pushed apart further than this, nor any point further than `step` a go
+  const crosses = (p, q, r, t) => {
+    const den = (q[0] - p[0]) * (t[1] - r[1]) - (q[1] - p[1]) * (t[0] - r[0]);
+    if (!den) return false;
+    const a = ((r[0] - p[0]) * (t[1] - r[1]) - (r[1] - p[1]) * (t[0] - r[0])) / den, b = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / den;
+    return a >= 0 && a < 1 && b >= 0 && b < 1;
+  };
+  pts = pts.map((p) => p.slice());
+  for (let it = 0; it < DRAWN.spread; it++) {
+    const S = [0];
+    for (let i = 1; i <= m; i++) S.push(S[i - 1] + gap(pts[i - 1], pts[i % m]));
+    const total = S[m], along = (i, j) => { const d = Math.abs(S[i] - S[j]); return Math.min(d, total - d); };
+    const xs = [];
+    for (let i = 0; i < m; i += 2) for (let j = i + 4; j < m; j += 2) if (along(i, j) >= apart / 2 && crosses(pts[i], pts[at(i + 2)], pts[j], pts[at(j + 2)])) xs.push([i, j]);
+    const move = pts.map(() => [0, 0]);
+    let any = false;
+    for (let i = 0; i < m; i += 2) {
+      const r = rho[i] * scale, squeeze = Math.max(0.3, r > 1e-3 ? Math.sin(Math.min(r, 3)) / r : 1), need = Math.min(most, DRAWN.side * 1.4 / (scale * squeeze));
+      for (let j = i + 2; j < m; j += 2) {
+        const dx = pts[j][0] - pts[i][0], dy = pts[j][1] - pts[i][1], d2 = dx * dx + dy * dy;
+        if (d2 >= need * need || along(i, j) < apart) continue;
+        if (xs.some(([a, b]) => (along(i, a) < apart && along(j, b) < apart) || (along(i, b) < apart && along(j, a) < apart))) continue;
+        const d = Math.sqrt(d2) || 1e-9, f = (need - d) / 4;
+        any = true;
+        for (let k = -w; k <= w; k++) {
+          const g = Math.exp(-3 * k * k / (w * w));
+          move[at(i + k)][0] -= dx / d * f * g; move[at(i + k)][1] -= dy / d * f * g;
+          move[at(j + k)][0] += dx / d * f * g; move[at(j + k)][1] += dy / d * f * g;
+        }
+      }
+    }
+    if (!any) break;
+    pts = pts.map((p, i) => { const l = Math.hypot(move[i][0], move[i][1]), k = l > step ? step / l : 1; return [p[0] + move[i][0] * k, p[1] + move[i][1] * k]; });
+  }
+  return pts;
+}
+function tidyLoop(pts, size, n, loops, tidy = TIDY.drift, shrink = 1) {
+  const opened = openLoops(pts, n, loops, shrink), mask = opened.mask;
   pts = opened.pts;
-  const m = pts.length, eps = DRAWN.eps * size, gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const m = pts.length, eps = tidy.eps * size, gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const off = (p, a, b) => {                       // how far p is from the line a to b
     const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
     if (!l) return gap(p, a);
@@ -308,7 +406,7 @@ function tidyLoop(pts, size, n, loops) {
     if (!la || !lc) continue;
     const ux = (a[0] - b[0]) / la, uy = (a[1] - b[1]) / la, vx = (c[0] - b[0]) / lc, vy = (c[1] - b[1]) / lc;
     const turn = Math.PI - Math.acos(clamp(ux * vx + uy * vy, -1, 1));
-    const d = Math.min(DRAWN.cut * la, DRAWN.cut * lc, DRAWN.round * size * Math.tan(Math.min(turn, 3.0) / 2));
+    const d = Math.min(DRAWN.cut * la, DRAWN.cut * lc, tidy.round * size * Math.tan(Math.min(turn, 3.0) / 2));
     const p = [b[0] + ux * d, b[1] + uy * d], q = [b[0] + vx * d, b[1] + vy * d];
     for (let k = 0; k <= 10; k++) {
       const t = k / 10, s = 1 - t;
@@ -328,7 +426,7 @@ function tidyLoop(pts, size, n, loops) {
   return res;
 }
 
-function genPlanet(seed, drawing = null) {
+function genPlanet(seed, drawing = null, look = 'drift') {
   const rnd = mulberry32(seed);
   const rint = (a, b, r = rnd) => a + Math.floor(r() * (b - a + 1));
   const pick = (arr, r = rnd) => arr[Math.floor(r() * arr.length)];
@@ -355,7 +453,7 @@ function genPlanet(seed, drawing = null) {
   const biome = pick(BIOMES);
 
   const tilt = { a: 0.1 + rnd() * 0.22, p: rnd() * TAU };
-  const laid = drawing ? roadOfDrawing(drawing) : null, drawn = laid && !laid.fail ? laid : null;   // a road you drew lies round the planet's own pole, unleaned
+  const laid = drawing ? roadOfDrawing(drawing, look) : null, drawn = laid && !laid.fail ? laid : null;   // a road you drew lies round the planet's own pole, unleaned
   if (drawn) tilt.a = 0;
   const freq = 1.5 + rnd() * 0.9, sea = -0.2 + rnd() * 0.18, peak = 0.1 + rnd() * 0.07, vmax = 0.23 + rnd() * 0.03;
   const treeStyle = pick(['pine', 'round', 'mixed']);

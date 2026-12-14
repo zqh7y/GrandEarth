@@ -1448,7 +1448,7 @@
     lensDone();
     // The status line sits on the shadow's edge, or, with a bigger planet, just above the info.
     const at = Math.round(Math.min(fit.hint + (o.cy - fit.cy) + (o.rp - fit.r) * 1.3, winBot - U * 5) - slotTop) + 'px';
-    if (at !== hintAt) { hintAt = at; hint.style.top = at; }
+    if (at !== hintAt) { hintAt = at; hint.style.top = at; if (!readsRow.hidden) placeReads(); }
   }
 
   /* spinning the planet on the first screen; in the race a finger on the left or right half of the picture steers */
@@ -1471,7 +1471,7 @@
     mView.makeBasis(vUp, vC, vT.crossVectors(vUp, vC));
     return out.setFromRotationMatrix(mView.multiply(mDraw.transpose()));
   }
-  const showDrawn = (data) => { showing = !!data.drawn; if (showing) zoomGoal = 0; };
+  const showDrawn = () => { showing = false; };    // a road round the whole planet: the build follows it all the way round
   const spinBy = (ax, ay) => {
     globe.quaternion.premultiply(dq.setFromAxisAngle(AX, ax)).premultiply(dq.setFromAxisAngle(AY, ay)).normalize();
   };

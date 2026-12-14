@@ -207,7 +207,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .slot{position:relative;min-height:0}
 .hint{
   position:absolute;left:50%;top:0;
-  translate:-50% 0;
+  translate:-50% var(--push, 0px);            /* out of the way of the AI's readings, while they are up */
   margin:0;
   display:flex;align-items:center;gap:calc(var(--u) * 2);
   font:var(--type-eyebrow);
@@ -222,6 +222,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .hint.is-gone{opacity:0}
 .hint.is-busy svg{animation:turn var(--loop) linear infinite}
 .hint.is-plain svg{display:none}
+/* the AI's readings of your drawing: its shapes in a row, under the drawing, just over the status line */
+.reads{
+  position:absolute;left:50%;top:0;
+  translate:-50% 0;
+  display:flex;gap:calc(var(--u) * 2);
+  animation:fade-in var(--quick) ease;
+}
+.read{width:calc(var(--u) * 14);height:calc(var(--u) * 14);display:grid;place-items:center;color:var(--ink)}   /* the shape alone, nothing behind it */
+.read svg{width:calc(var(--u) * 11);height:calc(var(--u) * 11);overflow:visible}
+.reads.is-small .read{width:var(--tap);height:var(--tap)}            /* a short screen: smaller, to fit under the drawing */
+.reads.is-small .read svg{width:calc(var(--u) * 8);height:calc(var(--u) * 8)}
+.slot.is-tight .hint{opacity:0}                                       /* no room for both: the shapes say what to do */
 .count{
   position:absolute;left:50%;top:var(--count-at);
   translate:-50% -50%;

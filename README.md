@@ -1,7 +1,7 @@
-# GrandEarth
+# Grand Earth
 
 A minimalist racing game on a tiny planet that an AI builds as you drive. White 9:16 screen, the planet in the middle,
-drifting you steer yourself. Web preview of a game planned for Google Play (working title in the page: Pebble GP).
+drifting you steer yourself. Web preview of a game planned for Google Play.
 
 ## Play
 
@@ -24,10 +24,17 @@ so it needs a connection.
 - **Draw your road:** tap the pencil, just left of the sound button, and draw a closed loop with your finger across
   the top half of the screen. In about a second you see the AI tidy your line into a race track: the wobbles
   straightened, each corner rounded for a drift, and an O you drew in it widened until a car can drift round it (with
-  a bridge where the road crosses itself). Then the track drops onto the planet, facing you, and the AI builds the road
-  and a world that fits it: land all along the road and in the loop it closes, open sea further out with islands, and
-  the villages and woods on that land. A line that does not close, a loop too small, or a tangle too knotted gets a
-  short hint to try again. Your road is kept until you make a new planet; tap the pencil again (or Escape) to stop
+  a bridge where the road crosses itself). The AI reads a drawing a few ways and shows them as small shapes right
+  under your drawing: **Drift track** (straights and rounded corners), **Just as drawn** (close to your line, small
+  curls kept) and **Fast and flowing** (big smooth sweeps); ones that come out alike are shown once. Point at a shape
+  (or move to it with Tab) to see it big; tap the one you meant and the AI builds it, or just draw again. However
+  small you draw it, the track is laid round the whole planet, and the AI builds the road and a world
+  that fits it all the way round: land along the road and in the loop it closes, sea further out with islands, and the
+  villages and woods on that land. Draw anything you like: spirals, flowers, knots, letters, zigzags, a loop through
+  a loop. The AI keeps as much of your idea as a car can drive (loops get bridges, roads that run close are eased
+  apart, a drawing too long for the planet is laid smaller, and if nothing else works, its outline), and only when none
+  of its readings makes a road (a line that goes back over itself, or a tiny scribble) does it ask you to draw again.
+  Your road (and the way you picked) is kept until you make a new planet; tap the pencil again (or Escape) to stop
   drawing.
 - **New planet:** choose: draw the track yourself on a new planet's bare land, or let the AI make the whole planet,
   with its own road.

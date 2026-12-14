@@ -1,5 +1,5 @@
 /* ---------- page state ---------- */
-const stage = $('#stage'), canvas = $('#scene'), slot = $('#slot'), hint = $('#hint');
+const stage = $('#stage'), canvas = $('#scene'), slot = $('#slot'), hint = $('#hint'), readsRow = $('#reads');
 const hintText = $('#hintText'), hintNum = $('#hintNum'), live = $('#live'), newBtn = $('#newPlanet');
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -10,8 +10,10 @@ if (!Number.isInteger(seed) || seed < 1000 || seed > 9999) seed = DEFAULT_SEED;
 // A road you drew (points across the top half, in shares of its width), kept with the planet; null for the AI's roads.
 let drawing = (() => { const d = store.get('drawn', null); return Array.isArray(d) && d.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) ? d : null; })();
 // The planet, with the road you drew when it makes one; else (and if a drawing ever fails to build) the AI's own.
+// How the AI was told to read it (one of LOOKS), picked by you.
+let look = (() => { const l = store.get('look', 'drift'); return TIDY[l] ? l : 'drift'; })();
 function planetOf(s, d) {
-  if (d) try { const p = genPlanet(s, d); if (p.drawn) return p; } catch (e) { if ('debug' in DEV) console.error(e); }
+  if (d) try { const p = genPlanet(s, d, look); if (p.drawn) return p; } catch (e) { if ('debug' in DEV) console.error(e); }
   drawing = null;
   store.set('drawn', null);
   return genPlanet(s);
@@ -22,7 +24,7 @@ let roadless = !drawing && store.get('bare', true) !== false;
 let building = false, hintDone = false, statusMode = 'hint';
 const records = (() => { const r = store.get('runs', {}); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; })();
 // Runs are kept per planet, and per road drawn on it.
-const runKey = (p) => (p.drawn && drawing ? p.seed + '-' + drawing.reduce((h, [x, y]) => (Math.imul(h, 31) + Math.round(x * 1e3) * 7 + Math.round(y * 1e3)) | 0, 7).toString(36) : String(p.seed));
+const runKey = (p) => (p.drawn && drawing ? p.seed + '-' + drawing.reduce((h, [x, y]) => (Math.imul(h, 31) + Math.round(x * 1e3) * 7 + Math.round(y * 1e3)) | 0, 7).toString(36) + (look === 'drift' ? '' : '-' + look) : String(p.seed));
 const recordOf = (s) => { const r = records[s]; return r && r.km > 0 && r.gates >= 0 && PLACES[r.place - 1] ? r : null; };   // your best run on a planet, if you have run there
 const bestRunOf = (p) => { const r = recordOf(runKey(p)); return r && r.km > p.parKm ? r.km : p.parKm; };   // yours, or the fastest AI's par
 
