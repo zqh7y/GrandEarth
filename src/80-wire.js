@@ -382,7 +382,7 @@ function goAside(on) {
   space.inert = !on;
   if (on) winPane.focus({ preventScroll: true });
   else canvas.focus({ preventScroll: true });
-  blip(on ? 620 : 520, 0.05);
+  blip(on ? 620 : 520, 0.06);
 }
 function swipeStart(x, y, from) { swipe = { x0: x, y0: y, from, on: false, lastX: x, lastT: performance.now(), v: 0 }; }
 function swipeMove(x, y) {                       // 'pan' while it moves the screen, 'wait' until it is clear which way, 'no' if it is not a swipe

@@ -143,6 +143,7 @@ const raceHooks = {
 
 function showRace(on) {
   stage.classList.toggle('is-racing', on);
+  frame.classList.toggle('is-racing', on);          // the screen too: on a short window the race fits it
   menuParts.forEach((e) => { e.hidden = on; });
   hud.hidden = pauseBtn.hidden = !on;
   drawBtn.hidden = on;
