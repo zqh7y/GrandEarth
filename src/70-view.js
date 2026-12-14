@@ -2197,7 +2197,7 @@
     const depth = camera.far * SKY.depth, lens = 2 * depth * Math.tan(camera.fov * Math.PI / 360) / H;
     const place = (obj, d, px) => {
       const at = hourOf(skyAt, d), th = Math.PI * (at.hour - 6) / 12;
-      const x = W / 2 + east * W * SKY.wide * Math.cos(th), y = horizon - Math.max(0, horizon - zenith) * Math.sin(th);
+      const x = W / 2 + east * W * SKY.wide * Math.cos(th) - (mode === 'race' ? 0 : side * W), y = horizon - Math.max(0, horizon - zenith) * Math.sin(th);   // the sky pans with the view
       skyF.set(x / W * 2 - 1, 1 - y / H * 2, 0.5).unproject(camera).sub(camera.position).normalize();
       obj.position.copy(camera.position).addScaledVector(skyF, depth / Math.max(0.2, skyF.dot(camD)));
       obj.scale.setScalar(px * lens);

@@ -177,7 +177,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* panned to the settings, the top bar and the name go with the view, and only the planet stays (the camera looks aside) */
 .stage > .top,.stage > .mid{opacity:calc(1 - var(--pan));translate:calc(var(--pan) * var(--aside) * -100cqw) 0}
 .stage.is-night{--ink:var(--ink-night);--mute:var(--mute-night);color-scheme:dark}
-.frame::before,.frame::after{                          /* the stars, behind the planet and the settings */
+.frame::before,.frame::after{                          /* the stars, behind the planet (the settings' veil covers them, as the name's does) */
   content:"";position:absolute;inset:0;z-index:-1;
   pointer-events:none;
   opacity:calc(var(--night) * var(--night));
@@ -473,7 +473,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .peek{
   position:absolute;left:0;top:0;bottom:0;
   width:calc((1 - var(--aside)) * 100%);
-  border-radius:var(--radius-sheet);
   cursor:pointer;
 }
 .peek:focus-visible{outline-offset:calc(var(--u) * -2)}
@@ -492,7 +491,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   background:linear-gradient(to right, transparent, var(--paper) var(--veil));
   pointer-events:none;
 }
-.window-pane:focus-visible{outline-offset:calc(var(--u) * -1)}
+.window-pane:focus{outline:none}                      /* it takes the focus as it comes in, to read from; it is no control, and a ring would draw a card */
 /* the settings: titled level with the top bar, in a sheet's rows (no rank: the name, and its switch) */
 .settings{padding:0 var(--gutter) calc(var(--u) * 6);container-type:inline-size}
 .settings .sheet-title{min-height:var(--tap);display:flex;align-items:center;margin-bottom:calc(var(--u) * 2)}
@@ -6723,7 +6722,7 @@ function initView() {
     const depth = camera.far * SKY.depth, lens = 2 * depth * Math.tan(camera.fov * Math.PI / 360) / H;
     const place = (obj, d, px) => {
       const at = hourOf(skyAt, d), th = Math.PI * (at.hour - 6) / 12;
-      const x = W / 2 + east * W * SKY.wide * Math.cos(th), y = horizon - Math.max(0, horizon - zenith) * Math.sin(th);
+      const x = W / 2 + east * W * SKY.wide * Math.cos(th) - (mode === 'race' ? 0 : side * W), y = horizon - Math.max(0, horizon - zenith) * Math.sin(th);   // the sky pans with the view
       skyF.set(x / W * 2 - 1, 1 - y / H * 2, 0.5).unproject(camera).sub(camera.position).normalize();
       obj.position.copy(camera.position).addScaledVector(skyF, depth / Math.max(0.2, skyF.dot(camD)));
       obj.scale.setScalar(px * lens);
