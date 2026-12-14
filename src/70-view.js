@@ -2867,9 +2867,41 @@
     }
   }
   let costJs = 0, costDraw = 0, costMax = 0;                // for tests: milliseconds a frame spends in our own code, and handing the scene over to draw
+  // Auto quality (QUALITY): the gaps between frames, judged a few seconds at a time
+  const qGaps = [];
+  let qFrom = performance.now() + QUALITY.settle * 1000, qWas = 0, qDone = 'quality' in DEV;
+  function setQuality(k) {
+    qLevel = k;
+    const q = QUALITY.steps[k];
+    DPR = Math.min(window.devicePixelRatio || 1, q.dpr);
+    renderer.setPixelRatio(DPR);
+    lensDone();
+    sun.castShadow = q.shadow > 0;
+    if (q.shadow && sun.shadow.mapSize.x !== q.shadow) {
+      sun.shadow.mapSize.setScalar(q.shadow);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+  }
+  function qualityFrame(now, gapMs) {
+    if (qDone) return;
+    if (gapMs > 1000 || document.hidden) { qGaps.length = 0; qFrom = Math.max(qFrom, now + 1000); return; }   // back from elsewhere: start again
+    if (now < qFrom) return;
+    qGaps.push(gapMs);
+    if (now - qFrom < QUALITY.window * 1000) return;
+    const mid = qGaps.sort((a, b) => a - b)[qGaps.length >> 1];
+    qGaps.length = 0; qFrom = now + 1000;      // the next look once the change has shown
+    if (qWas && mid > qWas * QUALITY.gain) {   // the last step did not help: take it back, and leave it there
+      setQuality(qLevel - 1); store.set('quality', qLevel); qDone = true; return;
+    }
+    if (mid <= QUALITY.slow || qLevel >= QUALITY.steps.length - 1) { qWas = 0; return; }
+    qWas = mid;
+    setQuality(qLevel + 1);
+    store.set('quality', qLevel);
+  }
   function frame(now) {
     const t0 = performance.now();
     const gap = (now - last) / 1000, dt = clamp(gap, 0.001, 0.05);
+    qualityFrame(now, now - last);
     last = now;
     const calm = reduceMotion.matches;
     if (mode === 'race') raceFrame(dt, calm, clamp(gap, 0.001, 0.1)); else menuFrame(dt, now, calm);
@@ -2953,7 +2985,7 @@
     peek() {                                   // for tests
       return { zoom, near, closeOn, yaw, tilt: tiltNow, raceZoom, rpx: Rpx, fly: !!fly, tun: cur.tun[pl.i], deck: cur.E[pl.i], tally: rs.tally, phase: rs.phase, clock: rs.clock, left: rs.left, gates: rs.gates, lap: pl.lap, u: pl.u, lat: pl.lat, v: pl.v, beta: pl.beta, held: pl.held, steer: pl.car.s, drift: pl.car.drift, drifting: pl.drifting, off: pl.off, down: pl.down, charge: pl.charge, dist: pl.dist,
         gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), slips: rivals.map((r) => +r.slip.toFixed(2)), rv: rivals.map((r) => [+r.lat.toFixed(3), +r.v.toFixed(3), r.down > 0 ? 1 : 0, r.lap * M + r.u]), px: [aiCar, playerCar, globe].map((o) => { o.getWorldPosition(wp).project(camera); return [Math.round((wp.x + 1) * W / 2), Math.round((1 - wp.y) * H / 2)]; }), duo: [car.car.ang, car.me ? car.me.car.ang : 0].map((x) => +x.toFixed(2)), me: pl.lap * M + pl.u,
-        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, quality: qLevel, dpr: DPR, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
     }
   };
 }

@@ -57,6 +57,12 @@ const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
 // `width` of the way across (along the front's direction, -1 to 1), a little early or late by up to `ragged` of that,
 // in a puff of `puff` bits.
+// Auto quality: on a phone that cannot keep up, the picture gets lighter a step at a time: less sharp, then smaller
+// shadows, then none. Judged on the gaps between frames over `window` s at a time, once `settle` s have passed: a middle
+// gap over `slow` ms takes a step down; a step that does not make the frames quicker (a phone held to 30 a second, or
+// a slow script, not slow drawing) is taken back, and judging stops. The step reached is kept for next time, less one,
+// so one busy moment does not keep the picture plain for good.
+const QUALITY = { settle: 4, window: 3, slow: 26, gain: 0.9, steps: [{ dpr: 2, shadow: 2048 }, { dpr: 1.5, shadow: 1024 }, { dpr: 1.2, shadow: 1024 }, { dpr: 1, shadow: 0 }] };
 const MORPH = { first: 30, every: 75, secs: 36, width: 0.09, ragged: 0.5, puff: 5 };
 // Cherry petals in Japan, round your car in a race: the chance of one each puff of the trail, how far ahead and to each
 // side, how high, how fast the wind carries them across, their size, life, and how fast they fall.
@@ -253,7 +259,7 @@ const SEA = -0.016;    // the sea's surface, measured from the planet's radius (
 const FOAM = 0.018;    // how deep the seabed is where the shore foam ends
 const DEFAULT_SEED = 2607;
 const PLACES = ['1st', '2nd', '3rd', '4th'];
-const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), morph=N (the first screen's country turns after N s and every N s after; 0: never), debug
+const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), morph=N (the first screen's country turns after N s and every N s after; 0: never), quality=N (a fixed step of QUALITY, 0 the best; no auto quality), debug
 
 const $ = (s, root = document) => root.querySelector(s);
 const make = (tag, cls, text) => {

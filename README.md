@@ -85,6 +85,9 @@ Google's Bubblewrap tool) would point at. The icons are drawn by `tools/icons.js
   putting back on the road, and drifts a little over half the time. See `train/`.
 - AI rivals, bridges and tunnels, villages with people, animals, boats, a sun and moon with day and night
   that change as you drive round the planet.
+- Auto quality: on a phone that cannot keep up, the picture gets lighter step by step (a little less sharp, then
+  smaller shadows, then none) until it runs smoothly; a step that does not help is taken back. The phone remembers
+  the step for next time.
 - A tidy world: the hill over a tunnel is a grassy hill coloured like the land round it, a canyon's rims are rock with
   no snow on them, rocks and trees sit down into a slope instead of hanging over it, and chimney smoke stays small.
 - Wildlife and traffic in the air: crocodiles basking on sandy beaches (they run if a car comes close), pods of
@@ -103,7 +106,8 @@ and the fonts come from `src/vendor/` and go inside the page:
 
 Test switches go after `#` in the address, for example `index.html#debug&bot&speed=4`:
 `bot` (an autopilot drives; `bot=drift` drifts), `speed=N` (the race runs N times faster), `area=N` (the country
-changes every N seconds),
+changes every N seconds), `morph=N` (the first screen's country changes after N seconds; 0 never), `quality=N` (a
+fixed picture quality, 0 the best, 3 the lightest; no auto quality),
 `debug` (exposes `window.pebble` for scripted checks).
 
 Training the AI drivers: the scripts and their results are in `train/` (`train/README.md`).

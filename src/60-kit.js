@@ -5,7 +5,8 @@ function initView() {
   let renderer;
   try { renderer = new T3.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
   catch (e) { return null; }
-  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  let qLevel = clamp('quality' in DEV ? Math.round(+DEV.quality) || 0 : store.get('quality', 0) - 1, 0, QUALITY.steps.length - 1);   // see QUALITY
+  let DPR = Math.min(window.devicePixelRatio || 1, QUALITY.steps[qLevel].dpr);
   renderer.setPixelRatio(DPR);
   renderer.outputEncoding = T3.sRGBEncoding;
   renderer.shadowMap.enabled = true;
@@ -26,8 +27,8 @@ function initView() {
   scene.add(hemi);
   const sun = new T3.DirectionalLight(col(SCENE.sunLight), 0.7);
   sun.position.set(-2.6, 3.8, 3.4);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = QUALITY.steps[qLevel].shadow > 0;
+  sun.shadow.mapSize.setScalar(QUALITY.steps[qLevel].shadow || 1024);
   Object.assign(sun.shadow.camera, { left: -1.7 * R, right: 1.7 * R, top: 1.7 * R, bottom: -1.7 * R, near: 1, far: 12 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.012;

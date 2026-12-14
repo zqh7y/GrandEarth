@@ -683,6 +683,12 @@ const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
 // `width` of the way across (along the front's direction, -1 to 1), a little early or late by up to `ragged` of that,
 // in a puff of `puff` bits.
+// Auto quality: on a phone that cannot keep up, the picture gets lighter a step at a time: less sharp, then smaller
+// shadows, then none. Judged on the gaps between frames over `window` s at a time, once `settle` s have passed: a middle
+// gap over `slow` ms takes a step down; a step that does not make the frames quicker (a phone held to 30 a second, or
+// a slow script, not slow drawing) is taken back, and judging stops. The step reached is kept for next time, less one,
+// so one busy moment does not keep the picture plain for good.
+const QUALITY = { settle: 4, window: 3, slow: 26, gain: 0.9, steps: [{ dpr: 2, shadow: 2048 }, { dpr: 1.5, shadow: 1024 }, { dpr: 1.2, shadow: 1024 }, { dpr: 1, shadow: 0 }] };
 const MORPH = { first: 30, every: 75, secs: 36, width: 0.09, ragged: 0.5, puff: 5 };
 // Cherry petals in Japan, round your car in a race: the chance of one each puff of the trail, how far ahead and to each
 // side, how high, how fast the wind carries them across, their size, life, and how fast they fall.
@@ -879,7 +885,7 @@ const SEA = -0.016;    // the sea's surface, measured from the planet's radius (
 const FOAM = 0.018;    // how deep the seabed is where the shore foam ends
 const DEFAULT_SEED = 2607;
 const PLACES = ['1st', '2nd', '3rd', '4th'];
-const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), morph=N (the first screen's country turns after N s and every N s after; 0: never), debug
+const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), morph=N (the first screen's country turns after N s and every N s after; 0: never), quality=N (a fixed step of QUALITY, 0 the best; no auto quality), debug
 
 const $ = (s, root = document) => root.querySelector(s);
 const make = (tag, cls, text) => {
@@ -3244,7 +3250,8 @@ function initView() {
   let renderer;
   try { renderer = new T3.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
   catch (e) { return null; }
-  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+  let qLevel = clamp('quality' in DEV ? Math.round(+DEV.quality) || 0 : store.get('quality', 0) - 1, 0, QUALITY.steps.length - 1);   // see QUALITY
+  let DPR = Math.min(window.devicePixelRatio || 1, QUALITY.steps[qLevel].dpr);
   renderer.setPixelRatio(DPR);
   renderer.outputEncoding = T3.sRGBEncoding;
   renderer.shadowMap.enabled = true;
@@ -3265,8 +3272,8 @@ function initView() {
   scene.add(hemi);
   const sun = new T3.DirectionalLight(col(SCENE.sunLight), 0.7);
   sun.position.set(-2.6, 3.8, 3.4);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = QUALITY.steps[qLevel].shadow > 0;
+  sun.shadow.mapSize.setScalar(QUALITY.steps[qLevel].shadow || 1024);
   Object.assign(sun.shadow.camera, { left: -1.7 * R, right: 1.7 * R, top: 1.7 * R, bottom: -1.7 * R, near: 1, far: 12 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.012;
@@ -7012,9 +7019,41 @@ function initView() {
     }
   }
   let costJs = 0, costDraw = 0, costMax = 0;                // for tests: milliseconds a frame spends in our own code, and handing the scene over to draw
+  // Auto quality (QUALITY): the gaps between frames, judged a few seconds at a time
+  const qGaps = [];
+  let qFrom = performance.now() + QUALITY.settle * 1000, qWas = 0, qDone = 'quality' in DEV;
+  function setQuality(k) {
+    qLevel = k;
+    const q = QUALITY.steps[k];
+    DPR = Math.min(window.devicePixelRatio || 1, q.dpr);
+    renderer.setPixelRatio(DPR);
+    lensDone();
+    sun.castShadow = q.shadow > 0;
+    if (q.shadow && sun.shadow.mapSize.x !== q.shadow) {
+      sun.shadow.mapSize.setScalar(q.shadow);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+  }
+  function qualityFrame(now, gapMs) {
+    if (qDone) return;
+    if (gapMs > 1000 || document.hidden) { qGaps.length = 0; qFrom = Math.max(qFrom, now + 1000); return; }   // back from elsewhere: start again
+    if (now < qFrom) return;
+    qGaps.push(gapMs);
+    if (now - qFrom < QUALITY.window * 1000) return;
+    const mid = qGaps.sort((a, b) => a - b)[qGaps.length >> 1];
+    qGaps.length = 0; qFrom = now + 1000;      // the next look once the change has shown
+    if (qWas && mid > qWas * QUALITY.gain) {   // the last step did not help: take it back, and leave it there
+      setQuality(qLevel - 1); store.set('quality', qLevel); qDone = true; return;
+    }
+    if (mid <= QUALITY.slow || qLevel >= QUALITY.steps.length - 1) { qWas = 0; return; }
+    qWas = mid;
+    setQuality(qLevel + 1);
+    store.set('quality', qLevel);
+  }
   function frame(now) {
     const t0 = performance.now();
     const gap = (now - last) / 1000, dt = clamp(gap, 0.001, 0.05);
+    qualityFrame(now, now - last);
     last = now;
     const calm = reduceMotion.matches;
     if (mode === 'race') raceFrame(dt, calm, clamp(gap, 0.001, 0.1)); else menuFrame(dt, now, calm);
@@ -7098,7 +7137,7 @@ function initView() {
     peek() {                                   // for tests
       return { zoom, near, closeOn, yaw, tilt: tiltNow, raceZoom, rpx: Rpx, fly: !!fly, tun: cur.tun[pl.i], deck: cur.E[pl.i], tally: rs.tally, phase: rs.phase, clock: rs.clock, left: rs.left, gates: rs.gates, lap: pl.lap, u: pl.u, lat: pl.lat, v: pl.v, beta: pl.beta, held: pl.held, steer: pl.car.s, drift: pl.car.drift, drifting: pl.drifting, off: pl.off, down: pl.down, charge: pl.charge, dist: pl.dist,
         gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), slips: rivals.map((r) => +r.slip.toFixed(2)), rv: rivals.map((r) => [+r.lat.toFixed(3), +r.v.toFixed(3), r.down > 0 ? 1 : 0, r.lap * M + r.u]), px: [aiCar, playerCar, globe].map((o) => { o.getWorldPosition(wp).project(camera); return [Math.round((wp.x + 1) * W / 2), Math.round((1 - wp.y) * H / 2)]; }), duo: [car.car.ang, car.me ? car.me.car.ang : 0].map((x) => +x.toFixed(2)), me: pl.lap * M + pl.u,
-        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, quality: qLevel, dpr: DPR, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
     }
   };
 }
