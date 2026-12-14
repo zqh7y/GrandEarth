@@ -1484,7 +1484,7 @@
   const ZOOM = { rest: 0.3, orbit: 0.62, most: 3.1, step: 0.14, wheel: 0.0011, pinch: 0.7 };
   const RACE_ZOOM = { least: 0.6, most: 1.6, wheel: 0.0012, step: 0.15 };   // in the race: how near and far behind the car the camera may ride, and how fast the wheel and keys move it
   const CLOSE = { alt: 0.14, back: 0.15, fov: 55, at: 0.6 };   // the look behind your car: its height, and how far behind (radians round the planet), the lens, and where the car sits down the free space
-  let zoom = ZOOM.rest, zoomGoal = ZOOM.rest, tiltNow = 0, yaw = 0, yawGoal = 0, near = 0, closeOn = false, offX = 0, offY = 0;
+  let zoom = ZOOM.rest, zoomGoal = ZOOM.rest, tiltNow = 0, yaw = 0, yawGoal = 0, near = 0, closeOn = false, offX = 0, offY = 0, side = 0;
   let raceZoom = 1, raceZoomGoal = 1;           // in the race: how far behind the car the camera rides, as a share of the usual
   const qUser = new T3.Quaternion(), qHold = new T3.Quaternion(), XA = new T3.Vector3(1, 0, 0), lm = new T3.Matrix4();
   const oPos = new T3.Vector3(), oQuat = new T3.Quaternion(), cPos = new T3.Vector3(), cQuat = new T3.Quaternion();
@@ -1580,7 +1580,7 @@
       onClose(false);
     }
     camera.aspect = W / H;
-    camera.setViewOffset(W, H, offX, offY, W, H);
+    camera.setViewOffset(W, H, offX + side * W, offY, W, H);      // `side`: looking aside, to the settings
     lensDone();
     // The status line sits on the shadow's edge, or, with a bigger planet, just above the info.
     const at = Math.round(Math.min(fit.hint + (o.cy - fit.cy) + (o.rp - fit.r) * 1.3, winBot - U * 5) - slotTop) + 'px';
@@ -3201,6 +3201,7 @@
 
   return {
     setPaint(hex) { mat.player.color.copy(col(hex)); },
+    lookAside(share) { side = share; },        // the first screen's view panned right by this share of its width (the settings beside it)
     holdQuality(k) {                           // the settings: hold a step of QUALITY, or (null) let auto quality choose again
       if (k == null) { setQuality(clamp(store.get('quality', 0) - 1, 0, QUALITY.steps.length - 1)); qDone = 'quality' in DEV; qWas = 0; qGaps.length = 0; qFrom = performance.now() + QUALITY.settle * 1000; return; }
       setQuality(k); qDone = true;

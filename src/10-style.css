@@ -41,10 +41,7 @@
   --veil:calc(var(--u) * 16);
   --measure:44ch;
   --dim:.45;
-  --aside:.6;            /* swiped aside, the share of the screen the window gets; the planet keeps the rest */
-  --aside-shrink:.06;
-  --aside-turn:-35deg;   /* the window swings in, as if you turned your head to it */
-  --depth:calc(var(--u) * 300);
+  --aside:.6;            /* swiped aside, how far the view pans: the share of the screen the settings get; the planet keeps the rest */
   --press:.985;
   --drop:.6;
   --hair:1px solid var(--line);
@@ -113,7 +110,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 [hidden]{display:none !important}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-/* ---------- frame: the screen. The planet's stage fills it, and steps aside (--pan 0 to 1) for the window ---------- */
+/* ---------- frame: the screen, one wide sky. The planet's stage fills it, and the view pans (--pan 0 to 1) to the
+   settings beside it, on the same sky ---------- */
 @property --pan{syntax:'<number>';inherits:true;initial-value:0}
 @property --ink{syntax:'<color>';inherits:true;initial-value:#15171b}
 @property --mute{syntax:'<color>';inherits:true;initial-value:#646a75}
@@ -124,41 +122,41 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   height:100%;
   aspect-ratio:9 / 16;
   max-width:100%;
-  background:var(--backdrop);
   overflow:hidden;
   container-type:size;
   isolation:isolate;
   user-select:none;
   -webkit-user-select:none;
-  transition:--pan var(--slow) var(--ease-out);
+  /* --night (0 day to 1 night) and --dusk (how warm) are set from the planet, for the place in view. The sky darkens
+     with them, beside the planet as behind it; the text turns light once it is more night than day (the stage's
+     is-night), as the sky steps over to the night */
+  --night:0;
+  --dusk:0;
+  --paper:color-mix(in oklab, color-mix(in oklab, var(--paper-day), var(--paper-dusk) calc(var(--dusk) * 100%)), var(--paper-night) calc(var(--night) * 100%));
+  --line:color-mix(in oklab, var(--line-day), var(--line-night) calc(var(--night) * 100%));
+  --hair:1px solid var(--line);
+  background:var(--paper);
+  transition:--pan var(--slow) var(--ease-out),--night var(--slow) ease;
 }
-.frame.is-moving{transition:none}                      /* under the finger */
+.frame.is-moving{transition:--night var(--slow) ease}  /* the pan under the finger */
 
 /* ---------- stage ---------- */
 .stage{
   position:absolute;inset:0;
   border-radius:inherit;
-  background:var(--paper);
   overflow:hidden;
   container-type:size;
   display:grid;
   grid-template-rows:auto 1fr;
   isolation:isolate;
-  transform-origin:100% 50%;                           /* aside, its right edge stays on the screen's left */
-  transform:translateX(calc(var(--pan) * var(--aside) * -100%)) scale(calc(1 - var(--pan) * var(--aside-shrink)));
-  transition:border-radius var(--quick) ease,--ink var(--slow) ease,--mute var(--slow) ease,--night var(--slow) ease;
-  /* --night (0 day to 1 night) and --dusk (how warm) are set from the planet, for the place in view. The paper darkens
-     with them; the text turns light once it is more night than day (is-night), as the paper steps over to the night */
-  --night:0;
-  --dusk:0;
+  transition:--ink var(--slow) ease,--mute var(--slow) ease;
   color:var(--ink);
-  --paper:color-mix(in oklab, color-mix(in oklab, var(--paper-day), var(--paper-dusk) calc(var(--dusk) * 100%)), var(--paper-night) calc(var(--night) * 100%));
-  --line:color-mix(in oklab, var(--line-day), var(--line-night) calc(var(--night) * 100%));
-  --hair:1px solid var(--line);
   --focus:2px solid var(--ink);
 }
+/* panned to the settings, the top bar and the name go with the view, and only the planet stays (the camera looks aside) */
+.stage > .top,.stage > .mid{opacity:calc(1 - var(--pan));translate:calc(var(--pan) * var(--aside) * -100cqw) 0}
 .stage.is-night{--ink:var(--ink-night);--mute:var(--mute-night);color-scheme:dark}
-.stage::before,.stage::after{                          /* the stars, behind the planet */
+.frame::before,.frame::after{                          /* the stars, behind the planet and the settings */
   content:"";position:absolute;inset:0;z-index:-1;
   pointer-events:none;
   opacity:calc(var(--night) * var(--night));
@@ -174,7 +172,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     radial-gradient(1px 1px at 63% 19%, color-mix(in srgb, var(--star) 60%, transparent), transparent 70%),
     radial-gradient(1px 1px at 23% 3%, color-mix(in srgb, var(--star) 60%, transparent), transparent 70%);
 }
-.stage::after{
+.frame::after{
   background-image:
     radial-gradient(1px 1px at 20% 27%, var(--star), transparent),
     radial-gradient(1.5px 1.5px at 81% 16%, var(--star), transparent),
@@ -185,7 +183,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   animation:twinkle var(--twinkle) ease-in-out infinite alternate;
 }
 @keyframes twinkle{from{opacity:calc(var(--night) * var(--night) * .25)}to{opacity:calc(var(--night) * var(--night))}}
-.frame.is-moving .stage,.frame.is-away .stage{border-radius:var(--radius-sheet)}
 @media (min-width:600px) and (min-height:600px){
   body{padding:calc(var(--u) * 5)}
   .frame{border-radius:var(--radius-frame);box-shadow:var(--shadow-frame)}
@@ -441,13 +438,16 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .tag.is-you{translate:-50% calc(var(--u) * 3)}
 .tag.is-you i{background:var(--accent)}
 
-/* ---------- the window beside the planet, as in a headset: a floating pane with a bar under it to move it by ---------- */
+/* ---------- beside the planet: the settings, on the same sky, the planet still in view on the left ---------- */
 .space{
   position:absolute;inset:0;z-index:1;
   pointer-events:none;
   touch-action:none;
-  perspective:var(--depth);
+  color:var(--ink);
+  --focus:2px solid var(--ink);
+  transition:--ink var(--slow) ease,--mute var(--slow) ease;
 }
+.stage.is-night ~ .space{--ink:var(--ink-night);--mute:var(--mute-night);color-scheme:dark}   /* by night as the stage is */
 .frame.is-away .space{pointer-events:auto}
 .peek{
   position:absolute;left:0;top:0;bottom:0;
@@ -456,47 +456,31 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   cursor:pointer;
 }
 .peek:focus-visible{outline-offset:calc(var(--u) * -2)}
-.stage.is-night ~ .space .peek{--focus:2px solid var(--ink-night)}   /* its ring is drawn over the stage's edge */
-.window{
+.window{                                             /* the screen's right-hand part, coming in with the pan */
   position:absolute;top:0;bottom:0;
-  left:calc((1 - var(--aside)) * 100% + var(--u) * 4);right:calc(var(--u) * 4);
-  display:grid;grid-template-columns:minmax(0, 1fr);align-content:center;justify-items:center;   /* the pane as wide as the window, whatever it holds */
+  left:calc((1 - var(--aside)) * 100%);right:0;
+  padding-top:max(calc(var(--u) * 4), env(safe-area-inset-top));   /* as the top bar */
+  display:grid;grid-template-columns:minmax(0, 1fr);align-content:start;
   pointer-events:none;
-  transform:translateX(calc((1 - var(--pan)) * var(--aside) * 100cqw)) translate(var(--wx, 0px), var(--wy, 0px)) rotateY(calc((1 - var(--pan)) * var(--aside-turn)));
+  transform:translateX(calc((1 - var(--pan)) * var(--aside) * 100cqw));
 }
 .window > *{pointer-events:auto}
-.window-pane{
-  width:100%;
-  aspect-ratio:3 / 4;
-  background:var(--paper);
-  border-radius:var(--radius-sheet);
-  box-shadow:var(--shadow-frame);
+.window::before{                                      /* the planet fades out under the settings, as it does under the name */
+  content:"";position:absolute;z-index:-1;
+  inset:0 0 0 calc(var(--gutter) - var(--veil));
+  background:linear-gradient(to right, transparent, var(--paper) var(--veil));
+  pointer-events:none;
 }
-.window-pane:focus-visible{outline-offset:var(--u)}
-/* the window's settings: padded and titled as a sheet is, in its rows (no rank: the name, and its switch) */
-.settings{padding:calc(var(--u) * 5) var(--gutter) calc(var(--u) * 6);container-type:inline-size}   /* the pane grows to hold them, from its 3:4 */
-.settings .sheet-title{margin-bottom:calc(var(--u) * 2)}
+.window-pane:focus-visible{outline-offset:calc(var(--u) * -1)}
+/* the settings: titled level with the top bar, in a sheet's rows (no rank: the name, and its switch) */
+.settings{padding:0 var(--gutter) calc(var(--u) * 6);container-type:inline-size}
+.settings .sheet-title{min-height:var(--tap);display:flex;align-items:center;margin-bottom:calc(var(--u) * 2)}
 .rows.is-settings li{grid-template-columns:1fr auto}
 .settings .chip-btn svg{color:var(--accent)}
 @container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name */
   .rows.is-settings li{grid-template-columns:1fr;gap:calc(var(--u) * 3)}
   .rows.is-settings li > button{justify-self:start}
 }
-.window-bar{
-  width:calc(var(--u) * 24);height:var(--tap);
-  display:grid;place-items:center;
-  cursor:grab;touch-action:none;
-}
-.window-bar::before{
-  content:'';
-  width:calc(var(--u) * 12);height:calc(var(--u) * 2);
-  border-radius:var(--pill);
-  background:var(--mute);
-  opacity:var(--dim);
-  transition:opacity var(--fast) ease;
-}
-.window-bar:hover::before,.window-bar.is-held::before{opacity:1}
-.window-bar.is-held{cursor:grabbing}
 
 /* ---------- sheet ---------- */
 .scrim{position:absolute;inset:0;z-index:5;background:var(--scrim);animation:fade-in var(--quick) ease}

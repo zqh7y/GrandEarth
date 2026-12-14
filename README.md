@@ -54,11 +54,11 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   drawing.
 - **New planet:** choose: draw the track yourself on a new planet's bare land, or let the AI make the whole planet,
   with its own road.
-- **The window beside the planet:** swipe left on the sky around the planet or on its name (or two fingers sideways on
-  a trackpad). The planet's screen steps aside, its right edge still showing on the left, and a window swings in beside
-  it, floating like an app in a VR headset; drag the bar under it to move it anywhere. It holds the settings: sound
+- **Settings beside the planet:** swipe left on the sky around the planet or on its name (or two fingers sideways on
+  a trackpad). The view pans to the right as if the screen went on: the earth stays in view on the left, fading softly
+  under the settings, which sit on the same sky (by night as well). The settings: sound
   (the same switch as the one in the corner), graphics (Auto, which makes the picture lighter when the phone slows
-  down, or held at High, Medium, Low or Lowest) and your car's paint; each is kept for next time. Tap the planet's edge,
+  down, or held at High, Medium, Low or Lowest) and your car's paint; each is kept for next time. Tap the planet,
   swipe back, or press Escape to return. A drag on the planet itself still spins it.
 - **After a race:** run again, back to the planet, a new planet, or your records.
 

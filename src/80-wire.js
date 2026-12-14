@@ -388,20 +388,27 @@ function shapeSketch(from, to, then, ms = SKETCH.shape) {
 if (roadless) drawMode(true);                    // the first time: draw your race track
 
 
-// ---------- the window beside the planet ----------
-// Swipe the sky or the name to the left and the planet's screen steps aside, its right edge still showing on the left,
-// and a window swings in beside it, as in a headset; it floats, and its bar moves it. Back: tap the planet's edge, swipe
-// it back, or Escape. Two fingers sideways on a trackpad do the same.
-const frame = $('#frame'), space = $('#space'), peek = $('#peek'), win = $('#window'), winPane = $('#windowPane'), winBar = $('#windowBar');
-const ASIDE = { go: 0.3, flick: 0.5, start: 10, lean: 1.4, rubber: 0.25, settle: 140, edge: 2, key: 4, far: 4 };   // edge, key: in the page's spacing base   // go: past this share it goes on; flick: px a ms; start: px before it is clear which way; lean: how much more sideways than up and down
-let aside = 0, away = false, swipe = null, asideT = 0, wheelHush = 0, winAt = [0, 0], winHold = null;
-const unit = () => parseFloat(getComputedStyle(stage).getPropertyValue('--u')) || 4;
+// ---------- beside the planet: the settings ----------
+// Swipe the sky or the name to the left and the view pans right, as one wide screen: the planet stays in view on the
+// left, and the settings come in beside it on the same sky. Back: tap the planet, swipe it back, or Escape. Two fingers
+// sideways on a trackpad do the same.
+const frame = $('#frame'), space = $('#space'), peek = $('#peek'), winPane = $('#windowPane');
+const ASIDE = { go: 0.3, flick: 0.5, start: 10, lean: 1.4, rubber: 0.25, settle: 140 };   // go: past this share it goes on; flick: px a ms; start: px before it is clear which way; lean: how much more sideways than up and down
+let aside = 0, away = false, swipe = null, asideT = 0, wheelHush = 0;
 const asideW = () => frame.clientWidth * (parseFloat(getComputedStyle(frame).getPropertyValue('--aside')) || 0.6);
 function canAside() { return !racing && !drawingOn && !building && !sheet.open; }
 function setAside(p, moving) {
   aside = p;
   frame.classList.toggle('is-moving', moving);
   frame.style.setProperty('--pan', p.toFixed(4));
+  if (!panRaf) panRaf = requestAnimationFrame(followPan);
+}
+// The planet's camera pans with the screen, as the style eases --pan (or the finger moves it), till it settles.
+let panRaf = 0;
+function followPan() {
+  const p = parseFloat(getComputedStyle(frame).getPropertyValue('--pan')) || 0;
+  if (view) view.lookAside(p * (parseFloat(getComputedStyle(frame).getPropertyValue('--aside')) || 0.6));
+  panRaf = Math.abs(p - aside) > 1e-4 ? requestAnimationFrame(followPan) : 0;
 }
 function goAside(on) {
   setAside(on ? 1 : 0, false);
@@ -449,7 +456,7 @@ function asideWheel(dx) {                        // past ASIDE.go it goes, and t
   setAside(p, true);
   asideT = setTimeout(() => goAside(away), ASIDE.settle * 2);   // let go short of it: back where it was
 }
-// On the window's side: a drag on the room or the planet's edge swipes back; a tap on the planet's edge goes back.
+// On the settings' side: a drag anywhere but on the settings swipes back; a tap on the planet goes back.
 space.addEventListener('pointerdown', (e) => {
   if (!away || swipe || e.target.closest('.window')) return;
   swipeStart(e.clientX, e.clientY, 1);
@@ -463,31 +470,3 @@ space.addEventListener('pointerup', (e) => { if (swipe && swipe.id === e.pointer
 space.addEventListener('pointercancel', (e) => { if (swipe && swipe.id === e.pointerId) swipeCancel(); });
 space.addEventListener('wheel', (e) => { if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); asideWheel(e.deltaX); } }, { passive: false });
 peek.addEventListener('click', () => goAside(false));
-// The window's bar: drag it, or use the arrow keys on it, and the window goes there, kept on the screen.
-function moveWindow(x, y) {
-  const W = frame.clientWidth, H = frame.clientHeight, m = ASIDE.edge * unit();
-  const left = win.offsetLeft + winPane.offsetLeft, top = win.offsetTop + winPane.offsetTop;
-  const right = left + winPane.offsetWidth, bottom = win.offsetTop + winBar.offsetTop + winBar.offsetHeight;
-  winAt = [clamp(x, m - left, W - m - right), clamp(y, m - top, H - m - bottom)];
-  win.style.setProperty('--wx', winAt[0].toFixed(1) + 'px');
-  win.style.setProperty('--wy', winAt[1].toFixed(1) + 'px');
-}
-winBar.addEventListener('pointerdown', (e) => {
-  if (!away) return;
-  e.preventDefault();
-  winBar.setPointerCapture(e.pointerId);
-  winHold = { id: e.pointerId, x: e.clientX - winAt[0], y: e.clientY - winAt[1] };
-  winBar.classList.add('is-held');
-});
-winBar.addEventListener('pointermove', (e) => { if (winHold && winHold.id === e.pointerId) moveWindow(e.clientX - winHold.x, e.clientY - winHold.y); });
-const letWindow = (e) => { if (winHold && winHold.id === e.pointerId) { winHold = null; winBar.classList.remove('is-held'); } };
-winBar.addEventListener('pointerup', letWindow);
-winBar.addEventListener('pointercancel', letWindow);
-winBar.addEventListener('keydown', (e) => {
-  const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-  if (!k) return;
-  e.preventDefault();
-  const step = ASIDE.key * unit() * (e.shiftKey ? ASIDE.far : 1);
-  moveWindow(winAt[0] + k[0] * step, winAt[1] + k[1] * step);
-});
-window.addEventListener('resize', () => moveWindow(...winAt));   // kept on the screen

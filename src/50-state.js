@@ -109,8 +109,8 @@ function onNight(k) {             // gives back how far the paper has gone to th
   const dark = smooth(0.35, 0.65, k);
   if (dark > 0.6 || dark < 0.4) stage.classList.toggle('is-night', dark > 0.6);
   const paper = stage.classList.contains('is-night') ? PAPER_NIGHT.night + (1 - PAPER_NIGHT.night) * smooth(0.4, 1, dark) : PAPER_NIGHT.day * smooth(0, 0.6, dark);
-  stage.style.setProperty('--night', paper.toFixed(3));
-  stage.style.setProperty('--dusk', clamp(1 - Math.abs(k - 0.3) / 0.3, 0, 1).toFixed(3));
+  stage.parentElement.style.setProperty('--night', paper.toFixed(3));     // on the frame: the sky beside the planet too
+  stage.parentElement.style.setProperty('--dusk', clamp(1 - Math.abs(k - 0.3) / 0.3, 0, 1).toFixed(3));
   return paperNow = paper;
 }
 function onSpin(speed) { setStatus('spin', 'Spinning', Math.round(speed * 60 / TAU) + ' rpm'); }
