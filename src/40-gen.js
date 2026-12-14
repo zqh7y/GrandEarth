@@ -1085,9 +1085,9 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const w = d * d;
       rest -= w; sum += w * (sectors[s].area === 'ocean' ? -OCEAN.deep : sectors[s].noise(p, freq)); sq += w * w;
     }
-    const wet = anyOcean(sectors) ? sectors.filter((sec) => sec.area === 'ocean').length / SECTORS : 0;
+    const wet = oceanOf(sectors, p);              // the sea sinks only the land of its own quarters (and near the poles, its share)
     if (rest > 0.001) { sum += rest * (wet ? polar(p, freq) * (1 - wet) - OCEAN.deep * wet : polar(p, freq)); sq += rest * rest; }
-    return sum / Math.sqrt(sq) - sea + (fit ? (wet ? fit(p) * (1 - oceanOf(sectors, p)) : fit(p)) : 0);
+    return sum / Math.sqrt(sq) - sea + (fit ? fit(p) * (1 - wet) : 0);
   };
   // How Japanese the land is here, 0 to 1: the quarters' kinds, each weighed by how near its middle the place is.
   const shareOf = (sectors, p, area) => {
@@ -1221,9 +1221,9 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   const features = (st, cells, r) => {
     const { P, B, K } = st, doing = new Set(cells);
     st.nat = P.map((p) => levelOf(st.sectors, p));
-    // out in the open sea (none on a planet without): the road there keeps clear of the grid, on its causeway
+    // out in the open sea (none on a planet without) the road keeps to its own strip of land, a causeway, all the way
     const open = anyOcean(st.sectors) ? P.map((p) => oceanOf(st.sectors, p) > 0.5) : null;
-    const wet = (i) => st.nat[i] < -0.04 && !(open && open[i] && nearStart(i, OCEAN.clear));
+    const wet = (i) => st.nat[i] < -0.04;
     // every stretch of road that would lie in the sea
     const runs = [];
     let s0 = 0;
@@ -1254,22 +1254,8 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       else joined.push(Object.assign({}, run));
     }
     for (const run of joined) {
-      if (open && open[wrap(run.a + (run.n >> 1))]) {
-        // Out in the open sea the whole stretch goes on bridges, however long: all of it that is being made, clear of
-        // the grid and short of the bridges kept from before, in as many bridges as those leave room for.
-        const free = (i) => doing.has(cellOf(st, i)) && !nearStart(i, BRIDGE_RAMP) && !kept.some((k) => wrap(i - k.a) <= k.n);
-        const ok = Array.from({ length: run.n }, (_, j) => free(wrap(run.a + j)));
-        const room = ok.map((_, j) => { for (let d = -OCEAN.gap; d <= OCEAN.gap; d++) { const x = j + d; if (x >= 0 && x < run.n && !ok[x]) return false; if ((x < 0 || x >= run.n) && !free(wrap(run.a + x))) return false; } return true; });
-        for (let j = 0; j < run.n;) {
-          if (!room[j]) { j++; continue; }
-          let n = 0;
-          while (j + n < run.n && room[j + n]) n++;
-          const a = wrap(run.a + j), len = arcLen(st, a, n);
-          if (len >= 0.05) { const br = { a, n, len }; st.cells[cellOf(st, a + (n >> 1))].bridges.push(br); kept.push(reach(br)); }
-          j += n;
-        }
-        continue;
-      }
+      // a stretch that reaches out into the open sea keeps to its causeway, however long: no bridges out there
+      if (open) { let sea = false; for (let j = 0; j < run.n && !sea; j++) sea = open[wrap(run.a + j)]; if (sea) continue; }
       const c = cellOf(st, run.a + (run.n >> 1)), all = reach(run);
       if (!doing.has(c) || run.len < 0.05 || run.len > 0.6 || kept.some((k) => overlaps(k, all))) continue;   // a puddle needs no bridge; a sea gets a causeway
       let plain = true;
@@ -1371,8 +1357,12 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   const across = (p, f) => norm(cross(p, f));                                            // to the left of heading f
   const offset = (p, f, x, y) => norm(add(p, add(scale(f, x), scale(across(p, f), y))));  // x ahead, y to the left
   const turnTo = (p, f) => norm(sub(f, scale(p, dot(f, p))));                             // a heading made to lie along the ground at p
-  const grow = (st, inside, part, r, holes = new Set()) => {
+  const grow = (st, within, part, r, holes = new Set()) => {
     const decor = st.decor, CELL = 0.04, SMALL = 0.02, small = new Map(), wide = [];
+    // Out in the open sea nothing is built and nothing grazes: the road's strip of land there keeps only what grows on it
+    // (planted along both verges first), and the boats and dolphins round it. `inside` is where anything may go.
+    const wild = anyOcean(st.sectors) ? (p) => oceanOf(st.sectors, p) > 0.5 : () => false;
+    const inside = (p) => within(p) && !wild(p);
     // What already stands where: small things in a hash of cells, big ones in a list.
     const cellKey = (x, y, z) => (x + 32) * 4096 + (y + 32) * 64 + (z + 32);
     const hold = (p, rad) => {
@@ -1395,8 +1385,8 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     for (const f of st.fields) for (const p of f.cover) hold(p, f.cr);
     for (const h of st.herds) for (const p of h.spots) hold(p, 0.006);
     const holeList = [...holes];
-    const fillable = (p) => inside(p) || holeList.some((g) => dot(p, g.at) > Math.cos(g.ext));
-    const somewhere = () => { for (let t = 0; t < 30; t++) { const p = unit(r); if (inside(p)) return p; } return null; };
+    const fillable = (p) => within(p) || holeList.some((g) => dot(p, g.at) > Math.cos(g.ext));
+    const somewhere = (where = inside) => { for (let t = 0; t < 30; t++) { const p = unit(r); if (where(p)) return p; } return null; };
     const ground = (p) => terrainOf(st, p);
     const offRoad = (g, rad) => g.d >= HW + rad + 0.0125 && !(g.d < HW + 0.07 && st.hill[g.i] > 0);
     const plain = (g) => g.h < 0.02 && g.v > 0.09, flat = (g) => g.h < 0.03 && g.v > 0.07;
@@ -1827,7 +1817,26 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       // grass everywhere it is green
       if (!high) for (let k = z.woods > LIFE.woods ? 1 : 2; k > 0; k--) { const at = tryAt(p0, 0.015, 0.002); if (at) plant('tuft', at.p, at.g, 0.002, 0.8 + r() * 0.6); }
     } };
-    for (let k = 0; k < FILLS; k++) stages.push(() => fill(Math.floor(N * k / FILLS), Math.floor(N * (k + 1) / FILLS)));
+    // The causeway's verges in the open sea, both sides of the road: grass and flowers, bushes, now and then a small tree.
+    const VERGE = LIFE.verge;
+    const verge = () => {
+      if (!anyOcean(st.sectors)) return;
+      for (let i = 0; i < M; i += VERGE.step) {
+        const p0 = st.P[i];
+        if (!within(p0) || !wild(p0) || st.E[i] !== 0 || nearStart(i)) continue;
+        for (const side of [-1, 1]) {
+          const roll = r(), tree = roll < VERGE.trees, rad = tree ? 0.0085 : roll < VERGE.trees + VERGE.bushes ? 0.004 : 0.002;
+          const p = norm(add(p0, scale(st.B[i], side * (HW + rad + 0.0125 + r() * (tree ? 0.004 : 0.012)))));
+          const at = tryAt(p, 0, rad);
+          if (!at) continue;
+          if (tree) plant(jpAt(at.p) ? 'sakura' : style(), at.p, at.g, rad, between(VERGE.treeS));
+          else if (rad > 0.003) plant('bush', at.p, at.g, rad, 0.6 + r() * 0.6);
+          else if (r() < VERGE.flowers) plant('flowers', at.p, at.g, 0.004, 0.8 + r() * 0.5, { c: rint(0, biome.flowers.length - 1, r) });
+          else plant('tuft', at.p, at.g, rad, 0.8 + r() * 0.6);
+        }
+      }
+    };
+    for (let k = 0; k < FILLS; k++) stages.push(() => { if (!k) verge(); fill(Math.floor(N * k / FILLS), Math.floor(N * (k + 1) / FILLS)); });
 
     /* boats: each sails or motors round a course of its own, in open water, clear of the road and of the other courses */
     const boats = st.boats, roundAt = (b, a) => {
@@ -1835,7 +1844,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       return norm(add(scale(b.p, c), scale(add(scale(e1, Math.cos(a)), scale(e2, Math.sin(a))), s)));
     };
     stages.push(() => { for (let want = many(3, 6), tries = 0; want > 0 && tries < 220 * R * R; tries++) {
-      const p = somewhere();
+      const p = somewhere(within);
       if (!p) continue;
       const g = ground(p);
       if (!g.water || g.v > -0.18) continue;
@@ -1844,7 +1853,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       let ok = true;
       for (let k = 0; k < 28 && ok; k++) {
         const q = roundAt(b, k * TAU / 28), qg = ground(q);
-        if (!inside(q) || !qg.water || qg.v > -0.07 || qg.d < HW + 0.055) ok = false;
+        if (!within(q) || !qg.water || qg.v > -0.07 || qg.d < HW + 0.055) ok = false;
       }
       if (!ok) continue;
       b.s = b.kind === 'sail' ? 1.3 + r() * 0.5 : 1.1 + r() * 0.35;
@@ -1860,7 +1869,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const sand = (g) => g.v > 0 && g.v < 0.05 && g.h < 0.005, beach = (g) => sand(g);
       for (let want = many(1, 2), tries = 0; want > 0 && tries < 24 * R * R; tries++) if (herdAt('croc', beach, sand)) want--;
       for (let want = many(1, 3), tries = 0; want > 0 && tries < 220 * R * R; tries++) {
-        const p = somewhere();
+        const p = somewhere(within);
         if (!p) continue;
         const g = ground(p);
         if (!g.water || g.v > -0.12) continue;
@@ -1869,7 +1878,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         let ok = true;
         for (let k = 0; k < 24 && ok; k++) {
           const q = roundAt(d, k * TAU / 24), qg = ground(q);
-          if (!inside(q) || !qg.water || qg.v > -0.05 || qg.d < HW + 0.05) ok = false;
+          if (!within(q) || !qg.water || qg.v > -0.05 || qg.d < HW + 0.05) ok = false;
         }
         if (!ok) continue;
         d.w = LIFE.pod.speed * (0.85 + r() * 0.3) / Math.sin(d.rho);
@@ -2103,8 +2112,8 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       return { st: Object.assign({}, cur, { sectors, decor, fields, herds }), map };
     },
     // The whole planet under the sea, for the first screen: the land of every quarter sinks deep, the road keeps its shape
-    // and goes on bridges all the way round but at the grid, and boats and dolphins fill the new sea (in steps to run
-    // one a frame). Nothing changes until the result is adopted; the land as it was is kept by whoever wants it back.
+    // on its own strip of land all the way round, with plants along it, and boats and dolphins fill the new sea (in steps
+    // to run one a frame). Nothing changes until the result is adopted; the land as it was is kept by whoever wants it back.
     flood() {
       const was = data.st, sectors = was.sectors.map((sec) => Object.assign({}, sec, { area: 'ocean' }));
       const made = Object.assign({}, was, { sectors, cells: was.cells.map(() => null), decor: [], ways: [], fields: [], herds: [], boats: [], pods: [] });

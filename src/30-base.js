@@ -53,13 +53,12 @@ const BIG = {
 // land is counted as Japan, for what grows there, past `japan` of the way.
 const COUNTRY = { forest: ROADS, japan: TOUGE, ocean: ROADS };
 const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
-// The open sea, a third kind of country: where it is, the land lies `deep` under the waves and the road crosses on bridges
-// all the way, but for the grid and `clear` samples round it, which keep a causeway. A bridge stops `gap` samples short
-// of one kept from before. On the first screen the whole planet goes under: a tsunami `high` (scene units) rolls across
-// it in `secs` seconds, its front `ahead` steep and `behind` long (along the front's direction); the land sinks, and the
-// road rises onto its bridges, over `sink` of the way behind it. The sea stays `stay` seconds, then draws back the same way
-// with a lower wave (`back` of the height).
-const OCEAN = { deep: 0.62, clear: 18, gap: 34, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, sink: 0.07, stay: 60, back: 0.4 };
+// The open sea, a third kind of country: where it is, the land lies `deep` under the waves, and the road runs all the way
+// on a strip of land of its own, a few metres of grass and sand each side, with plants along it and nothing built on it.
+// On the first screen the whole planet goes under: a tsunami `high` (scene units) rolls across it in `secs` seconds, its
+// front `ahead` steep and `behind` long (along the front's direction); the land round the road's strip sinks over `sink`
+// of the way behind it. The sea stays `stay` seconds, then draws back the same way with a lower wave (`back` of the height).
+const OCEAN = { deep: 0.62, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, sink: 0.07, stay: 60, back: 0.4 };
 // The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
 // `width` of the way across (along the front's direction, -1 to 1), a little early or late by up to `ragged` of that,
@@ -228,6 +227,9 @@ const LIFE = {
   lattice: 18400,       // places looked at over the whole planet when the land is filled in, about 0.026 apart
   woods: 0.1,           // where the forest noise is above this, there is forest
   farms: 0.14,          // where the farm noise is above this (and no forest), farmland
+  // The verges of the road's own strip of land out in the open sea: a place looked at every `step` samples on each side,
+  // a small tree there one time in so many (`trees`, of size `treeS`), a bush (`bushes`), else grass or (`flowers`) flowers.
+  verge: { step: 2, trees: 0.12, bushes: 0.26, flowers: 0.3, treeS: [0.45, 0.62] },
   // Japan's own: how many of each a quarter grows ([least, most]), how much room each takes, its size, and how far it
   // keeps (`out`) from the road; a gate over the road needs a stretch no bendier than `bend`, `clear` samples from a
   // checkpoint, and `room` round it. Bamboo grows where the woods are `deep` past their edge. The farmhouse's size.

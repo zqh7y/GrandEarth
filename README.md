@@ -17,9 +17,9 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   Watch for a while and the country slowly changes: the sea floods in and draws back, then forest turns to Japan and
   back again. A soft, ragged line sweeps across the planet over about half a minute, and as it passes, each house, tree and field shrinks away in a puff of
   leaves or petals while its Japanese (or forest) counterpart grows up in its place, and the land takes the new colours.
-  The ocean comes as a tsunami: a wave with a white crest and spray rolls across the planet, the land, houses, trees and
-  streets sink under the water behind it, and the road rises onto long bridges. For about a minute you drive over open
-  sea, past boats and dolphins; then the sea draws back the other way and the land, woods and villages rise up out of it.
+  The ocean comes as a tsunami: a wave with a white crest and spray rolls across the planet, and the land, houses, trees and
+  streets sink under the water behind it, all but the road's own strip of land. For about a minute the road runs through open
+  sea on that strip, a few metres of grass and sand each side with bushes and trees, past boats and dolphins; then the sea draws back the other way and the land, woods and villages rise up out of it.
 - **Night:** turn the planet to its night side and the whole screen goes with it: the white paper behind the planet
   warms at dusk, then turns night blue with stars, and the text turns light. At night the roads have lamps along both
   edges, windows glow, fireflies swarm along the edges of the woods, and in Japanese country paper lanterns float up into
@@ -77,7 +77,8 @@ Google's Bubblewrap tool) would point at. The icons are drawn by `tools/icons.js
   made for long drifts. Where the road crosses itself, it goes over on a bridge.
 - Three kinds of country that take turns about once a minute of driving: forest; Japanese cherry-blossom country with
   mountain-pass roads, rocky canyons to drift through, machiya villages, shrines and torii gates, pagodas, rice paddies, bamboo, koi ponds, a castle,
-  a volcano and falling petals; and open ocean, where the road runs out over the sea on bridges.
+  a volcano and falling petals; and open ocean, where the road runs through the sea on a narrow strip of land of its own,
+  grass, sand and trees each side, with nothing built out there.
 - A big little planet: the world is twice the size of the cars, roads and houses on it, so a lap is twice as long, with
   twice the bends, and the land holds four times as much.
 - Real car physics, nothing scripted: your car is a body with real momentum on four tyres. The engine drives the rear

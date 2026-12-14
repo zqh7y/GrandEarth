@@ -1834,7 +1834,7 @@
   let job = null;
   const queue = [];
   // The kind of country the AI grows: forest, then Japan's cherry blossom after a minute's driving, then the open sea
-  // with the road on bridges, then forest again.
+  // with the road on its own strip of land, then forest again.
   let areaT = 0;
   const areaEvery = +DEV.area || AREA.every;                 // for tests, #area=N turns it over every N seconds
   const AREA_ROUND = ['forest', 'japan', 'ocean'];
@@ -1969,8 +1969,8 @@
     });
   }
   // The sea comes in (toOcean) or goes back. A tsunami rolls across the planet from your left; behind it the land sinks
-  // under the waves (or rises out of them), what stood on it goes (or grows), and the road rises onto its bridges (or
-  // comes down off them), with the cars on it. All made first, a little each frame, then the front set going.
+  // under the waves (or rises out of them) all but the road's own strip, what stood on it goes (or grows), and where the
+  // road changes height (a bridge where it crosses itself) it rises or comes down, with the cars on it. All made first, a little each frame, then the front set going.
   const SPRAY = ['#ffffff', '#e4f5ff', '#a9dcf7'].map(rgb);
   function floodStart(toOcean) {
     const plan = toOcean ? cur.flood() : null, st = toOcean ? plan.st : landKept, n = BALL.verts.length;
