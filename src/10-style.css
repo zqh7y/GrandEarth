@@ -181,6 +181,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 #scene:focus-visible{outline-offset:calc(var(--u) * -2)}
 .stage.is-cut #scene{opacity:0}                      /* a blink while the camera jumps */
+/* while the page starts: the header at once; the planet, its name and the hint when the first picture is drawn */
+.stage.is-booting #scene,.stage.is-booting .info,.stage.is-booting .hint{opacity:0}
+.stage .info{transition:opacity var(--slow) ease}
 .stage.is-racing #scene{touch-action:none;cursor:default}
 .stage.is-racing #scene:focus-visible{outline:none}  /* in a race the picture is the whole screen: no frame round it */
 @media (max-height:559px){

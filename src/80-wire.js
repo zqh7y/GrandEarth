@@ -1,5 +1,6 @@
 let view = null;
 try { view = initView(); } catch (e) { view = null; if ('debug' in DEV) console.error(e); }
+if (!view) stage.classList.remove('is-booting');      // no 3D picture to wait for
 if (!view) {
   canvas.hidden = true;
   hint.hidden = true;

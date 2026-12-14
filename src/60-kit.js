@@ -9,6 +9,7 @@ function initView() {
   let DPR = Math.min(window.devicePixelRatio || 1, QUALITY.steps[qLevel].dpr);
   renderer.setPixelRatio(DPR);
   renderer.outputEncoding = T3.sRGBEncoding;
+  renderer.debug.checkShaderErrors = 'debug' in DEV;   // asking after each shader holds the start up while the GPU works; only in tests
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T3.PCFSoftShadowMap;
   renderer.setClearAlpha(0);

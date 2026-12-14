@@ -1035,12 +1035,14 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     if (flat > 0.36) w = Math.min(w, Math.ceil((0.17 + Math.asin(0.36 / flat)) * M / TAU) + st.off);
     const ic = Math.round(Math.atan2(p[2], p[0]) * M / TAU) - st.i0;
     let best = -2, bi = 0;
-    for (let j = -w; j <= w; j += 4) {
-      const i = wrap(ic + j), q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    for (let j = -w, i = wrap(ic - w); j <= w; j += 4) {          // every 4th sample in the window, then the ones round the best
+      const q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
       if (d > best) { best = d; bi = i; }
+      i += 4; if (i >= M) i -= M;
     }
-    for (const j of [bi + M - 3, bi + M - 2, bi + M - 1, bi + 1, bi + 2, bi + 3]) {
-      const i = j % M, q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    for (let k = -3, b0 = bi; k <= 3; k++) {
+      if (!k) continue;
+      const i = (b0 + M + k) % M, q = P[i], d = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
       if (d > best) { best = d; bi = i; }
     }
     const q = P[bi], t = st.T[bi], far = Math.acos(Math.min(1, best));

@@ -2898,6 +2898,7 @@
     setQuality(qLevel + 1);
     store.set('quality', qLevel);
   }
+  let booting = true;
   function frame(now) {
     const t0 = performance.now();
     const gap = (now - last) / 1000, dt = clamp(gap, 0.001, 0.05);
@@ -2936,6 +2937,7 @@
     }
     const t1 = performance.now();
     renderer.render(scene, camera);
+    if (booting) { booting = false; requestAnimationFrame(() => stage.classList.remove('is-booting')); }   // the first picture is up: let it all in
     costJs += (t1 - t0 - costJs) * 0.05; costMax = Math.max(costMax, t1 - t0); costDraw += (performance.now() - t1 - costDraw) * 0.05;
     requestAnimationFrame(frame);
   }
