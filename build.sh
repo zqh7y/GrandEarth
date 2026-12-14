@@ -1,8 +1,9 @@
 #!/bin/sh
-# Joins the source parts in src/ into the one self-contained page, index.html, and checks its script parses.
+# Joins the source parts in src/ into the one self-contained page, index.html (three.js and the fonts included, from
+# src/vendor), and checks its script parses.
 set -e
 cd "$(dirname "$0")"
-cat src/00-head.html src/10-style.css src/20-body.html src/30-base.js src/40-gen.js src/50-state.js src/60-kit.js src/70-view.js src/80-wire.js src/90-race.js > index.html
+cat src/00-head.html src/vendor/fonts.css src/10-style.css src/20-body.html src/vendor/three.min.js src/27-app.html src/30-base.js src/40-gen.js src/50-state.js src/60-kit.js src/70-view.js src/80-wire.js src/90-race.js > index.html
 node -e "
 const s = require('fs').readFileSync('index.html', 'utf8');
 new Function(s.slice(s.lastIndexOf('<script>') + 8, s.lastIndexOf('</script>')));

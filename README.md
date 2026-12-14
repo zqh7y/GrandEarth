@@ -5,8 +5,8 @@ drifting you steer yourself. Web preview of a game planned for Google Play.
 
 ## Play
 
-Open `index.html` in a browser. It is one self-contained page; it loads three.js (r128) and two fonts from public CDNs,
-so it needs a connection.
+Open `index.html` in a browser. It is one self-contained page with everything inside it (three.js r128 and the two
+fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
 
 - **First screen:** just the planet, its name, the pencil and the sound button. Drag to spin the planet, scroll or
   pinch to zoom. Zoom all the way in to ride behind your car.
@@ -78,7 +78,8 @@ so it needs a connection.
 
 ## Source
 
-The page is built from the parts in `src/`, joined in order by `build.sh` (needs Node to check the script):
+The page is built from the parts in `src/`, joined in order by `build.sh` (needs Node to check the script). three.js
+and the fonts come from `src/vendor/` and go inside the page:
 
 ```sh
 ./build.sh
