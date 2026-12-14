@@ -16,18 +16,11 @@ handbrake) at the wheel of a car exactly like yours. These scripts train it in N
    (a third of them with other cars on the road), and `node grid.js es_best.json` races four cars from a standing start, as the page does.
 4. `node embed.js es_cur.json`: writes the weights into `AI_NET` in `../src/30-base.js`; then `../build.sh`.
 
-The page drives with `es_cur.json`, the weights at the end of a 100-minute run (2,481 generations, 96 tries each),
-which did best in both checks. `bc.json` is the imitation it started from. On the test planets, against the autopilot
-it learned from:
+The car's physics were rewritten (real tyres, weight transfer, a rear-wheel-drive engine, a locking handbrake), so the
+drivers were trained again from the start: `bc.js` now copies the autopilot's handbrake as well as its steering and
+brake, and `es.js` evolves from there. The page drives with an early checkpoint of that run, which already beats the
+autopilot it copied: about 12% more road a minute, fewer wall knocks, and no put-backs. The final weights and a full
+comparison follow when the run ends.
 
-| | Autopilot | Trained AI |
-|---|---|---|
-| Road covered per minute | 13.97 | 15.46 (11% faster) |
-| Put back on the road, per minute | 0.063 | 0 |
-| Knocks on walls, per minute | 2.50 | 2.04 |
-| Bumps into other cars, per minute | 13.69 | 5.13 |
-| Steering changes per second | 12.79 | 2.58 |
-| Time spent drifting | 86% | 91% |
-
-In the four-car race from a standing start (`grid.js`): 5.68 bumps a minute against the autopilot's 7.27, 2.05 wall
-knocks per car-minute against 2.55, and no put-backs (the autopilot: 0.15 per car-minute).
+Tools for the physics work: `diag.js` counts why the autopilot gets put back on the road (settings to try go in `AUTO`
+and `CARX` as JSON), and `trace.js` prints what the autopilot does in the seconds before it leaves the road.

@@ -34,8 +34,8 @@ function train(w, data, epochs, lr) {
       for (let s = b0; s < b0 + bs; s++) {
         const [x, y] = data[s], acts = forward(w, x), out = acts[acts.length - 1];
         const st = Math.tanh(out[0]), pb = sig(out[1]), ph = sig(out[2]);
-        loss += (st - y[0]) ** 2 + 0.3 * -(y[1] * Math.log(pb + 1e-9) + (1 - y[1]) * Math.log(1 - pb + 1e-9)) + 0.1 * -Math.log(1 - ph + 1e-9);
-        let delta = Float64Array.from([2 * (st - y[0]) * (1 - st * st), 0.3 * (pb - y[1]), 0.1 * ph]);
+        loss += (st - y[0]) ** 2 + 0.3 * -(y[1] * Math.log(pb + 1e-9) + (1 - y[1]) * Math.log(1 - pb + 1e-9)) + 0.3 * -(y[2] * Math.log(ph + 1e-9) + (1 - y[2]) * Math.log(1 - ph + 1e-9));
+        let delta = Float64Array.from([2 * (st - y[0]) * (1 - st * st), 0.3 * (pb - y[1]), 0.3 * (ph - y[2])]);
         for (let n = L.length - 1; n >= 1; n--) {
           const a = acts[n - 1], o = offs[n - 1], nin = L[n - 1], nout = L[n];
           const prev = new Float64Array(nin);

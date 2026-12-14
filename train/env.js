@@ -5,7 +5,7 @@ const SRC = process.env.SRC || require('path').join(__dirname, '..', 'src');   /
 const base = fs.readFileSync(SRC + '/30-base.js', 'utf8').split('\n').filter((l) => !/document|^const \$|DEV =/.test(l)).join('\n');
 const view = fs.readFileSync(SRC + '/70-view.js', 'utf8');
 const cut = (a, b) => { const i = view.indexOf(a), j = view.indexOf(b, i); if (i < 0 || j < 0) throw new Error('cut ' + a); return view.slice(i, j); };
-const helpers = cut('  function lookAhead(st, i, v) {', '  /* Your car, which you steer');
+const helpers = cut('  function lookAhead(st, i, v) {', "  /* Every car, yours and the AI drivers'");
 const body = '';
 const car = cut('  const CAR = DRIVE.car;', '  // What steers the car:');
 const glue = 'const DEV = {};\nconst wrap = (i) => ((i % M) + M) % M;\n';
@@ -14,7 +14,7 @@ const F = new Function(base + glue + helpers + body + car + '\nreturn { newCar, 
 // planets: the road and what drives on it, nothing else
 function slim(d) {
   return { P: d.P, T: d.T, B: d.B, K: d.K, v: d.v, ds: d.ds, E: d.E, tun: d.tun, bank: d.bank, gorge: d.gorge, vmax: d.vmax, L: d.L,
-    cells: d.cells.map((c) => ({ pad: c ? c.pad : -1 })) };
+    cells: d.cells.map(() => ({})) };
 }
 let G = null;
 function planet(seed, japan) {
@@ -58,7 +58,7 @@ function episode(pilot, ep, pool, record, mix) {
         if (o.think <= 0) {
           o.think += 1 / F.AI.rate;
           const x = F.aiSee(o, st, cars, top), teach = F.autopilot(o, st, true, cars.filter((w) => w !== o));
-          record.push([x, [teach[0], teach[1] ? 1 : 0, 0]]);
+          record.push([x, [teach[0], teach[1] ? 1 : 0, teach[2] ? 1 : 0]]);
           if (teacherFor <= 0 && rand() < (mix || 0) * 0.05) teacherFor = 0.5 + rand();
           o.act = pilot === 'teacher' || teacherFor > 0 ? teach : F.aiThink(x, pilot);
         }

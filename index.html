@@ -679,6 +679,11 @@ const BIG = {
 // land is counted as Japan, for what grows there, past `japan` of the way.
 const COUNTRY = { forest: ROADS, japan: TOUGE };
 const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
+// The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
+// to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
+// `width` of the way across (along the front's direction, -1 to 1), a little early or late by up to `ragged` of that,
+// in a puff of `puff` bits.
+const MORPH = { first: 30, every: 75, secs: 36, width: 0.09, ragged: 0.5, puff: 5 };
 // Cherry petals in Japan, round your car in a race: the chance of one each puff of the trail, how far ahead and to each
 // side, how high, how fast the wind carries them across, their size, life, and how fast they fall.
 const PETALS = { chance: 0.55, ahead: 0.15, wide: 0.06, high: [0.03, 0.09], drift: 0.025, size: 0.007, life: 2.4, fall: 0.03 };
@@ -690,48 +695,44 @@ const ROAD_SHAPE = { head: 68, least: 25, lead: 0.05, level: 0.3, reach: 0.75, t
 const LANE = 0.018;   // each car's offset from the middle of the track
 // How the cars drive. Speeds are in planet radii a second, pulls in radii a second squared.
 const DRIVE = {
-  power: 0.22,        // the engine's pull from standstill; it fades toward top speed
+  power: 0.35,        // the engine's pull from standstill; it fades toward top speed
   // the speed the road is timed at (its clock, the rivals' laps): a careful driver's pull in the bends, power and brakes
   aiGrip: 0.36, aiPower: 0.15, aiBrake: 0.25,
   // a drift held this long (s) gives a boost when it ends, and held for `big` a bigger one: extra top speed (a share of
   // it), for how long
   charge: 0.45, big: 1.0, boost: { small: [0.12, 0.7], big: [0.22, 1.0] },
   rough: 0.5,         // off the road the top speed drops to this share
+  // the autopilot: how hard it steers on how far the car's turn is off the one it wants; the share of the grip it takes
+  // a bend at; and, drifting, bends tighter than `tight` (1 / radius) it takes `margin` faster and throws the car in
+  // once they ask `commit` of the tightest the tyres hold, with the handbrake if it is faster than `kick[0]`, until
+  // the car is `kick[1]` radians sideways
+  auto: { gain: 1.2, fast: 0.6, tight: 3, margin: 0, commit: 0.35, kick: [0.1, 0.2] },
   // Every car, yours and the AI drivers': a body on its tyres that goes where their grip pushes it. Its axles' distance
   // from its middle and how hard it is to turn (its radius of gyration, squared); half its length and width, wheels and
   // all, for what it hits.
   car: { a: 0.016, b: 0.017, gyr: 0.0003, half: [0.0275, 0.012],
-    // the road is slick, like oil: the most sideways pull its tyres give; their grip curve, soft (a wide slip angle before
-    // the peak) and falling well away past it, so a slide, once begun, wants to go on
-    grip: 0.42, tyre: { stiff: 5, shape: 1.45 },
+    // the road is slick, like oil: the most pull its tyres give, along and across together (a share of the weight: the
+    // grip); their grip curve: how stiff (the slip, radians, of the most grip is tan(pi / 2 / shape) / stiff), and how
+    // far it falls past the most, so a slide, once begun, wants to go on; a locked tyre's grip, sliding
+    grip: 0.42, tyre: { stiff: 6, shape: 1.6 }, locked: 0.75, rear: 0.85, curve: 4,
     // the steering: how fast it goes over (a second) standing, and from `ramp[3]` speed on, so a tap at speed only nudges
-    // the car; how fast it comes back to the middle; the front wheels' most angle (radians) and how fast they turn (radians
-    // a second); the tightest a slow car turns (1 / radius); and at speed, how much of the tyres' grip full steering asks
-    // for: a little more than they have, so a bend taken too fast runs wide
-    ramp: [5, 2.6, 8, 0.225], lock: 0.62, rate: 9, klow: 17, over: 1.12,
-    // how fast the wheels close on the turn the steering asks (a second; gripping, then in a drift), and below what speed
-    // the tyres' angles are reckoned as at that speed
-    yaw: [14, 12], floor: 0.04,
-    // load to the front for each unit of braking; how much of the rear's grip the engine's pull uses up; the throttle a
-    // driver leaves on when the front tyres cannot hold the turn; the drag with the throttle shut
-    transfer: 0.36, circle: 0.7, lift: 0.35, roll: 0.06,
+    // the car; how fast it comes back to the middle; how much of the front tyres' own travel the wheels follow (their
+    // caster, and the driver's hands), the front wheels' most angle (radians) standing, fading by `lockFade` of speed to
+    // `over` times the slip of the tyres' most grip; and how fast the wheels turn (radians a second). The tightest a slow
+    // car turns (1 / radius) and, at speed, how much of the grip a bend may ask: for the autopilot's judgement
+    ramp: [5, 2.6, 8, 0.225], caster: 0.92, lock: 0.62, lockFade: 0.05, over: 1.12, rate: 9, klow: 17,
+    // below what speed the tyres' angles are reckoned as at that speed; load to the front for each unit of braking (a
+    // share of the weight for each grip's worth of pull); how much of the rear's grip the pull along the car uses up; the
+    // drag with the throttle shut
+    floor: 0.04, transfer: 0.18, circle: 0.95, roll: 0.06, hands: { angle: 0.6, lead: 0.25, catch: 3, slack: 0.08 },
     // the brakes' pull, as a share of the grip, and how much of it the front wheels take
     brake: 0.6, front: 0.65,
-    // the rear tyres' share of their grip: in a drift, for a moment as it breaks loose, as it straightens up, under the
-    // handbrake; how fast they let go and how fast they bite again (a second); and the handbrake's pull, a share of their grip
-    rear: { slide: 0.6, kick: 0.42, kickTime: 0.14, exit: 0.9, hand: 0.3, drop: 30, back: 2.5, pull: 0.75 },
-    // a drift: it starts once the car is this fast, the steering has been past `firm` this long (s) and the tyres pull
-    // this share of their grip, or when the tail has gone this far by itself (radians) and the last drift ended `calm`
-    // seconds ago; it ends below `least` speed, or, once it has lasted `stay` seconds, when the steering no longer holds
-    // it and the angle is under `out`. Steered into, it holds an angle from the first to the second of `angle` (radians)
-    // as the steering goes from none to full, closing on it at `k` a second but turning at most `swing` faster than the
-    // travel, with the throttle at `throttle`; never more than `most` sideways. Let go, and the slide runs on for
-    // `linger` seconds at `idle` of the least angle, to the next bend; steer the other way past `flick` and the tail
-    // swings over into a drift that way (a link). All the while a steadying hand of up to `glide` of the grip puts the
-    // line where the steering asks: steered into, as tight as `tight` of the grip would turn it (tighter than gripping);
-    // let go, straight on. A slide has `push` times the engine's pull, so drifting is the quick way round
-    drift: { speed: 0.09, firm: 0.5, hard: 0.05, pull: 0.3, loose: 0.2, calm: 0.08, least: 0.05, stay: 0.25, out: 0.12, angle: [0.38, 0.7], catch: 0.15, tight: 1.5, k: 3.5, swing: 2.4, throttle: 0.85, most: 1.15,
-      linger: 1.2, idle: 0.8, flick: 0.5, glide: 0.8, push: 1.35 },
+    // the driver's foot: full throttle, easing from `ease` of rear slip (radians) over `span` down to `least`, and to `lift`
+    // while the front tyres are past their grip; how fast it moves (a second)
+    foot: { ease: 0.45, span: 0.6, least: 0.3, lift: 0.85, rate: 8 },
+    // what counts as a drift (for the eye, the boosts and the score; nothing makes one): sideways past `enter` radians,
+    // faster than `speed`, until under `out` or slower than `least`; one the other way within `link` seconds is a link
+    drift: { enter: 0.15, out: 0.08, speed: 0.09, least: 0.05, link: 0.6 },
     // the grip left on the grass; a wall's and another car's bounce and rub, and the other cars' weight against yours
     grass: 0.65, wall: { give: 0.25, rub: 0.35 }, hit: { give: 0.3, rub: 0.3, mass: 1.2 },
     // how far from the road's middle a tunnel's walls stand at the car's height, a bridge's parapets or a cutting's walls,
@@ -748,53 +749,54 @@ const DRIVE = {
 // from `traffic[0]` behind to `traffic[1]` ahead; its layers' sizes. AI_NET holds its weights, learned by driving.
 const AI = { rate: 30, bends: [0.03, 0.07, 0.12, 0.18, 0.26, 0.36], aims: [0.04, 0.09, 0.16, 0.26], traffic: [-0.04, 0.16], layers: [25, 20, 12, 3] };
 const AI_NET = [
-  3.2224,.5167,.5349,-.0786,-1.647,-.3938,.2573,.1648,.3356,.4244,-.1439,-.305,-.3482,.2821,-.0382,.1822,-.0693,.4417,
-  .1471,.1058,.2176,.1053,-.474,-.0887,-.267,.4382,.3558,-4.2204,.2733,.3476,.212,.3951,.6402,-.1684,.1151,-.9084,
-  .0662,.5126,-1.3145,.2195,-1.9438,.305,.0448,-.4227,.0823,-.0659,.2701,-.2359,.4218,-.2833,1.9473,.5862,-1.1158,
-  .0536,1.7731,-.6369,-.2653,-.1956,-.44,-.0036,.1089,-.1653,.034,-.8304,-.4492,-1.1245,-.0935,-.2147,-.1565,.0068,
-  -.0433,.2711,-2.2524,4.5798,-1.8151,.0398,-.2409,-2.9622,.1164,1.7406,-.2094,-.2017,-.002,.0087,.113,.1697,-.1549,
-  1.1179,-1.4019,.2184,-.9041,-.1131,-.0573,-.5538,.0011,.3321,-.0449,-.0341,.046,-.2681,.415,-.2912,-2.8088,-.3434,
-  3.4283,-.7278,.2998,.1906,-1.9518,-.0498,-.008,.0751,.0921,-1.4889,.8083,-1.9024,-.0405,-.341,-.4181,.2443,.0151,
-  -.3188,.1833,-.6354,.6992,-.4327,.101,-1.8783,.3408,-8.3411,.364,-.3296,-.1564,-5.8494,-.4785,-.2359,-.2479,.0455,
-  .3378,-.0249,-.2533,.3803,.349,.3443,-.1039,.0318,.5116,-.3403,.29,-.4128,-1.8514,.3773,-.779,.041,-.4652,-.2007,
-  -.2493,.0864,.2886,-.1526,.5536,.1933,-.7419,-.4868,-.5488,-.9085,.4678,-.303,-.1364,-.0094,.1914,-.0605,-.1057,
-  .0689,.0311,-.4338,.3153,-.1631,.2487,-.6985,1.3832,1.9291,-.282,.1618,-.4071,1.2614,1.6101,-2.8528,.2014,-.4384,
-  -.511,.6845,-.1098,.6708,-.1477,.1504,.0661,.0836,-.2042,-.0141,1.1267,-.0048,.353,.1257,-.0607,-.4619,-.5193,.1552,
-  .0266,.0594,.0146,-.5122,-1.526,.7419,1.4198,-1.017,.8953,-.2028,-.0648,-.2969,.2492,-.3815,-.0421,-.429,.1221,
-  -.6352,.3483,-2.368,.2154,2.6383,.014,.1308,.5209,-.3881,.0514,.5406,.2686,-.5375,-1.0602,.3125,-1.6267,-.1565,.2247,
-  -.2926,-.0776,-.0876,.3947,.9794,5.3526,.4401,-.6503,-.3897,1.5804,-.211,-.2224,.2952,.0916,.2461,.7223,.0186,.7711,
-  .5619,-.0522,.5387,.5802,.2003,-.3481,.2298,.5081,.0288,-.0471,.2851,.3778,.8393,.0213,.1266,-.734,-.6564,-.3639,
-  .0881,-.8709,-.6844,-1.0354,.7016,.5338,-.7277,.0184,.0503,.2614,-.4952,-.2993,.007,.0091,-.7083,.0992,-.5205,-.0274,
-  -1.3439,-1.5687,-.6045,1.6387,.22,-2.6454,.3645,3.0497,.3558,-.2716,.3066,.4668,-.014,.452,-.2657,.0104,-1.015,.6864,
-  -1.0015,.0398,.1177,.2591,-.1492,.2325,.0303,-1.0955,.7235,-.8128,.6816,.1589,.3032,.1603,1.6685,-.3858,-.4264,-.146,
-  .0368,-.7118,.1198,.3398,.7149,.0987,-.1836,.0944,-.3456,-.1424,.6414,.0322,.0665,.2191,.439,.273,-.1212,-1.7724,
-  .4845,-.0207,.3245,-.1429,-.2448,-.2065,.0463,.2408,-.0729,-.449,-.1765,.2596,-.3994,.5623,.1056,-.0584,.1544,.843,
-  -.1483,.2344,.1239,-.1542,-.2196,.1081,.2945,-.1354,-4.4422,-.2198,4.034,-.15,-.5231,.4437,-.0292,.0157,-.1489,
-  -.6904,-1.0255,-1.829,.3092,-1.776,.0873,-.2482,-.9232,.3015,-.0651,-.6963,-.3499,-.5029,.282,3.4896,.6067,.3455,
-  .2422,.1585,-.1151,-.8425,.4298,-.4945,.1304,-.1336,-.394,-.0398,-.7722,.2053,-.304,.0468,.0861,.1355,-.0167,.072,
-  -.107,.2029,.2651,-.5288,.7507,-.1438,-1.6866,-.6606,2.1972,-.6303,-.054,-.7129,.6295,.316,-.5407,.0161,-.4976,
-  -.6994,.1345,-1.1159,-.1876,-.0197,-.3966,-.0318,-.2272,.2016,.6602,1.2892,.798,1.3978,.2159,2.5996,-.0679,-2.3778,
-  .186,-.3837,-.3677,-1.115,.2335,.0573,.9923,-.2071,.6682,-.5403,.6214,-.1702,.0018,-.3448,.0453,-.0459,.133,.0017,
-  -.179,-.0962,.3877,.4968,3.1979,.3153,-1.441,-.5346,.0028,-2.6531,.9724,.159,.8803,-.0009,.0149,.9277,-.5246,1.3045,
-  .0871,-.1915,1.0782,.1595,.1981,.5411,.8532,-2.3238,-.6884,-1.9261,-.7383,-.3302,-.9976,.2066,.1326,2.9776,.1309,
-  -2.2876,-.115,.2033,-.7485,-.2032,-1.1274,2.7934,.2894,-2.5675,-1.1386,-.7912,-.8186,-.9169,-.1594,-.0851,-.7384,
-  .3605,-.0403,2.0014,-1.4674,-1.573,-.2987,-1.0066,.3303,-.3568,-1.1734,1.1337,.2169,-1.2099,.0969,.1048,-.1186,
-  -.3214,.4567,.2913,.1985,-.2343,-.6976,1.4464,.8294,-.6204,.4943,-.2148,-.4979,-.1126,-.3113,2.1474,-.4009,-1.1168,
-  .367,-.0339,-.4216,-.7242,-.0477,.2746,-.739,-.2255,.3842,1.3275,.7118,-1.2652,.0952,-.1299,-.6715,.6583,.1681,2.424,
-  .0622,-1.8138,-.7599,-.5625,.2032,.2057,.066,1.3548,-.8011,-.4525,-1.5284,-1.576,.235,.0715,.1779,1.7043,.7706,
-  -.2449,-.9158,-.0878,-.8374,-.032,.0872,.6519,-.0875,.3753,-1.3537,.1702,-.2224,-1.6473,.2428,.0382,-.4435,-.4156,
-  -1.6996,-.1193,-.039,-.2454,-.0236,1.5056,-.8743,-1.3746,-.2291,.464,-.4583,.5633,-.0561,-1.798,-.6407,-1.6549,.7356,
-  -1.4501,.3594,.4355,.6589,-.359,.2019,-1.5908,-.0906,-.4836,-3.1971,-.1576,.8507,1.0684,-1.1417,-2.3174,1.9599,1.766,
-  1.3237,2.43,.9511,1.6373,-.0912,.2649,2.2079,.6079,-.5709,2.5935,.1834,-.7278,2.0091,1.443,1.3002,-2.6561,.0839,
-  .3741,-.2469,-1.2574,-.776,.9385,-.2125,.7142,-.3607,-.5368,.0231,.2609,.7376,-.4376,1.3248,-.0413,.2535,-.2821,
-  -.6216,.5741,.6072,.3723,-.1022,.4725,-1.4255,-1.1534,-2.1021,-.8835,-.0172,-.0585,1.887,-.5304,-.1812,.4698,-.4794,
-  .6372,-1.3233,-1.0879,-1.1547,.9021,-1.0273,.3456,1.1673,-.1983,.6676,-.1161,.6018,.3772,.2511,.1524,.1891,.1981,
-  .1006,-.4319,-.7648,-.0232,-.7991,-.1891,.3707,1.0566,.8747,3.2791,-2.1361,-1.742,-1.296,-2.7698,-1.0423,-1.4327,
-  -.2371,.2056,-3.2257,-.384,-.1951,-3.0059,.004,.5754,-1.6809,-1.6034,-.7304,2.2657,.337,.4187,.3481,-.2302,-.3424,
-  .6969,-.3344,-.3109,-.212,-.3893,.924,-1.0456,-.5106,.3214,-.8061,-.0148,-.3321,-.1024,-.1608,-.9654,-.4916,.4998,
-  -.7966,-.1864,.055,.4795,-.401,-.1974,-.3263,.8492,.3115,-.0987,.1244,-.3185,-.331,.4082,.2593,.2501,.0938,.5465,
-  .297,.1445,-.8274,.7841,-.2813,-4.1894,-2.1856,-4.5943,.3177,.0587,-.0295,-.4148,-.4397,.3935,-.0127,-.5574,1.2188,
-  -1.1399,-.9249,-1.1186,.8535,-.5067,.3112,.2788,-1.8165,-.9917,-.4761,-.5144,-1.6356,.2654,2.087,-3.4714
+  3.1129,-.2153,-.3669,.5287,-.1516,-.2191,-.0416,-.1354,-.0307,.0754,-.0567,.1102,.2531,.1356,-.0118,-.1513,-.0339,
+  -.0842,-.2842,-.1941,-.0297,.1808,-.0649,-.1749,-.3805,-4.4552,-.6472,-.8146,.5025,.0607,-.0404,.3169,.026,-.1586,
+  -.3533,-.0269,.1921,.2764,.1713,.2761,-.0171,-.0052,-.2078,-.1449,-.2645,-.0799,.1572,.1791,-.1564,-.4816,-.2979,
+  -.0339,-.4775,-.0369,3.379,.5595,-.0077,-.3487,.2107,-.1729,-.803,.7249,-.1895,-1.2845,-.0502,-.3408,-.0181,.131,
+  .7675,.073,-.1652,.4188,.2664,.1183,.0936,-1.7536,-.759,-.7759,-1.2131,-.3711,-.1573,-.0562,.1261,.444,-.2899,.1905,
+  .8778,-.0506,-.4404,-.2358,.2482,.1362,.128,-.107,.2415,-.0167,1.0153,.1031,.1819,-.3153,.5276,.2813,-2.1241,.7161,
+  .1772,-.9281,-.2978,-.0788,.3757,-.2959,.3488,-.207,-.6299,-.4119,.5266,-1.2846,-.0236,.1154,-.5737,.2453,.0327,
+  .0178,-.7308,7.6619,-.1435,-1.1024,-.1927,-5.4653,-.2476,.5971,-.6731,-1.4497,-.3431,-.9648,.0477,-.279,-.713,-.222,
+  -.6786,.4516,-.8492,.3395,.2085,-.0542,.1666,.2001,.7973,.1957,.1036,-.1357,.0968,.5018,-1.8227,.8185,-.3448,-.9472,
+  -2.2996,.0349,.1954,-.3918,-1.0085,-.6488,.9125,-.5439,-1.6391,-.5482,-1.1114,.0842,-1.6621,-.2974,-.0293,.3344,
+  -.0275,.389,.094,.7988,.0638,.4343,-.1372,.2572,1.9011,2.9705,.2087,-.273,-.1634,-.5347,1.6748,-4.1901,1.5796,
+  -1.7414,.5965,.0142,.006,-.5191,-.2039,.0208,-1.2289,-.3275,.0096,-.4491,-.1717,-.1687,-1.3664,-.1817,.7824,.1943,
+  -.0883,-.0912,-.6585,-.4,-.55,.3719,.3722,-.9473,.3952,-1.1119,.1792,.2085,-.6644,.1001,.0194,.3853,-.2699,-.5674,
+  -.0348,-.0001,-.2179,-3.574,-1.4215,.041,-.711,.475,3.8345,-2.568,.7968,-.7034,-.6883,-.2864,-.6502,-.365,-.5231,
+  -.2995,-.0621,.1666,.0243,-.0386,.1278,.405,.3332,.4576,-.0061,-.5243,.1014,-.1498,-.1196,-.7888,-.3138,.1298,.4848,
+  -.2571,.3439,.74,-.6075,.1473,.2493,-.4623,-.4776,.264,.0288,.0626,.1466,-.6009,-3.5371,4.4239,-1.0425,.6855,-.0478,
+  -1.0064,-.1461,.6695,.9842,.8365,-.6377,-.0782,-.0851,.6828,.6033,-.2721,-.1242,-.0623,.3281,.0532,.0674,.0289,
+  -.0592,-.2243,-.4115,.8832,.4028,.5137,1.5531,-.4297,-.1717,.0799,-.1993,-.3147,-.5599,-.0899,.067,.5721,-1.4364,
+  -.2165,-.468,-.2135,.0655,-.8154,-.2192,-.0798,-.4353,-.1104,.1144,.1181,.0709,.17,.1603,-.2607,-.1113,3.3463,
+  -1.4532,-.3837,-.2962,-.4288,-.2036,.111,-.2079,-.0579,-.1514,-.4771,1.849,-.1469,1.3809,-.3446,-.0341,.9824,-.1164,
+  .2615,-.0049,.1944,-.9587,.7857,-1.216,.1111,-.9683,.009,.3151,-.549,-1.2939,-.0531,-.3218,.2158,-1.617,-.1994,.2913,
+  -1.3168,1.7108,-1.0209,-.1126,-.2817,.1821,.2568,.0432,-.1444,.135,.0361,.1296,-1.1892,-.2228,-3.716,1.5924,.3267,
+  .7027,.0509,.0981,-.9162,.5404,.7957,-.2585,.292,-1.0879,-.5722,-2.3694,-.107,.2093,-1.3225,.0365,-.0337,-.2551,
+  -.1918,-.0841,-4.2061,.1233,.1033,1.3111,-.1884,.2817,1.4741,1.1859,-.1291,.1885,-.2716,2.5828,.5862,-2.8314,1.6834,
+  1.6131,.0136,.5936,-.0556,.7521,-.0526,.0105,.0569,.284,.1737,.2081,-.3919,-.1939,.5923,.024,.4265,-1.1346,-3.9679,
+  -.5454,.1051,.0326,-2.1577,-.6649,-.1578,-.7028,-.7835,-2.0003,.456,.1984,-.3159,.1036,-.0579,.0029,-.0296,.1675,
+  .2733,-.5525,-.2893,5.6822,-.6119,-.039,-.228,.07,.7909,-1.0247,.393,-.4547,-.2067,-.079,-.7885,-.166,-.3907,.0128,
+  .046,-.0336,.0547,-.0141,-.3165,.4609,.1981,.2413,.7752,.1607,-.0176,.0736,.0529,-.2114,-.9165,.1892,.4211,-.5032,
+  .5874,.0846,-.3427,-.4814,1.4841,-.0277,-.3125,-.3077,.5513,.0944,-.1428,.1859,-.0593,.014,-.2825,-2.1778,1.6368,
+  -.1548,-.2236,.0014,.9376,-.4645,-.5454,.4673,-.2842,2.1381,-1.3447,-3.0434,.1585,2.3914,1.48,-.2999,.0431,.2464,
+  -1.8713,-1.0592,3.351,-.3029,.3612,-.2341,-.6854,.2118,1.758,-.0687,-.0029,-.2031,.4926,-2.5911,-.0273,2.2807,-.3117,
+  -1.2107,-2.6166,-.3128,-2.643,-.9321,1.6798,.1811,.0462,.054,.4576,1.8248,-1.4332,.2164,.0601,-.5666,-.7011,-.9174,
+  -.0683,1.293,-.1156,1.4044,.4328,.2202,-1.6735,1.1208,.4728,.3905,1.5961,-.3876,-1.4848,.0778,-.0164,-1.1579,1.6055,
+  .2936,-.0893,-1.3847,1.0348,.314,.0998,-.0014,.243,-2.7539,-.0544,2.5603,-.3343,.3766,2.0087,-1.1798,-1.9315,-.3013,
+  -.7793,-1.1859,1.3495,-.1518,2.7328,1.2832,1.7191,-.4275,-1.6527,-.5006,-.0088,-.6637,.8934,-.0988,.6785,.1996,
+  1.4035,.2442,-.0794,.2082,-.3065,-1.2435,.0241,-.8488,.3561,.1757,.1566,.1485,-.1478,.0292,-.1825,.2646,.1202,
+  -1.5458,-.705,-.3396,-.2594,.3813,.0793,-1.2679,.3944,.0043,.0219,-.211,.1754,-.5028,-.5718,1.3533,.0677,.73,-.9114,
+  -.6586,2.6759,.017,-.5785,.4032,.8238,.4036,-.1056,1.0513,.0253,-1.5221,.1945,-.4736,-.5386,.7966,.9646,-.2652,.1757,
+  .2912,.7168,.0421,.1086,-.0367,-.8634,-.5236,.4346,-.7519,.3294,-.2646,.3052,.1316,-.2638,1.0471,.4827,.0645,.5868,
+  .1931,-.1176,.0232,-.2872,.4438,-.0489,-.1135,-1.5595,.4188,.0863,-.1227,1.7949,-.1812,-.0124,-1.0467,-1.5919,.2724,
+  -1.4703,-.8126,.456,-.328,.1856,-.2616,-.0229,3.4565,.7537,4.6221,2.4537,-.545,.6717,2.8612,.5234,-.3662,.1791,
+  1.0075,-.0646,-3.6148,.6991,2.7533,-2.5821,-.5125,1.5484,.2831,2.311,-.4319,2.1528,.3118,.2728,-.2705,-.2989,-.171,
+  -.208,-3.3354,-.0311,.9978,-.0799,.2879,.9017,-.8894,-.2759,3.08,.2372,1.8066,-2.121,.494,1.0351,-2.2581,.4551,
+  -.6276,-2.3298,1.5879,-.4971,-.5792,.9024,1.7925,.2076,-.6967,-.7312,-.6099,-1.3344,1.0985,1.6907,-.1186,.5333,
+  -1.5255,-.9327,-.451,.2146,-1.4427,-2.0649,1.4829,.2215,.7191,.7746,1.187,-3.1539,.3095,1.4092,-.0443,.016,.0481,
+  .5543,.4123,.0821,.1367,.2825,.0879,-.8448,-.0431,-1.4108,-4.0476,-5.0566,-1.488,-1.4348,.6686,2.5923,-.4424,-.3526,
+  -1.5147,-.9466,-3.9559,-.1581,.142,.0348,2.7415,3.1055,-1.8539,2.9369,-.8553,1.6273,5.4039,2.3039,-3.4331,2.7184,
+  .8375,-.6787,-2.2854
 ];
 // The first screen's tandem, as at a drift event: a lead car and a chase car on the same line, the chase `gap` behind
 // (along the road, in planet radii). The chase goes faster by `pull` for each planet radius it is out, at most `most`
@@ -868,7 +870,7 @@ const LIFE = {
   wake: { stern: 0.016, every: { sail: 0.16, motor: 0.07 }, size: { sail: 0.011, motor: 0.016 } },   // the foam behind a boat: how far back, how often, how big
   walker: { speed: 0.0055, stride: 0.00225, bob: 0.0004 },   // people strolling along a pavement: speed, the length of a step, the lift of each step
   tractor: { size: 1.1, dust: 0.5, dustAt: 0.022 },        // drawn this big; a puff of dust this often, this high
-  smoke: { house: { every: 3.2, size: 0.026 }, factory: { every: 0.45, size: 0.034 }, camp: { every: 0.7, size: 0.014 }, volcano: { every: 1.1, size: 0.05 } },
+  smoke: { house: { every: 3.2, size: 0.016 }, factory: { every: 0.6, size: 0.02 }, camp: { every: 0.7, size: 0.012 }, volcano: { every: 1.1, size: 0.034 } },
   // now and then a wave rolls out over the sea from a point far out: how often (the first after `first` s, then every
   // `every` s give or take `jitter` of it), how fast and wide and high, how soon it is up, and over what distance it dies away
   surge: { every: 14, first: 6, jitter: 0.3, speed: 0.055, width: 0.015, height: 0.006, rise: 0.03, fade: [0.3, 0.7] }
@@ -877,7 +879,7 @@ const SEA = -0.016;    // the sea's surface, measured from the planet's radius (
 const FOAM = 0.018;    // how deep the seabed is where the shore foam ends
 const DEFAULT_SEED = 2607;
 const PLACES = ['1st', '2nd', '3rd', '4th'];
-const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), debug
+const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), morph=N (the first screen's country turns after N s and every N s after; 0: never), debug
 
 const $ = (s, root = document) => root.querySelector(s);
 const make = (tag, cls, text) => {
@@ -2068,19 +2070,23 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const hills = 0.012 * smooth(0.05, 0.3, lv) * (0.6 + 0.4 * detail(p, 12.2));
     const ridge = 1 - Math.abs(detail(p, 15));                           // sharp crests, soft valleys
     const peaks = Math.pow(smooth(0.2, 0.7, lv), 1.5) * peak * (0.4 + 0.6 * ridge * ridge) * (1 + (AREA.peaks - 1) * jp);
-    let h = (hills + peaks) * open, top = h;
+    let h = (hills + peaks) * open, top = h, tint = h;
     const over = d < 0.2 ? st.hill[i] : 0, gorge = d < CANYON.back[1] ? st.gorge[i] : 0;
+    // `tint` is the height the land is coloured by: a tunnel's hill stays green and a canyon's rims stay rock, with no
+    // snow cap on either, as the country round them is coloured.
     if (over > 0) {                               // the hill a tunnel runs under, and the cutting down to its mouths
       const mount = TUNNEL.hill * over * (1 - smooth(0.06, 0.17, d)) * (0.84 + 0.16 * detail(p, 18.6)) * smooth(0.02, 0.2, lv);
       top = Math.max(h, mount);
+      tint = Math.max(h, Math.min(mount, peak * 0.18));
       const floor = Math.min(0, st.E[i]) - 0.003;
       h = floor + (top - floor) * smooth(HW + 0.015, HW + 0.0375, d);
     } else if (gorge > 0) {                       // a canyon: the land stands high either side, and falls sheer to the road
       const mount = CANYON.high * gorge * (1 - smooth(CANYON.back[0], CANYON.back[1], d)) * (0.78 + 0.22 * detail(p, 16.3));
       top = Math.max(h, mount);
+      tint = Math.max(h, Math.min(mount, peak * 0.4));
       h = -0.003 + (top + 0.003) * smooth(CANYON.wi - 0.004, CANYON.wo, d);
     }
-    return { water: false, h, top, v: lv, d, i, jp };
+    return { water: false, h, top, tint, v: lv, d, i, jp };
   };
 
   /* what stands on the road: bridges over water, a tunnel and corner signs, worked out piece by piece */
@@ -2677,7 +2683,22 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     /* the rest of the land, place by place: forest where the woods are, a patchwork of bushes, flowers and grass on the
        meadows, rocks and pines up high */
     const N = LIFE.lattice, GOLD = Math.PI * (3 - Math.sqrt(5)), FILLS = 24;   // the lattice is filled in this many steps, one a frame in a race
-    const plant = (type, p, g, rad, s, extra) => { decor.push(Object.assign({ type, p, e: g.h, rad, yaw: r() * TAU, o: r(), s, c: rint(0, 2, r) }, extra)); hold(p, rad); };
+    // On a slope a rock sits down to the lowest ground under it, and a tree's trunk to the lowest round its foot, so
+    // nothing hangs over the downhill side.
+    const seat = (p, g, rad) => {
+      if (g.h < rockLine * 0.4) return g.h;
+      const e1 = norm(cross(p, Math.abs(p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), e2 = cross(p, e1);
+      let lo = g.h;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const q = ground(norm(add(p, add(scale(e1, a * rad), scale(e2, b * rad)))));
+        if (!q.water) lo = Math.min(lo, q.h);
+      }
+      return lo;
+    };
+    const plant = (type, p, g, rad, s, extra) => {
+      const e = type === 'rock' ? seat(p, g, rad * 0.5) : type === 'pine' || type === 'round' ? seat(p, g, rad * 0.15) : g.h;
+      decor.push(Object.assign({ type, p, e, rad, yaw: r() * TAU, o: r(), s, c: rint(0, 2, r) }, extra)); hold(p, rad);
+    };
     const tryAt = (p0, jit, rad) => {
       const p = jit ? norm(add(p0, scale(unit(r), jit))) : p0;
       if (!fillable(p) || !clear(p, rad)) return null;
@@ -2948,6 +2969,53 @@ function genPlanet(seed, drawing = null, look = 'drift') {
           ...Array.from({ length: 31 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })   // one a frame: as many as grow() has
         ]
       };
+    },
+    // The whole planet turned to the other kind of country, for the first screen's slow change: each thing that has a
+    // counterpart there becomes it where it stands (a house a machiya, a barn a farmhouse, a chapel a shrine, a lamp a
+    // stone lantern, a fountain or a factory a pagoda, a castle a Japanese castle, the trees cherry trees and bamboo but
+    // the pines up on the mountains, the crops rice), what has none there goes (the torii, the koi ponds), and the herds
+    // change kind. The road and the land stay as they are. Gives the new state and what each thing became: itself if it
+    // stays, null if it goes.
+    restyle(to) {
+      const cur = data.st, J = to === 'japan', JP = LIFE.japan, high = data.peak * 0.22, mid = (a) => (a[0] + a[1]) / 2;
+      const three = (d) => ({ c: Math.floor(d.o * 3) % 3, wc: Math.floor(d.o * 7) % 3 });
+      const into = J ? {
+        house: () => ({ type: 'jhouse' }),
+        barn: (d) => Object.assign({ type: 'jhouse', w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, lit: true }, three(d)),
+        chapel: () => ({ type: 'shrine' }),
+        fountain: () => ({ type: 'pagoda', s: JP.pagoda.square }),
+        factory: () => ({ type: 'pagoda', s: mid(JP.pagoda.s) }),
+        lamp: () => ({ type: 'lantern' }),
+        castle: () => ({ type: 'jcastle' }),
+        round: () => ({ type: 'sakura' }),
+        pine: (d) => (d.e > high ? undefined : { type: 'bamboo', s: d.s * 0.68 })
+      } : {
+        jhouse: () => ({ type: 'house' }),
+        shrine: () => ({ type: 'chapel' }),
+        pagoda: (d) => (d.g ? { type: 'fountain', s: 1 } : { type: 'factory', s: 1 }),
+        lantern: () => ({ type: 'lamp' }),
+        jcastle: () => ({ type: 'castle' }),
+        sakura: () => ({ type: 'round' }),
+        bamboo: (d) => ({ type: 'pine', s: d.s / 0.68 }),
+        roadTorii: () => null, streetTorii: () => null, koi: () => null
+      };
+      const map = new Map(), decor = [];
+      for (const d of cur.decor) {
+        const f = into[d.type], change = f ? f(d) : undefined;
+        const now = change === undefined ? d : change && Object.assign({}, d, change);
+        map.set(d, now);
+        if (now) decor.push(now);
+      }
+      const fields = cur.fields.map((f) => {
+        if (!!f.paddy === J) return f;
+        const n = J ? data.biome.japan.paddy.length : data.biome.crops.length, now = Object.assign({}, f, { paddy: J, crop: Math.floor(f.o * n) % n });
+        map.set(f, now);
+        return now;
+      });
+      const kinds = J ? { cow: 'deer', sheep: 'deer', rabbit: 'deer' } : { deer: 'cow' };
+      const herds = cur.herds.map((h) => (kinds[h.kind] ? Object.assign({}, h, { kind: kinds[h.kind] }) : h));
+      const sectors = cur.sectors.map((sec) => Object.assign({}, sec, { area: to }));
+      return { st: Object.assign({}, cur, { sectors, decor, fields, herds }), map };
     },
     adopt(next) {
       data.st = next;
@@ -3305,17 +3373,37 @@ function initView() {
     'vSurge = seaSurge / ' + f4(LIFE.surge.height) + ';',
     'vCrest = seaSwell / ' + f4(SWELL) + ';'
   ].join('\n');
+  // The country turning, on the first screen: a front sweeps the planet along uMorph.xyz, at uMorph.w along it (from
+  // the far side, -1, to the near, 1). Each piece marked going (aSide 1) shrinks into its foot as the front passes it,
+  // each marked coming (2) grows from its foot just after, one marked 3 waits, hidden, for the end, and the rest (0)
+  // stay as they are; the land takes the other country's colours (uMorphTo) as the front goes over it.
+  const morphAt = { value: new T3.Vector4(0, 1, 0, -9) }, morphTo = { value: 0 };
+  const MORPH_K = [
+    'uniform vec4 uMorph;',
+    'float morphPast(vec3 foot) {',
+    '  vec3 f = normalize(foot);',
+    '  return (uMorph.w - dot(f, uMorph.xyz)) / ' + f4(MORPH.width) + ' + (fract(sin(dot(f, vec3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5) * ' + f4(MORPH.ragged) + ';',
+    '}',
+    'float morphSize(vec3 foot, float side) {',
+    '  if (side < 0.5) return 1.0;',
+    '  if (side > 2.5) return 0.0001;',
+    '  float k = morphPast(foot);',
+    '  if (side < 1.5) { float g = clamp(k, 0.0, 1.0); return max(0.0001, 1.0 - g * g * (3.0 - 2.0 * g)); }',
+    '  float g = clamp(k - 1.0, 0.0, 1.0) - 1.0;',
+    '  return max(0.0001, 1.0 + 2.6 * g * g * g + 1.6 * g * g);',
+    '}'
+  ].join('\n');
   function lit(material, isSea) {
     material.customProgramCacheKey = () => (isSea ? 'pebble-sea' : 'pebble-land');
     material.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, tones, { uRim: rimColor, uTime: seaTime, uFoam: foamColor, uSurge: surgeFrom });
-      const given = isSea ? 'attribute float aDepth;\nvarying float vDepth;\nvarying vec3 vObj;\n' + SEA_WAVES : 'attribute vec4 aField;\nattribute float aArea;\nvarying vec4 vField;\nvarying float vArea;';
+      Object.assign(sh.uniforms, tones, { uRim: rimColor, uTime: seaTime, uFoam: foamColor, uSurge: surgeFrom, uMorph: morphAt, uMorphTo: morphTo });
+      const given = isSea ? 'attribute float aDepth;\nvarying float vDepth;\nvarying vec3 vObj;\n' + SEA_WAVES : 'attribute vec4 aField;\nattribute float aArea;\nvarying vec4 vField;\nvarying float vArea;\nuniform float uMorphTo;\n' + MORPH_K;
       const taken = isSea
         ? 'uniform float uTime;\nuniform vec4 uSurge;\nuniform mat3 normalMatrix;\nuniform vec3 uFoam;\nuniform vec3 uShallow;\nuniform vec3 uDeep;\nvarying float vDepth;\nvarying vec3 vObj;\nvarying float vSurge;\nvarying float vCrest;'
         : 'uniform vec3 uSand;\nuniform vec3 uLandA;\nuniform vec3 uLandB;\nuniform vec3 uRock;\nuniform vec3 uSnow;\nuniform float uRockAt;\nuniform float uSnowAt;\nuniform vec3 uJLandA;\nuniform vec3 uJLandB;\nvarying vec4 vField;\nvarying float vArea;';
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vBall;\n' + given)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = normalize(normalMatrix * normalize(position));\n' + (isSea ? 'vDepth = aDepth;\nvObj = position;\n' + SEA_LIFT : 'vField = aField;\nvArea = aArea;'));
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = normalize(normalMatrix * normalize(position));\n' + (isSea ? 'vDepth = aDepth;\nvObj = position;\n' + SEA_LIFT : 'vField = aField;\nvArea = mix(aArea, uMorphTo, smoothstep(0.0, 1.0, morphPast(position) - 0.5));'));
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nvarying vec3 vBall;\n' + taken)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + (isSea ? SEA_FOAM : GROUND))
@@ -3412,13 +3500,29 @@ function initView() {
         'transformed = aFoot + (transformed - aFoot) * max(0.0001, 1.0 + 2.6 * growK * growK * growK + 1.6 * growK * growK);'].join('\n'));
   });
 
+  // A piece's own model on a material marked so: footed, a baked model whose pieces carry their feet (aFoot, declared
+  // here unless `has`); else copies, each grown from its own origin.
+  const morphing = (material, footed, has) => {
+    material.defaultAttributeValues = Object.assign({}, material.defaultAttributeValues, { aSide: [0] });   // no mark: stays
+    return chain(material, footed ? (has ? 'morphF' : 'morphFd') : 'morphI', (sh) => {
+      sh.uniforms.uMorph = morphAt;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aSide;\n' + (footed && !has ? 'attribute vec3 aFoot;\n' : '') + MORPH_K)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (footed
+          ? 'transformed = aFoot + (transformed - aFoot) * morphSize(aFoot, aSide);'
+          : '#ifdef USE_INSTANCING\ntransformed *= morphSize((instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, aSide);\n#endif'));
+    });
+  };
+  // and their shadows, which change with them
+  const depthOf = (footed) => morphing(new T3.MeshDepthMaterial({ depthPacking: T3.RGBADepthPacking }), footed, false);
+  const morphDepth = { copies: depthOf(false), baked: depthOf(true) };
   const mat = {
     land: lit(std(SCENE.base, { roughness: 0.9 }), false),                          // SCENE.base: plain, under painted colours
     water: lit(std(SCENE.base, { roughness: 0.2 }), true),
     scenery: tinted(glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-windows', SCENE.windowGlow, 1.5, true)),   // shading in the model, colour per piece; windows light up at night
-    sway: tinted(blown(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-sway', SWAY)),   // the same, for trees and plants
-    rock: tinted(std(SCENE.base, { vertexColors: true, roughness: 0.9 })),   // and for rocks, which keep still (a material of their own: every copy is coloured)
-    built: growing(glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-built', SCENE.windowGlow, 1.5, true)),   // buildings, baked into one model
+    sway: morphing(tinted(blown(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-sway', SWAY)), false),   // the same, for trees and plants
+    rock: morphing(tinted(std(SCENE.base, { vertexColors: true, roughness: 0.9 })), false),   // and for rocks, which keep still (a material of their own: every copy is coloured)
+    built: morphing(growing(glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-built', SCENE.windowGlow, 1.5, true)), true, true),   // buildings, baked into one model
     walker: tinted(walking(std(SCENE.base, { vertexColors: true, roughness: 0.9 })), true),
     fire: new T3.MeshBasicMaterial({ color: col(SCENE.fire), transparent: true, opacity: 0.92 }),
     beacon: new T3.MeshBasicMaterial({ color: col(SCENE.beacon) }),
@@ -4157,13 +4261,15 @@ function initView() {
       if (only && !only[i]) continue;
       const p = BALL.verts[i], t = cur.terrainOf(st, p), j = i * 3, rr = R + t.h;
       land[j] = p[0] * rr; land[j + 1] = p[1] * rr; land[j + 2] = p[2] * rr;
-      field[i * 4] = clamp(t.v, -0.5, 0.5); field[i * 4 + 1] = t.h; area[i] = t.jp;
+      field[i * 4] = clamp(t.v, -0.5, 0.5); field[i * 4 + 1] = t.water ? t.h : t.tint; area[i] = t.jp;
       // where a tunnel's cutting takes the road below the sea's level, the sea drops away under the land
       const low = !t.water && t.h < SEA + 0.006, sr = low ? R + t.h - 0.012 : R + SEA;
       sea[j] = p[0] * sr; sea[j + 1] = p[1] * sr; sea[j + 2] = p[2] * sr;
       depth[i] = low ? Math.min(SEA - t.h, -0.02) : SEA - t.h;        // how far the seabed is under the surface
     }
   }
+  // the patches of the two greens: the darker one under the woods, the lighter over the open meadows, with some of each in both
+  const patchAt = (data, p) => data.noise(p, 10.6) * 0.5 + smooth(LIFE.woods - 0.08, LIFE.woods + 0.04, data.zoneOf(p).woods) * 0.6 - 0.15;
   function makeGround(data) {
     const n = BALL.verts.length, b = data.biome;
     ground = { land: new Float32Array(n * 3), normal: new Float32Array(n * 3), field: new Float32Array(n * 4), depth: new Float32Array(n), sea: new Float32Array(n * 3), area: new Float32Array(n) };
@@ -4171,8 +4277,7 @@ function initView() {
     for (let i = 0; i < n; i++) {
       const p = BALL.verts[i], j = i * 3;
       up[j] = p[0]; up[j + 1] = p[1]; up[j + 2] = p[2];
-      // the patches of the two greens: the darker one under the woods, the lighter over the open meadows, with some of each in both
-      ground.field[i * 4 + 2] = data.noise(p, 10.6) * 0.5 + smooth(LIFE.woods - 0.08, LIFE.woods + 0.04, data.zoneOf(p).woods) * 0.6 - 0.15;
+      ground.field[i * 4 + 2] = patchAt(data, p);
       ground.field[i * 4 + 3] = 0.96 + 0.08 * data.noise(p, 23.4);
     }
     shapeGround(data.st, 0, n);
@@ -4283,7 +4388,7 @@ function initView() {
       const pos = roofG.attributes.position, field = new Float32Array(pos.count * 4), area = new Float32Array(pos.count);
       for (let v = 0; v < pos.count; v++) {                                      // coloured as the land it continues
         const x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v), l = Math.hypot(x, y, z), p = [x / l, y / l, z / l], t = cur.terrainOf(st, p);
-        field.set([clamp(t.v, -0.5, 0.5), l - R, cur.noise(p, 10.6), 0.96 + 0.08 * cur.noise(p, 23.4)], v * 4);
+        field.set([clamp(t.v, -0.5, 0.5), t.tint, patchAt(cur, p), 0.96 + 0.08 * cur.noise(p, 23.4)], v * 4);
         area[v] = t.jp;
       }
       roofG.setAttribute('aField', new T3.BufferAttribute(field, 4));
@@ -4435,29 +4540,37 @@ function initView() {
   }
   let built = null;
   // The buildings, baked into one mesh in `parts` steps (one a frame while racing) and a last one that shows it.
-  function builtSteps(data, parts) {
+  function builtSteps(data, parts, side) {
     const items = data.decor.filter((d) => BUILT[d.type]), done = [], steps = [];
-    for (let k = 0; k < parts; k++) steps.push(() => done.push(bakeSome(items.slice(Math.floor(items.length * k / parts), Math.floor(items.length * (k + 1) / parts)))));
+    for (let k = 0; k < parts; k++) steps.push(() => done.push(bakeSome(items.slice(Math.floor(items.length * k / parts), Math.floor(items.length * (k + 1) / parts)), side)));
     steps.push(() => {
       if (built) { world.remove(built); drop(built.geometry); }
       const n = done.reduce((s, b) => s + b.n, 0), g = mine(new T3.BufferGeometry());
-      for (const [key, size] of [['position', 3], ['normal', 3], ['color', 3], ['aGlow', 1], ['aFoot', 3], ['aBorn', 1]]) {
+      for (const [key, size] of [['position', 3], ['normal', 3], ['color', 3], ['aGlow', 1], ['aFoot', 3], ['aBorn', 1], ['aSide', 1]]) {
         const all = new Float32Array(n * size);
         let at = 0;
         for (const b of done) { all.set(b[key], at); at += b.n * size; }
         g.setAttribute(key, new T3.BufferAttribute(all, size));
       }
       built = shadowed(new T3.Mesh(g, mat.built));
+      built.customDepthMaterial = morphDepth.baked;
+      built.userData.spans = [];                 // each thing's corners: [thing, first, how many]
+      let base = 0;
+      for (const b of done) { for (const sp of b.spans) built.userData.spans.push([sp[0], base + sp[1], sp[2]]); base += b.n; }
       built.frustumCulled = false;
       world.add(built);
     });
     return steps;
   }
-  function bakeSome(list) {
-    const pieces = [];
+  function bakeSome(list, side) {
+    const pieces = [], spans = [];
     let n = 0;
-    for (const d of list) for (const [g, sx, sy, sz, tint, up] of BUILT[d.type](d)) { pieces.push({ d, g, sx, sy, sz, tint, up }); n += g.attributes.position.count; }
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), colr = new Float32Array(n * 3), glow = new Float32Array(n), foot = new Float32Array(n * 3), born = new Float32Array(n);
+    for (const d of list) {
+      const from = n;
+      for (const [g, sx, sy, sz, tint, up] of BUILT[d.type](d)) { pieces.push({ d, g, sx, sy, sz, tint, up }); n += g.attributes.position.count; }
+      spans.push([d, from, n - from]);
+    }
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), colr = new Float32Array(n * 3), glow = new Float32Array(n), foot = new Float32Array(n * 3), born = new Float32Array(n), mark = new Float32Array(n);
     const m = new T3.Matrix4(), rot = new T3.Matrix4();
     let at = 0;
     for (const pc of pieces) {
@@ -4476,17 +4589,19 @@ function initView() {
         glow[at] = G && lit ? G[i] : 0;
         foot[j] = fx; foot[j + 1] = fy; foot[j + 2] = fz;
         born[at] = d.o;
+        mark[at] = side ? side(d) : 0;
       }
     }
-    return { n, position: pos, normal: nor, color: colr, aGlow: glow, aFoot: foot, aBorn: born };
+    return { n, spans, position: pos, normal: nor, color: colr, aGlow: glow, aFoot: foot, aBorn: born, aSide: mark };
   }
 
   /* trees, bushes, grass, flowers and rocks: many copies of a few models */
   const PLANTS = { pine: 'tree', round: 'tree', bush: 'bush', tuft: 'grass', flowers: 'flowers', rock: 'rock', sakura: 'blossom', bamboo: 'bamboo' };
   const SHADE = { pine: true, round: true, sakura: true, bamboo: true };   // (not rocks: their own colours would clash in the shadow pass with the plain copies of boats and tractors)
   const placed = new WeakMap();                // each piece's place, worked out once
-  function makePlants(data) {
-    if (scenery) { world.remove(scenery); sets.forEach((s) => s.mesh.dispose()); }
+  // side: each piece's mark for the country's change (see `morphing`); none, all stay
+  function makePlants(data, side) {
+    if (scenery) { world.remove(scenery); sets.forEach((s) => { s.mesh.dispose(); drop(s.mesh.geometry); }); }
     scenery = new T3.Group();
     sets = [];
     const lists = {};
@@ -4497,15 +4612,19 @@ function initView() {
       let m = placed.get(d);
       if (!m) { m = frameOf(d, d.type === 'rock' ? 0.002 : -0.002, new T3.Matrix4()); placed.set(d, m); }   // a rock's model is already half sunk
       const pal = tone[PLANTS[d.type]];
-      list.push({ m, c: Array.isArray(pal) ? pal[d.c % pal.length] : pal, o: d.o });
+      list.push({ m, c: Array.isArray(pal) ? pal[d.c % pal.length] : pal, o: d.o, d });
     }
     for (const key in lists) {
       const items = lists[key];
       if (!items.length) continue;
-      const mesh = shadowed(new T3.InstancedMesh(geo[key], key === 'rock' ? mat.rock : mat.sway, items.length), !!SHADE[key], true);
+      const g = mine(geo[key].clone());
+      g.setAttribute('aSide', new T3.InstancedBufferAttribute(Float32Array.from(items, (it) => (side ? side(it.d) : 0)), 1));
+      const mesh = shadowed(new T3.InstancedMesh(g, key === 'rock' ? mat.rock : mat.sway, items.length), !!SHADE[key], true);
+      mesh.customDepthMaterial = morphDepth.copies;
       mesh.frustumCulled = false;
       items.forEach((it, i) => mesh.setColorAt(i, it.c));
       mesh.instanceColor.needsUpdate = true;
+      if (side) items.forEach((it, i) => mesh.setMatrixAt(i, it.m));   // the change's plants stand whole: the front sizes them
       sets.push({ mesh, items });
       scenery.add(mesh);
     }
@@ -4555,7 +4674,7 @@ function initView() {
     const pool = (d, x, z, size) => pools.push({ m: frameOf(d, 0.0016, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, 0, z)).multiply(new T3.Matrix4().makeScale(size, 1, size)), o: d.o });
     for (const d of data.decor) {
       switch (d.type) {
-        case 'house': smokers.push({ at: v3(d.p).multiplyScalar(R + d.e + d.hh + d.w * 0.5), p: d.p, every: LIFE.smoke.house.every, size: LIFE.smoke.house.size, last: -Math.random() * LIFE.smoke.house.every }); break;
+        case 'house': smokers.push({ at: v3(d.p).multiplyScalar(R + d.e + d.hh + d.w * 0.5), p: d.p, d, every: LIFE.smoke.house.every, size: LIFE.smoke.house.size, last: -Math.random() * LIFE.smoke.house.every }); break;
         case 'mill': rotors.millRotor.push(hub(d, 0, 0.078, 0.014, 1.4 + d.o * 1.2)); break;
         case 'turbine': rotors.turbineRotor.push(hub(d, 0, 0.0795, 0.0046, (d.spin || 1) * 2.2)); beacons.push(spotOf(d, 0, 0.0828, -0.002)); break;
         case 'ferris': { const h = hub(d, 0, 0.051, 0, 0.18); rotors.ferrisWheel.push(h); hangs.push(h); break; }
@@ -4564,9 +4683,9 @@ function initView() {
         case 'lantern': pool(d, 0, 0, 0.03); break;
         case 'volcano': smokers.push({ at: spotOf(d, 0, 0.072, 0), p: d.p, every: LIFE.smoke.volcano.every, size: LIFE.smoke.volcano.size, last: 0, heavy: true }); break;
         case 'station': pool(d, 0, 0.006, 0.075); break;
-        case 'factory': smokers.push({ at: spotOf(d, 0.022, 0.074, -0.012), p: d.p, every: LIFE.smoke.factory.every, size: LIFE.smoke.factory.size, last: 0, heavy: true }); break;
+        case 'factory': smokers.push({ at: spotOf(d, 0.022, 0.074, -0.012), p: d.p, d, every: LIFE.smoke.factory.every, size: LIFE.smoke.factory.size, last: 0, heavy: true }); break;
         case 'campfire': fires.push({ m: frameOf(d, 0.001, new T3.Matrix4()), o: d.o }); smokers.push({ at: spotOf(d, 0, 0.012, 0), p: d.p, every: LIFE.smoke.camp.every, size: LIFE.smoke.camp.size, last: 0 }); pool(d, 0, 0, 0.05); break;
-        case 'fountain': sprays.push({ m: frameOf(d, 0, new T3.Matrix4()), o: d.o }); break;
+        case 'fountain': sprays.push({ m: frameOf(d, 0, new T3.Matrix4()), o: d.o, d }); break;
         case 'lighthouse': {
           const b = new T3.Mesh(lightBeam, beamMatL), holder = new T3.Group();
           holder.applyMatrix4(frameOf(d, 0, new T3.Matrix4()));
@@ -4622,11 +4741,11 @@ function initView() {
   /* streets and their pavements, and the fields: laid on the land as drawn */
   let paving = null, farmland = null;
   const pavingMat = std(SCENE.base, { vertexColors: true, roughness: 0.92, side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const fieldMat = chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
+  const fieldMat = morphing(chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRow;\nvarying vec2 vRow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRow = aRow;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRow;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.8 + 0.2 * smoothstep(-0.35, 0.35, sin(vRow.x * 6.2832))) * mix(0.78, 1.0, smoothstep(0.0, 0.07, vRow.y));');
-  });
+  }), true, false);
   // A street's way through the village, sampled: each point's place along it, and its heading.
   const wayFrames = (w) => {
     const n = w.pts.length, arc = [0], fw = [];
@@ -4729,17 +4848,20 @@ function initView() {
       world.add(paving);
     }
   }
-  function layFields(data) {                   // the fields: a grid over each, its crop in rows along it, its edges a little darker
+  function layFields(data, side) {             // the fields: a grid over each, its crop in rows along it, its edges a little darker
     if (farmland) { world.remove(farmland); drop(farmland.geometry); }
     farmland = null;
-    const fp = [], fc = [], fr = [], fi = [], NU = 7, NV = 5, rows = LIFE.field.rows;
+    const fp = [], fc = [], fr = [], fi = [], ff = [], fs = [], spans = [], NU = 7, NV = 5, rows = LIFE.field.rows;
     for (const f of data.fields) {
-      const left = norm(cross(f.p, f.f)), base = fp.length / 3, tint = (f.paddy ? tone.paddy : tone.crops)[f.crop], vary = 0.94 + f.o * 0.1;
+      const left = norm(cross(f.p, f.f)), base = fp.length / 3, tint = (f.paddy ? tone.paddy : tone.crops)[f.crop], vary = 0.94 + f.o * 0.1, mark = side ? side(f) : 0;
+      spans.push([f, base, (NU + 1) * (NV + 1)]);
       for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) {
         const u = i / NU * 2 - 1, v = j / NV * 2 - 1, p = norm(add(f.p, add(scale(f.f, u * f.a), scale(left, v * f.b)))), r = R + groundAt(p) + LIFE.field.lift;
         fp.push(p[0] * r, p[1] * r, p[2] * r);
         fc.push(tint[0] * vary, tint[1] * vary, tint[2] * vary);
         fr.push((v + 1) / 2 * rows, Math.min(1 - Math.abs(u), 1 - Math.abs(v)));
+        ff.push(f.p[0] * r, f.p[1] * r, f.p[2] * r);
+        fs.push(mark);
       }
       for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
         const a = base + i * (NV + 1) + j, b = a + NV + 1;
@@ -4751,9 +4873,12 @@ function initView() {
       g.setAttribute('position', new T3.Float32BufferAttribute(fp, 3));
       g.setAttribute('color', new T3.Float32BufferAttribute(fc, 3));
       g.setAttribute('aRow', new T3.Float32BufferAttribute(fr, 2));
+      g.setAttribute('aFoot', new T3.Float32BufferAttribute(ff, 3));
+      g.setAttribute('aSide', new T3.Float32BufferAttribute(fs, 1));
       g.setIndex(fi);
       g.computeVertexNormals();
       farmland = shadowed(new T3.Mesh(g, fieldMat), false, true);
+      farmland.userData.spans = spans;
       farmland.frustumCulled = false;
       world.add(farmland);
     }
@@ -5050,12 +5175,12 @@ function initView() {
       mat.fire.opacity = 0.75 + Math.random() * 0.25;
     }
     if (sprayMesh) {
-      sprays.forEach((s, i) => sprayMesh.setMatrixAt(i, m4.copy(s.m).scale(gs.set(1, (0.85 + 0.15 * Math.sin(t * 6 + i)) * grownTo(s.o), 1))));
+      sprays.forEach((s, i) => sprayMesh.setMatrixAt(i, m4.copy(s.m).scale(gs.set(1, (0.85 + 0.15 * Math.sin(t * 6 + i)) * grownTo(s.o) * morphLeft(s.d), 1))));
       sprayMesh.instanceMatrix.needsUpdate = true;
     }
     for (const bm of beams) bm.obj.rotation.y = t * bm.speed;
     if (dt > 0 && !build) for (const sm of smokers) {
-      if (t - sm.last < sm.every || !(sm.p[0] * camG.x + sm.p[1] * camG.y + sm.p[2] * camG.z > 0)) continue;
+      if (t - sm.last < sm.every || !(sm.p[0] * camG.x + sm.p[1] * camG.y + sm.p[2] * camG.z > 0) || morphLeft(sm.d) < 0.5) continue;
       sm.last = t + Math.random() * sm.every * 0.3;
       const p = sm.p, w = cross(cur.pole, p);
       emit([sm.at.x, sm.at.y, sm.at.z], [p[0] * 0.03 + w[0] * 0.035, p[1] * 0.03 + w[1] * 0.035, p[2] * 0.03 + w[2] * 0.035], SMOKE, sm.size, sm.heavy ? 2.4 : 1.7, sm.heavy ? 2 : 1.6, 0, sm.heavy ? 0.5 : 0.4);
@@ -5295,6 +5420,7 @@ function initView() {
 
   const qPrev = new T3.Quaternion();
   function showPlanet(data, bare) {            // bare: land only, ready for the AI to build on
+    morphDrop();
     if (world) {
       globe.remove(world);
       worldGeos.forEach((g) => g.dispose());
@@ -5786,6 +5912,101 @@ function initView() {
     return true;
   }
 
+  /* ---------- the first screen: the country turning, forest to Japan and back ---------- */
+  // After MORPH.first seconds on the first screen, and every MORPH.every after, the whole planet turns to the other kind
+  // of country. The new things are made beside the old, hidden, a step a frame; then a front sweeps over the planet from
+  // its far side, and as it passes, each thing that changes shrinks away in a puff while its counterpart grows where it
+  // stood, and the land's colours turn. Once the front is over, the old things are dropped and the planet is the new
+  // one. The road stays as it is. A race, or another planet, ends it at once.
+  const morphEvery = 'morph' in DEV ? +DEV.morph || Infinity : 0;     // for tests: #morph=N, every N seconds (0: never)
+  let morph = null, morphWait = morphEvery || MORPH.first;
+  const morphSpan = [-1 - MORPH.width * (1 + MORPH.ragged), 1 + MORPH.width * (2 + MORPH.ragged)];
+  const morphPastAt = (p) => { const m = morphAt.value; return (m.w - (p[0] * m.x + p[1] * m.y + p[2] * m.z)) / MORPH.width; };
+  function morphLeft(d) {                      // how much of a thing that is going is still there (1: all, or it stays)
+    if (!morph || !morph.sweep || !d || !morph.goes(d)) return 1;
+    const g = clamp(morphPastAt(d.p), 0, 1);
+    return 1 - g * g * (3 - 2 * g);
+  }
+  const morphDir = new T3.Vector3();
+  function morphStart() {
+    const to = cur.st.sectors.filter((sec) => sec.area === 'japan').length * 2 >= SECTORS ? 'forest' : 'japan';
+    const { st, map } = cur.restyle(to);
+    const next = Object.assign(Object.create(cur), { st, decor: st.decor, fields: st.fields, herds: st.herds, sectors: st.sectors });
+    const was = new Set(cur.decor.concat(cur.fields));
+    const goes = (d) => map.has(d) && map.get(d) !== d, comes = (d) => (was.has(d) ? 3 : 2);
+    const m = morph = { to, st, goes, steps: [], old: null, sweep: false, puffs: [], at: 0, pal: to === 'japan' ? PETAL : cur.biome.tree.map(rgb) };
+    m.steps.push(() => {                         // the old things marked, and set aside
+      m.old = { scenery, sets, built, farmland };
+      for (const set of sets) {
+        const a = set.mesh.geometry.attributes.aSide;
+        set.items.forEach((it, i) => { a.array[i] = goes(it.d) ? 1 : 0; });
+        a.needsUpdate = true;
+      }
+      for (const mesh of [built, farmland]) {
+        if (!mesh) continue;
+        const a = mesh.geometry.attributes.aSide;
+        for (const [d, from, n] of mesh.userData.spans) a.array.fill(goes(d) ? 1 : 0, from, from + n);
+        a.needsUpdate = true;
+      }
+      scenery = built = farmland = null; sets = [];
+    });
+    m.steps.push(() => makePlants(next, comes), ...builtSteps(next, 4, comes), () => layFields(next, comes));
+    m.steps.push(() => {                         // the front sets off from your left, a little low, and crosses the face you see
+      qG.copy(globe.quaternion).invert();
+      camG.copy(camera.position).applyQuaternion(qG).normalize();
+      const dir = morphDir.set(1, 0.4, 0).applyQuaternion(camera.quaternion).applyQuaternion(qG);
+      dir.addScaledVector(camG, -dir.dot(camG)).normalize();
+      morphAt.value.set(dir.x, dir.y, dir.z, morphSpan[0]);
+      morphTo.value = to === 'japan' ? 1 : 0;
+      const big = (d) => BUILT[d.type] || PLANTS[d.type] === 'tree' || PLANTS[d.type] === 'blossom' || PLANTS[d.type] === 'bamboo' || d.paddy !== undefined;
+      m.puffs = cur.decor.concat(cur.fields).filter((d) => goes(d) && big(d)).map((d) => [d.p[0] * dir.x + d.p[1] * dir.y + d.p[2] * dir.z, d]).sort((a, b) => a[0] - b[0]);
+      m.sweep = true;
+    });
+  }
+  function morphFrame(dt) {
+    if (!morph) {
+      morphWait -= dt;
+      if (morphWait <= 0 && cur.decor) morphStart();
+      return;
+    }
+    const m = morph;
+    if (!m.sweep) { m.steps.shift()(); return; }
+    const w = morphAt.value.w += dt * (morphSpan[1] - morphSpan[0]) / MORPH.secs;
+    while (m.at < m.puffs.length && m.puffs[m.at][0] + MORPH.width * 0.5 <= w) {      // a puff as each thing goes, where you see it
+      const d = m.puffs[m.at++][1], p = d.p;
+      camG.copy(camera.position).applyQuaternion(qG.copy(globe.quaternion).invert()).normalize();
+      if (p[0] * camG.x + p[1] * camG.y + p[2] * camG.z < 0.4) continue;                  // only where you can see it
+      const e = R + (d.e !== undefined ? d.e : groundAt(p)) + 0.008;
+      for (let k = 0; k < MORPH.puff; k++) {
+        emit([p[0] * e + jitter(0.006), p[1] * e + jitter(0.006), p[2] * e + jitter(0.006)], [p[0] * 0.05 + jitter(0.035), p[1] * 0.05 + jitter(0.035), p[2] * 0.05 + jitter(0.035)],
+          m.pal[k % m.pal.length], 0.012, 1.1, 0.6, 0.06, 0.9);
+      }
+    }
+    if (w >= morphSpan[1]) morphEnd();
+  }
+  function morphEnd() {                        // over: now, if it was not yet
+    const m = morph;
+    if (!m) return;
+    while (!m.sweep) m.steps.shift()();
+    morph = null;
+    if (m.old.scenery) world.remove(m.old.scenery);
+    m.old.sets.forEach((set) => { set.mesh.dispose(); drop(set.mesh.geometry); });
+    for (const mesh of [m.old.built, m.old.farmland]) if (mesh) { world.remove(mesh); drop(mesh.geometry); }
+    for (const a of sets.map((set) => set.mesh.geometry.attributes.aSide).concat([built, farmland].filter(Boolean).map((mesh) => mesh.geometry.attributes.aSide))) { a.array.fill(0); a.needsUpdate = true; }
+    morphAt.value.w = -9;
+    cur.adopt(m.st);
+    makeWorks(cur);
+    makeLife(cur);
+    const k = morphTo.value;                   // the land's colours, as the front left them (tunnel hills too)
+    world.traverse((o) => { const a = o.geometry && o.geometry.attributes.aArea; if (a) { a.array.fill(k); a.needsUpdate = true; } });
+    morphWait = morphEvery || MORPH.every;
+  }
+  function morphDrop() {                       // another planet: the change goes with the old one
+    morph = null;
+    morphAt.value.w = -9;
+    morphWait = morphEvery || MORPH.first;
+  }
+
   /* ---------- the sky: the sun and the moon on their rounds, and the hour on the planet ---------- */
   // The sun goes round an axis leaned off the road's pole, a little to one side of it (SKY.decl); everything is in the
   // planet's own frame, so as the planet turns, or your car drives round it, the hour where you are changes.
@@ -5945,6 +6166,7 @@ function initView() {
   let gateAt = [];                              // the samples of the road where the checkpoints stand
 
   function startRace(hooks, flying) {
+    morphEnd();
     // From the first screen the camera flies down to your car; from a restart (behind a blink) it settles in from above.
     fly = flying && !reduceMotion.matches ? { pos: camera.position.clone(), quat: camera.quaternion.clone(), fov: camera.fov, near: camera.near, far: camera.far, x: offX, y: offY, globe: globe.quaternion.clone() } : null;
     build = null; focus = null; dragId = null; spinning = false; pinch = null; showing = bareShow = false;
@@ -6051,100 +6273,89 @@ function initView() {
     const l = cross(p, v), c = Math.cos(ang), s = Math.sin(ang);
     return [v[0] * c + l[0] * s, v[1] * c + l[1] * s, v[2] * c + l[2] * s];
   };
-  /* Your car, which you steer: a body on its tyres on the planet's face. It keeps its speed and its spin, and goes
-     where the grip of its front and rear tyres pushes it, the load moving between them as it brakes and pulls. The
-     steering asks for a turn and the front wheels find it, within what the tyres can give: ask too much at speed and the
-     front washes wide. Turn hard at speed (or pull the handbrake) and the tail steps out; the front wheels then
-     countersteer to hold the angle the steering asks for, as a driver would, and the slide rubs off speed. Let the
-     steering go and the tail comes back. */
+  /* Every car, yours and the AI drivers': a body on four tyres on the planet's face, and nothing else moves it. It keeps
+     its speed and its spin; each axle's tyres push it by how far they slip, up to the grip of the load on them, the load
+     moving to the front under braking and to the back under power. The rear wheels drive, and the engine's pull uses
+     up their grip, so power in a bend steps the tail out; the handbrake locks them, and a locked tyre only slides.
+     The steering turns the front wheels away from where the front of the car is going, as a driver's hands would with
+     the wheels' caster pulling them straight: let go, and they run with the slide and the tail comes back by itself;
+     hold the turn, and the car rotates. The driver's foot is on the throttle, off it for the brakes, easing it when the
+     rear tyres slide too far. A drift is not made: it is what this does on a slick road. */
   const CAR = DRIVE.car;
-  const carTyre = (a) => Math.sin(CAR.tyre.shape * Math.atan(CAR.tyre.stiff * a));
-  const carTyreBack = (f) => Math.tan(Math.asin(clamp(f, -0.98, 0.98)) / CAR.tyre.shape) / CAR.tyre.stiff;
-  function newCar(v = 0) { return { vx: v, vy: 0, r: 0, s: 0, delta: 0, drift: 0, driftT: 0, calm: 0, hardT: 0, link: 0, flips: 0, spin: 0, rear: 1, kick: 0, th: 1, ax: 0, ay: 0, om: 0, front: 0, slip: 0, ang: 0 }; }
+  const carTyre = (a) => Math.sin(CAR.tyre.shape * Math.atan(CAR.tyre.stiff * a));    // grip used (of the most) at slip a
+  const TYRE_PEAK = Math.tan(Math.PI / 2 / CAR.tyre.shape) / CAR.tyre.stiff;             // the slip at the most grip
+  function newCar(v = 0) { return { vx: v, vy: 0, r: 0, s: 0, delta: 0, drift: 0, flips: 0, was: 0, since: 9, spin: 0, th: 1, ax: 0, ay: 0, om: 0, front: 0, slip: 0, ang: 0 }; }
   // One step in the car's own frame (x ahead, y to its left). steer: -1 to 1, left positive; brake, and hand the
   // handbrake, each on or off; top: its top speed here; grip: the share of grip under it.
   function carStep(c, dt, steer, brake, hand, top, grip) {
     const C = CAR, D = C.drift, a = C.a, b = C.b, L = a + b, I = C.gyr;
     const v = Math.hypot(c.vx, c.vy), fwd = Math.max(Math.abs(c.vx), C.floor);
+    // the steering wheel: over at ramp[0] standing to ramp[1] at speed, back at ramp[2]
     const on = Math.abs(steer) > Math.abs(c.s) && Math.sign(steer) === Math.sign(c.s || steer);
     const rate = on ? C.ramp[0] + (C.ramp[1] - C.ramp[0]) * clamp(v / C.ramp[3], 0, 1) : C.ramp[2];
     c.s += clamp(steer - c.s, -rate * dt, rate * dt);
-    const ang = v > 0.015 ? Math.atan2(-c.vy, Math.abs(c.vx)) : 0;      // how far the nose points left of where the car goes
-    // a drift begins, holds, and ends
-    c.hardT = Math.abs(c.s) > D.firm ? c.hardT + dt : 0;
-    c.calm = Math.max(0, c.calm - dt);
-    if (!c.drift) {
-      const hard = c.hardT > D.hard && v > D.speed && Math.abs(c.ay) > D.pull * C.grip * grip;
-      if ((hand && v > D.least) || hard || (!c.calm && Math.abs(c.slip) > D.loose && v > D.speed)) {
-        c.drift = Math.sign(hand || hard ? c.s || ang : ang || c.s) || 1;
-        c.kick = hand || hard ? C.rear.kickTime : 0;
-        c.driftT = 0;
-      }
-    }
-    // steered hard the other way, the tail swings over into a drift that way (a link); or, not steered into, it swung
-    // over by itself
-    const flick = c.drift !== 0 && Math.sign(c.s) === -c.drift && Math.abs(c.s) > D.flick;
-    if (flick || (c.drift && Math.sign(c.s) !== c.drift && Math.sign(ang) === -c.drift && Math.abs(ang) > D.out * 2)) {
-      c.drift = -c.drift; c.flips++; c.driftT = 0; c.link = D.linger;
-      if (flick) c.kick = C.rear.kickTime;
-    }
-    const held = c.drift !== 0 && Math.sign(c.s) === c.drift && Math.abs(c.s) > 0.2;
-    c.link = held ? D.linger : Math.max(0, c.link - dt);
-    const into = held || (c.drift !== 0 && c.link > 0 && !brake);    // let go, the slide runs on a while
-    if (c.drift) c.driftT += dt;
-    if (c.drift && (v < D.least || (c.driftT > D.stay && !into && !hand && Math.abs(ang) < D.out))) { c.drift = 0; c.calm = D.calm; c.link = 0; }
-    // the rear tyres let go in a drift, more for a moment as it breaks loose, and most under the handbrake
-    c.kick = Math.max(0, c.kick - dt);
-    // past the angle the steering holds, they bite again: on the slick road a slide runs long, but it is not a spin
-    const glide = into && !held;   // let go: the tail stays out, fading as the slide runs out, and the line is steered
-    const hold = held ? D.angle[0] + (D.angle[1] - D.angle[0]) * Math.abs(c.s) : glide ? D.angle[0] * D.idle * Math.min(1, c.link / 0.3) : 0;
-    const past = Math.abs(ang) > hold + D.catch;
-    const goal = hand ? C.rear.hand : !c.drift ? 1 : c.kick > 0 ? C.rear.kick : into && !past ? C.rear.slide : C.rear.exit;
-    c.rear += (goal - c.rear) * (1 - Math.exp(-dt * (goal < c.rear ? C.rear.drop : C.rear.back)));
-    // the throttle: full, eased while a drift is held, lifted when the front cannot hold the turn, shut for the handbrake
-    const th = hand || brake ? 0 : c.drift ? (held ? D.throttle : 1) : c.front > 1.02 ? C.lift : 1;
-    c.th += (th - c.th) * (1 - Math.exp(-dt * 8));
-    // the load on each axle, and the pull along the car
+    // the throttle: off for the brakes and the handbrake; eased as the rear tyres slide past `ease` and lifted a little
+    // when the front tyres are past their grip
+    const rs = Math.abs(c.slip), th = hand || brake ? 0 : clamp(1 - (rs - C.foot.ease) / C.foot.span, C.foot.least, 1) * (c.front > 1.1 ? C.foot.lift : 1);
+    c.th += (th - c.th) * (1 - Math.exp(-dt * C.foot.rate));
+    // the load on each axle (as a share of the car's weight, times the grip), moved by the pull along the car
     const g = C.grip * grip;
-    const nf = g * Math.max(0.1, b / L - C.transfer * c.ax), nr = g * Math.max(0.1, a / L + C.transfer * c.ax);
-    let fx = c.th * DRIVE.power * (into ? D.push : 1) * Math.max(0, 1 - (c.vx / top) * (c.vx / top)) - (c.vx > top ? (c.vx - top) * 1.6 : 0) - (1 - c.th) * C.roll * c.vx;
-    // the brakes on all four, the handbrake on the rear; the rear's share of the pull along the car uses up its grip
-    const stop = (brake ? C.brake * g : 0) + (hand ? C.rear.pull * nr : 0), stopped = Math.sign(c.vx) * Math.min(Math.abs(c.vx) / dt * 0.5, stop);
-    const back = Math.max(0, fx) + (stop ? Math.abs(stopped) * ((hand ? C.rear.pull * nr : 0) + (brake ? C.brake * g * (1 - C.front) : 0)) / stop : 0);
-    fx -= stopped;
-    const capR = nr * c.rear, latR = Math.sqrt(Math.max(0, capR * capR - (C.circle * back) ** 2));
-    const aRear = Math.atan2(c.vy - b * c.r, fwd), fyr = -latR * carTyre(aRear);
-    // the turn the steering asks for: gripping, its share of the tightest the tyres allow at this speed; in a drift,
-    // the travel's own turn and more, to bring the angle to the one the steering holds
-    // (the steadying hand turns the body as well as the travel, so the tyres need not)
-    const want = c.drift ? c.om - c.spin + clamp(D.k * (c.drift * hold - ang), -D.swing, D.swing) : c.s * Math.min(C.klow * v, C.over * g / Math.max(v, 0.025));
-    // the front wheels: the pull they must give to make that turn, and the angle that gives it
-    const thF = Math.atan2(c.vy + a * c.r, fwd);
-    const need = (I * C.yaw[c.drift ? 1 : 0] * (want - c.r) + b * fyr) / a;
-    c.front = Math.abs(need) / nf;   // over 1: more than the front tyres can give
-    const aim = clamp(thF - carTyreBack(-need / nf), -C.lock, C.lock);
-    c.delta += clamp(aim - c.delta, -C.rate * dt, C.rate * dt);
-    const fyf = -nf * carTyre(thF - c.delta), cd = Math.cos(c.delta), sd = Math.sin(c.delta);
-    // the car answers: its spin, and its speed ahead and sideways. In a drift a steadying hand turns the whole car,
-    // travel and body together (at most as fast as `glide` of the grip would), so it goes where the steering asks:
-    // steered into, as tight as `tight` of the grip; let go, as if gripping, so the slide runs on straight, at its angle
-    const FX = fx - fyf * sd, FY = fyr + fyf * cd, r0 = c.r;
-    c.spin = 0;
-    if (into) {
-      const w2 = Math.max(c.vx * c.vx + c.vy * c.vy, 1e-4), cap = D.glide * g / Math.max(Math.sqrt(w2), 0.01);
-      const ask = c.s * Math.min(C.klow * v, (held ? D.tight : C.over) * g / Math.max(v, 0.025));
-      c.spin = clamp(ask - (FY * c.vx - FX * c.vy) / w2, -cap, cap);
+    const nf = g * Math.max(0.1, b / L - C.transfer * c.ax / g), nr = g * C.rear * Math.max(0.1, a / L + C.transfer * c.ax / g);
+    // the engine, through the rear wheels; the brakes on all four, `front` of them on the front; the air and the road
+    const drive = c.th * DRIVE.power * Math.max(0, 1 - Math.pow(Math.max(c.vx, 0) / top, C.curve)) - (c.vx > top ? (c.vx - top) * 1.6 : 0);
+    const bk = brake ? C.brake * g : 0, sx = Math.sign(c.vx), slowF = Math.min(Math.abs(c.vx) / dt * 0.5, bk * C.front), slowR = Math.min(Math.abs(c.vx) / dt * 0.5, bk * (1 - C.front));
+    const drag = C.roll * c.vx * (1 - c.th);
+    // the rear tyres: rolling, their grip shared between the pull along the car and across it; locked, sliding
+    const rvx = c.vx, rvy = c.vy - b * c.r, aRear = Math.atan2(rvy, fwd);
+    const ang = v > 0.015 ? -aRear : 0;         // how far the car is sideways: its tail out to the right, for a drift to the left
+    let fxr, fyr;
+    if (hand && v > 0.005) {
+      const sp = Math.hypot(rvx, rvy) || 1, f = C.locked * nr;
+      fxr = -f * rvx / sp; fyr = -f * rvy / sp;
+    } else {
+      const want = drive - sx * slowR, cap = nr;
+      fxr = clamp(want, -cap, cap);                                   // more than that spins (or locks) the wheels
+      fyr = -Math.sqrt(Math.max(0, cap * cap - (C.circle * fxr) ** 2)) * carTyre(aRear);
     }
-    c.r += dt * (a * fyf * cd - b * fyr) / I;
-    if (Math.abs(ang) > D.most) c.r += (c.om - c.spin - Math.sign(ang) * 2 - c.r) * (1 - Math.exp(-dt * 10));   // never right round
+    fxr -= drag;
+    // the front wheels: the steering turns them as far as the tightest turn the tyres can hold at this speed needs, and
+    // the slip of their most grip times `over` on top (faded in up to `lockFade` of speed), at most `lock`; the caster
+    // and the driver's hands turn them with the slide, so they keep pointing about where the car goes
+    const thF = Math.atan2(c.vy + a * c.r, fwd);
+    const reach = Math.min(C.lock, Math.atan(L * Math.min(C.klow, g / Math.max(v * v, 1e-4))) + TYRE_PEAK * C.over * Math.min(1, v / C.lockFade));
+    // and the driver's hands catch the slide: past the angle the steering asks for (`hands.angle` at full), or the
+    // other way past `slack`, seen up to `lead` seconds ahead (less when the car is nearly straight), they turn the
+    // wheels out of it
+    const Hd = C.hands, tgt = c.s * Hd.angle, seen = ang + Hd.lead * Math.min(1, Math.abs(ang) / Hd.slack) * (ang - c.ang) / dt;
+    const past = seen - clamp(seen, Math.min(0, tgt) - (tgt < 0 ? 0 : Hd.slack), Math.max(0, tgt) + (tgt > 0 ? 0 : Hd.slack));
+    const aim = clamp(C.caster * aRear + c.s * reach - Hd.catch * past, -C.lock, C.lock);
+    c.delta += clamp(aim - c.delta, -C.rate * dt, C.rate * dt);
+    const aF = thF - c.delta, fxf = -sx * slowF, latF = Math.sqrt(Math.max(0, nf * nf - fxf * fxf));
+    const fyf = -latF * carTyre(aF), cd = Math.cos(c.delta), sd = Math.sin(c.delta);
+    c.front = Math.abs(aF) / TYRE_PEAK;   // over 1: the front tyres are past their grip
+    // the car answers: its spin, and its speed ahead and sideways
+    const FX = fxr + fxf * cd - fyf * sd, FY = fyr + fyf * cd + fxf * sd, r0 = c.r;
+    c.r += dt * (a * (fyf * cd + fxf * sd) - b * fyr) / I;
     const vx = c.vx;
     c.vx += dt * (FX + c.vy * r0);
     c.vy += dt * (FY - vx * r0);
     const v2 = Math.max(c.vx * c.vx + c.vy * c.vy, 1e-4);
-    c.om = (v2 > 1e-3 ? (FY * c.vx - FX * c.vy) / v2 : c.r) + c.spin;   // how fast the travel turns
+    c.om = v2 > 1e-3 ? (FY * c.vx - FX * c.vy) / v2 : c.r;   // how fast the travel turns
     c.ax += (FX - c.ax) * (1 - Math.exp(-dt * 8));
     c.ay += (c.om * Math.sqrt(v2) - c.ay) * (1 - Math.exp(-dt * 12));
     c.slip = aRear; c.ang = ang;
+    // what the car is doing, for the eye and the score: sideways past `enter`, fast enough, it is drifting, until it is
+    // under `out`; a drift the other way within `link` seconds of the last is a link
+    c.since += dt;
+    if (!c.drift) {
+      if (Math.abs(ang) > D.enter && v > D.speed) {
+        c.drift = Math.sign(ang);
+        if (c.was && c.drift !== c.was && c.since < D.link) c.flips++;
+      }
+    } else if (Math.abs(ang) < D.out || v < D.least || Math.sign(ang) !== c.drift) {
+      c.was = c.drift; c.since = 0; c.drift = 0;
+      if (Math.abs(ang) > D.enter && v > D.speed) { c.drift = Math.sign(ang); c.flips++; }    // straight over into the other way
+    }
   }
   // The car rolls on along the planet's face for dt, its heading carried with it and turned by its spin.
   function carMove(o, dt) {
@@ -6180,27 +6391,28 @@ function initView() {
     }
     return blow;
   }
-  // The autopilot, for tests and for your car once the clock has run out: it steers for a point down the road as a
-  // person would, and brakes when the bend coming up is too tight for its speed.
-  // drifter: it comes into the tight bends faster, throws the car in with full steering and holds the slide. It passes
-  // the cars in front (others: each with u and lat) on the side away from them.
+  // The autopilot, for tests, for the AI drivers' first lessons and for your car once the clock has run out: it steers
+  // for a point down the road as a person would, more when the car turns less than that asks and less when it turns
+  // more, and brakes when the bend coming up is too tight for its speed. drifter: it comes into the tight bends faster
+  // and throws the car in with full steering and a pull on the handbrake, so the tail goes. It passes the cars in front (others: each with u and
+  // lat) on the side away from them.
   function autopilot(o, st, drifter, others = []) {
-    const c = o.car, v = Math.hypot(c.vx, c.vy), ahead = lookAhead(st, o.i, v + 0.05);
+    const c = o.car, v = Math.hypot(c.vx, c.vy), ahead = lookAhead(st, o.i, v + 0.05), P = DRIVE.auto;
     let line = clamp(ahead.bend * 0.001125, -0.015, 0.015);
     for (const x of others) {
       const gap = (wrap(x.u - o.u + M / 2) - M / 2) * st.ds[o.i];
       if (gap > -0.075 && gap < 0.175 && Math.abs(x.lat - o.lat) < 0.0375) line = x.lat > 0 ? -0.0225 : 0.0225;
     }
     const need = pursue(st, o.i, v, line, o);
-    const cap = Math.min(CAR.klow, CAR.over * CAR.grip / Math.max(v * v, 0.000625)), tight = Math.abs(ahead.peak) > 7;
-    let steer;
-    if (c.drift) steer = Math.sign(need) === c.drift && Math.abs(need) * v > Math.abs(c.om) * 0.9 ? c.drift
-      : Math.sign(need) === -c.drift && Math.abs(need) > cap * (drifter && tight ? 0.45 : 0.7) ? -c.drift          // swing over into the next bend
-      : Math.sign(need) === -c.drift && Math.abs(need) > 2 ? -c.drift * 0.45 : 0;
-    else if (drifter && tight && Math.abs(need) > cap * 0.45) steer = Math.sign(need);
-    else steer = clamp(need / cap * 1.1, -1, 1);
-    const margin = drifter && tight ? 0.045 : 0.015;
-    return [steer, v > Math.sqrt(CAR.grip * 0.92 / Math.max(Math.abs(ahead.peak), 1)) + margin, false];
+    const most = Math.min(CAR.klow, CAR.grip / Math.max(v * v, 0.000625)), turns = v > 0.02 ? c.om / v : need;
+    const tight = drifter && Math.abs(ahead.peak) > P.tight;
+    let steer = clamp((need + P.gain * (need - turns)) / most, -1, 1), hand = false;
+    if (tight && Math.abs(need) > most * P.commit) {
+      steer = Math.sign(need);
+      hand = v > P.kick[0] && c.ang * steer < P.kick[1];          // a pull on the handbrake starts the slide
+    }
+    const safe = Math.sqrt(CAR.grip * P.fast / Math.max(Math.abs(ahead.peak), 1)) + (tight ? P.margin : 0);
+    return [steer, v > safe && !hand, hand];
   }
   /* ---------- the AI drivers: a small neural network at the wheel of the same car as yours ----------
      It drives by the same rules, on the same tyres, with the same brakes and handbrake, the same walls and the same
@@ -6683,6 +6895,7 @@ function initView() {
   function menuFrame(dt, now, calm) {
     const dragging = dragId !== null;
     if (build) stepBuild(dt, now);
+    if (cur && !build && !bareShow && !calm) morphFrame(dt);
     const steered = build && build.phase === 'road' && !dragging && now >= quietUntil;
 
     if (focus) {
@@ -6859,6 +7072,8 @@ function initView() {
       for (const q of quarters) { const pl = cur.plan(q, area); pl.steps.forEach((f) => f()); cur.adopt(pl.st); }
       showPlanet(cur, false);
     },
+    morphGo(w) { if (!morph) morphStart(); while (!morph.sweep) morph.steps.shift()(); morphAt.value.w = w; if (w >= morphSpan[1]) morphEnd(); },   // for tests: the front put at w
+    morphed() { return { on: !!morph, sweep: !!(morph && morph.sweep), front: +morphAt.value.w.toFixed(3), wait: +morphWait.toFixed(1), japan: cur.st.sectors.filter((sec) => sec.area === 'japan').length, types: cur.decor.reduce((o, d) => ((o[d.type] = (o[d.type] || 0) + 1), o), {}), paddies: cur.fields.filter((f) => f.paddy).length, herds: cur.herds.map((h) => h.kind).join(','), sets: sets.length, kids: world.children.length }; },   // for tests
     show() { const a = cumAt(car.u) - cumAt(car.me.u); return { t: car.t, apart: a - cur.L * Math.round(a / cur.L), ai: [car.lat, car.car.ang, car.v], me: [car.me.lat, car.me.car.ang, car.me.v] }; },   // for tests
     hourTo(h) { const g = hourAt(trackAt(car.parked).p); heav.th += (h - g.hour) * Math.PI / 12; sunAt(0); },   // for tests
     zoomTo(z, now) { zoomGoal = clamp(z, 0, zoomCap()); if (now) zoom = zoomGoal; },   // for tests

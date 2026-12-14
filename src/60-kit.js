@@ -134,17 +134,37 @@ function initView() {
     'vSurge = seaSurge / ' + f4(LIFE.surge.height) + ';',
     'vCrest = seaSwell / ' + f4(SWELL) + ';'
   ].join('\n');
+  // The country turning, on the first screen: a front sweeps the planet along uMorph.xyz, at uMorph.w along it (from
+  // the far side, -1, to the near, 1). Each piece marked going (aSide 1) shrinks into its foot as the front passes it,
+  // each marked coming (2) grows from its foot just after, one marked 3 waits, hidden, for the end, and the rest (0)
+  // stay as they are; the land takes the other country's colours (uMorphTo) as the front goes over it.
+  const morphAt = { value: new T3.Vector4(0, 1, 0, -9) }, morphTo = { value: 0 };
+  const MORPH_K = [
+    'uniform vec4 uMorph;',
+    'float morphPast(vec3 foot) {',
+    '  vec3 f = normalize(foot);',
+    '  return (uMorph.w - dot(f, uMorph.xyz)) / ' + f4(MORPH.width) + ' + (fract(sin(dot(f, vec3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5) * ' + f4(MORPH.ragged) + ';',
+    '}',
+    'float morphSize(vec3 foot, float side) {',
+    '  if (side < 0.5) return 1.0;',
+    '  if (side > 2.5) return 0.0001;',
+    '  float k = morphPast(foot);',
+    '  if (side < 1.5) { float g = clamp(k, 0.0, 1.0); return max(0.0001, 1.0 - g * g * (3.0 - 2.0 * g)); }',
+    '  float g = clamp(k - 1.0, 0.0, 1.0) - 1.0;',
+    '  return max(0.0001, 1.0 + 2.6 * g * g * g + 1.6 * g * g);',
+    '}'
+  ].join('\n');
   function lit(material, isSea) {
     material.customProgramCacheKey = () => (isSea ? 'pebble-sea' : 'pebble-land');
     material.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, tones, { uRim: rimColor, uTime: seaTime, uFoam: foamColor, uSurge: surgeFrom });
-      const given = isSea ? 'attribute float aDepth;\nvarying float vDepth;\nvarying vec3 vObj;\n' + SEA_WAVES : 'attribute vec4 aField;\nattribute float aArea;\nvarying vec4 vField;\nvarying float vArea;';
+      Object.assign(sh.uniforms, tones, { uRim: rimColor, uTime: seaTime, uFoam: foamColor, uSurge: surgeFrom, uMorph: morphAt, uMorphTo: morphTo });
+      const given = isSea ? 'attribute float aDepth;\nvarying float vDepth;\nvarying vec3 vObj;\n' + SEA_WAVES : 'attribute vec4 aField;\nattribute float aArea;\nvarying vec4 vField;\nvarying float vArea;\nuniform float uMorphTo;\n' + MORPH_K;
       const taken = isSea
         ? 'uniform float uTime;\nuniform vec4 uSurge;\nuniform mat3 normalMatrix;\nuniform vec3 uFoam;\nuniform vec3 uShallow;\nuniform vec3 uDeep;\nvarying float vDepth;\nvarying vec3 vObj;\nvarying float vSurge;\nvarying float vCrest;'
         : 'uniform vec3 uSand;\nuniform vec3 uLandA;\nuniform vec3 uLandB;\nuniform vec3 uRock;\nuniform vec3 uSnow;\nuniform float uRockAt;\nuniform float uSnowAt;\nuniform vec3 uJLandA;\nuniform vec3 uJLandB;\nvarying vec4 vField;\nvarying float vArea;';
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vBall;\n' + given)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = normalize(normalMatrix * normalize(position));\n' + (isSea ? 'vDepth = aDepth;\nvObj = position;\n' + SEA_LIFT : 'vField = aField;\nvArea = aArea;'));
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBall = normalize(normalMatrix * normalize(position));\n' + (isSea ? 'vDepth = aDepth;\nvObj = position;\n' + SEA_LIFT : 'vField = aField;\nvArea = mix(aArea, uMorphTo, smoothstep(0.0, 1.0, morphPast(position) - 0.5));'));
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nvarying vec3 vBall;\n' + taken)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + (isSea ? SEA_FOAM : GROUND))
@@ -241,13 +261,29 @@ function initView() {
         'transformed = aFoot + (transformed - aFoot) * max(0.0001, 1.0 + 2.6 * growK * growK * growK + 1.6 * growK * growK);'].join('\n'));
   });
 
+  // A piece's own model on a material marked so: footed, a baked model whose pieces carry their feet (aFoot, declared
+  // here unless `has`); else copies, each grown from its own origin.
+  const morphing = (material, footed, has) => {
+    material.defaultAttributeValues = Object.assign({}, material.defaultAttributeValues, { aSide: [0] });   // no mark: stays
+    return chain(material, footed ? (has ? 'morphF' : 'morphFd') : 'morphI', (sh) => {
+      sh.uniforms.uMorph = morphAt;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aSide;\n' + (footed && !has ? 'attribute vec3 aFoot;\n' : '') + MORPH_K)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (footed
+          ? 'transformed = aFoot + (transformed - aFoot) * morphSize(aFoot, aSide);'
+          : '#ifdef USE_INSTANCING\ntransformed *= morphSize((instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, aSide);\n#endif'));
+    });
+  };
+  // and their shadows, which change with them
+  const depthOf = (footed) => morphing(new T3.MeshDepthMaterial({ depthPacking: T3.RGBADepthPacking }), footed, false);
+  const morphDepth = { copies: depthOf(false), baked: depthOf(true) };
   const mat = {
     land: lit(std(SCENE.base, { roughness: 0.9 }), false),                          // SCENE.base: plain, under painted colours
     water: lit(std(SCENE.base, { roughness: 0.2 }), true),
     scenery: tinted(glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-windows', SCENE.windowGlow, 1.5, true)),   // shading in the model, colour per piece; windows light up at night
-    sway: tinted(blown(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-sway', SWAY)),   // the same, for trees and plants
-    rock: tinted(std(SCENE.base, { vertexColors: true, roughness: 0.9 })),   // and for rocks, which keep still (a material of their own: every copy is coloured)
-    built: growing(glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-built', SCENE.windowGlow, 1.5, true)),   // buildings, baked into one model
+    sway: morphing(tinted(blown(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-sway', SWAY)), false),   // the same, for trees and plants
+    rock: morphing(tinted(std(SCENE.base, { vertexColors: true, roughness: 0.9 })), false),   // and for rocks, which keep still (a material of their own: every copy is coloured)
+    built: morphing(growing(glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.85 }), 'pebble-built', SCENE.windowGlow, 1.5, true)), true, true),   // buildings, baked into one model
     walker: tinted(walking(std(SCENE.base, { vertexColors: true, roughness: 0.9 })), true),
     fire: new T3.MeshBasicMaterial({ color: col(SCENE.fire), transparent: true, opacity: 0.92 }),
     beacon: new T3.MeshBasicMaterial({ color: col(SCENE.beacon) }),

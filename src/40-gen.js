@@ -1057,19 +1057,23 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const hills = 0.012 * smooth(0.05, 0.3, lv) * (0.6 + 0.4 * detail(p, 12.2));
     const ridge = 1 - Math.abs(detail(p, 15));                           // sharp crests, soft valleys
     const peaks = Math.pow(smooth(0.2, 0.7, lv), 1.5) * peak * (0.4 + 0.6 * ridge * ridge) * (1 + (AREA.peaks - 1) * jp);
-    let h = (hills + peaks) * open, top = h;
+    let h = (hills + peaks) * open, top = h, tint = h;
     const over = d < 0.2 ? st.hill[i] : 0, gorge = d < CANYON.back[1] ? st.gorge[i] : 0;
+    // `tint` is the height the land is coloured by: a tunnel's hill stays green and a canyon's rims stay rock, with no
+    // snow cap on either, as the country round them is coloured.
     if (over > 0) {                               // the hill a tunnel runs under, and the cutting down to its mouths
       const mount = TUNNEL.hill * over * (1 - smooth(0.06, 0.17, d)) * (0.84 + 0.16 * detail(p, 18.6)) * smooth(0.02, 0.2, lv);
       top = Math.max(h, mount);
+      tint = Math.max(h, Math.min(mount, peak * 0.18));
       const floor = Math.min(0, st.E[i]) - 0.003;
       h = floor + (top - floor) * smooth(HW + 0.015, HW + 0.0375, d);
     } else if (gorge > 0) {                       // a canyon: the land stands high either side, and falls sheer to the road
       const mount = CANYON.high * gorge * (1 - smooth(CANYON.back[0], CANYON.back[1], d)) * (0.78 + 0.22 * detail(p, 16.3));
       top = Math.max(h, mount);
+      tint = Math.max(h, Math.min(mount, peak * 0.4));
       h = -0.003 + (top + 0.003) * smooth(CANYON.wi - 0.004, CANYON.wo, d);
     }
-    return { water: false, h, top, v: lv, d, i, jp };
+    return { water: false, h, top, tint, v: lv, d, i, jp };
   };
 
   /* what stands on the road: bridges over water, a tunnel and corner signs, worked out piece by piece */
@@ -1666,7 +1670,22 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     /* the rest of the land, place by place: forest where the woods are, a patchwork of bushes, flowers and grass on the
        meadows, rocks and pines up high */
     const N = LIFE.lattice, GOLD = Math.PI * (3 - Math.sqrt(5)), FILLS = 24;   // the lattice is filled in this many steps, one a frame in a race
-    const plant = (type, p, g, rad, s, extra) => { decor.push(Object.assign({ type, p, e: g.h, rad, yaw: r() * TAU, o: r(), s, c: rint(0, 2, r) }, extra)); hold(p, rad); };
+    // On a slope a rock sits down to the lowest ground under it, and a tree's trunk to the lowest round its foot, so
+    // nothing hangs over the downhill side.
+    const seat = (p, g, rad) => {
+      if (g.h < rockLine * 0.4) return g.h;
+      const e1 = norm(cross(p, Math.abs(p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), e2 = cross(p, e1);
+      let lo = g.h;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const q = ground(norm(add(p, add(scale(e1, a * rad), scale(e2, b * rad)))));
+        if (!q.water) lo = Math.min(lo, q.h);
+      }
+      return lo;
+    };
+    const plant = (type, p, g, rad, s, extra) => {
+      const e = type === 'rock' ? seat(p, g, rad * 0.5) : type === 'pine' || type === 'round' ? seat(p, g, rad * 0.15) : g.h;
+      decor.push(Object.assign({ type, p, e, rad, yaw: r() * TAU, o: r(), s, c: rint(0, 2, r) }, extra)); hold(p, rad);
+    };
     const tryAt = (p0, jit, rad) => {
       const p = jit ? norm(add(p0, scale(unit(r), jit))) : p0;
       if (!fillable(p) || !clear(p, rad)) return null;
@@ -1937,6 +1956,53 @@ function genPlanet(seed, drawing = null, look = 'drift') {
           ...Array.from({ length: 31 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })   // one a frame: as many as grow() has
         ]
       };
+    },
+    // The whole planet turned to the other kind of country, for the first screen's slow change: each thing that has a
+    // counterpart there becomes it where it stands (a house a machiya, a barn a farmhouse, a chapel a shrine, a lamp a
+    // stone lantern, a fountain or a factory a pagoda, a castle a Japanese castle, the trees cherry trees and bamboo but
+    // the pines up on the mountains, the crops rice), what has none there goes (the torii, the koi ponds), and the herds
+    // change kind. The road and the land stay as they are. Gives the new state and what each thing became: itself if it
+    // stays, null if it goes.
+    restyle(to) {
+      const cur = data.st, J = to === 'japan', JP = LIFE.japan, high = data.peak * 0.22, mid = (a) => (a[0] + a[1]) / 2;
+      const three = (d) => ({ c: Math.floor(d.o * 3) % 3, wc: Math.floor(d.o * 7) % 3 });
+      const into = J ? {
+        house: () => ({ type: 'jhouse' }),
+        barn: (d) => Object.assign({ type: 'jhouse', w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, lit: true }, three(d)),
+        chapel: () => ({ type: 'shrine' }),
+        fountain: () => ({ type: 'pagoda', s: JP.pagoda.square }),
+        factory: () => ({ type: 'pagoda', s: mid(JP.pagoda.s) }),
+        lamp: () => ({ type: 'lantern' }),
+        castle: () => ({ type: 'jcastle' }),
+        round: () => ({ type: 'sakura' }),
+        pine: (d) => (d.e > high ? undefined : { type: 'bamboo', s: d.s * 0.68 })
+      } : {
+        jhouse: () => ({ type: 'house' }),
+        shrine: () => ({ type: 'chapel' }),
+        pagoda: (d) => (d.g ? { type: 'fountain', s: 1 } : { type: 'factory', s: 1 }),
+        lantern: () => ({ type: 'lamp' }),
+        jcastle: () => ({ type: 'castle' }),
+        sakura: () => ({ type: 'round' }),
+        bamboo: (d) => ({ type: 'pine', s: d.s / 0.68 }),
+        roadTorii: () => null, streetTorii: () => null, koi: () => null
+      };
+      const map = new Map(), decor = [];
+      for (const d of cur.decor) {
+        const f = into[d.type], change = f ? f(d) : undefined;
+        const now = change === undefined ? d : change && Object.assign({}, d, change);
+        map.set(d, now);
+        if (now) decor.push(now);
+      }
+      const fields = cur.fields.map((f) => {
+        if (!!f.paddy === J) return f;
+        const n = J ? data.biome.japan.paddy.length : data.biome.crops.length, now = Object.assign({}, f, { paddy: J, crop: Math.floor(f.o * n) % n });
+        map.set(f, now);
+        return now;
+      });
+      const kinds = J ? { cow: 'deer', sheep: 'deer', rabbit: 'deer' } : { deer: 'cow' };
+      const herds = cur.herds.map((h) => (kinds[h.kind] ? Object.assign({}, h, { kind: kinds[h.kind] }) : h));
+      const sectors = cur.sectors.map((sec) => Object.assign({}, sec, { area: to }));
+      return { st: Object.assign({}, cur, { sectors, decor, fields, herds }), map };
     },
     adopt(next) {
       data.st = next;

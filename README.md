@@ -14,10 +14,13 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   tandem like a drift event: neither keeps to a lane of its own; one leads and the other chases close behind on the
   same line, drifting at the same angle without touching, and every so often they swap places. The planet turns to
   keep them in its middle (spin it yourself and it waits a few seconds before it follows them again).
+  Watch for a while and the country slowly changes, forest to Japan and back: a soft, ragged line sweeps across the
+  planet over about half a minute, and as it passes, each house, tree and field shrinks away in a puff of leaves or
+  petals while its Japanese (or forest) counterpart grows up in its place, and the land takes the new colours.
 - **Race:** tap the planet (or press Enter). The camera keeps your car in the middle of the picture, clear of your thumbs. Hold the left
   or right half of the screen to steer (or the arrow keys, A and D). Turn at speed
   and the tail steps out into a drift: keep steering into the bend to hold the slide and tighten the line. Let go and
-  the slide runs on, straight, to the next bend; hold the other side and the car swings over into a drift that way.
+  the car gathers itself up out of the slide; flick to the other side and it swings over into a drift that way.
   Each drift you end or swing out of gives a boost. Hold both halves (or the down arrow, S) to brake; Space is the
   handbrake. Reach each checkpoint before the clock runs out. P or Escape pauses (and the phone's Back button, in the
   installed app; leaving the app pauses too, and the sound sleeps until you are back).
@@ -59,19 +62,23 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   a volcano and falling petals.
 - A big little planet: the world is twice the size of the cars, roads and houses on it, so a lap is twice as long, with
   twice the bends, and the land holds four times as much.
-- Driving on a slick road, like oil: your car is a body on four soft tyres with real momentum. It slides even in an
-  ordinary bend, the tail steps out easily and the grip comes back slowly, the brakes bite less, and the body floats
-  on its springs. A countersteer assist holds the drift angle you ask for, and a steadying hand keeps a drift's line
-  where you steer it, so the slides stay catchable. Drifting is the quick way round: the cars are sideways about nine
-  tenths of the time.
+- Real car physics, nothing scripted: your car is a body with real momentum on four tyres. The engine drives the rear
+  wheels and pulls less as it nears top speed; the weight shifts forward as you brake and back as you speed up; each
+  tyre grips up to a limit and then slides, sharing its grip between turning and braking. Turn hard at speed and the
+  lighter, looser rear lets go into a drift; the driver's hands catch it with countersteer, as a real driver's do, and
+  the throttle foot eases off when the slide gets big. The handbrake locks the rear wheels. How far the car slides, the
+  speed it keeps and how soon it straightens all come out of the tyres. A gentle touch makes a gentle turn, held full
+  steering a long drift of about 40 degrees.
 - Car-shaped collisions: a corner that clips a wall or another car turns your car, and knocks theirs aside.
 - Trained AI drivers: every AI car is a small neural network at the wheel of a car exactly like yours (same tyres,
   same walls, same bumps). It sees its speed and slide, where it is on the road, the bends and the road ahead, the
-  walls, and the nearest car. It learned first by copying a drifting autopilot, then by evolution on 26 planets for
-  100 minutes. Against that autopilot it is 11% faster, bumps other cars less than half as often, never needs putting
-  back on the road, steers five times more smoothly, and drifts 91% of the time. See `train/`.
+  walls, and the nearest car. It learned to drive the new physics first by copying an autopilot (handbrake included),
+  then by evolution on many planets. Against that autopilot it is about 12% faster, hits the walls less, never needs
+  putting back on the road, and drifts a little over half the time. See `train/`.
 - AI rivals, bridges and tunnels, villages with people, animals, boats, a sun and moon with day and night
   that change as you drive round the planet.
+- A tidy world: the hill over a tunnel is a grassy hill coloured like the land round it, a canyon's rims are rock with
+  no snow on them, rocks and trees sit down into a slope instead of hanging over it, and chimney smoke stays small.
 - Wildlife and traffic in the air: crocodiles basking on sandy beaches (they run if a car comes close), pods of
   dolphins out at sea that swim with their fins showing and take turns leaping clear with a splash, and three planes:
   two little propeller planes and an airliner with a vapour trail above the clouds. They are drawn last, so a planet

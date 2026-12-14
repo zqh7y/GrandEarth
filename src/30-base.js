@@ -53,6 +53,11 @@ const BIG = {
 // land is counted as Japan, for what grows there, past `japan` of the way.
 const COUNTRY = { forest: ROADS, japan: TOUGE };
 const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
+// The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
+// to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
+// `width` of the way across (along the front's direction, -1 to 1), a little early or late by up to `ragged` of that,
+// in a puff of `puff` bits.
+const MORPH = { first: 30, every: 75, secs: 36, width: 0.09, ragged: 0.5, puff: 5 };
 // Cherry petals in Japan, round your car in a race: the chance of one each puff of the trail, how far ahead and to each
 // side, how high, how fast the wind carries them across, their size, life, and how fast they fall.
 const PETALS = { chance: 0.55, ahead: 0.15, wide: 0.06, high: [0.03, 0.09], drift: 0.025, size: 0.007, life: 2.4, fall: 0.03 };
@@ -64,48 +69,44 @@ const ROAD_SHAPE = { head: 68, least: 25, lead: 0.05, level: 0.3, reach: 0.75, t
 const LANE = 0.018;   // each car's offset from the middle of the track
 // How the cars drive. Speeds are in planet radii a second, pulls in radii a second squared.
 const DRIVE = {
-  power: 0.22,        // the engine's pull from standstill; it fades toward top speed
+  power: 0.35,        // the engine's pull from standstill; it fades toward top speed
   // the speed the road is timed at (its clock, the rivals' laps): a careful driver's pull in the bends, power and brakes
   aiGrip: 0.36, aiPower: 0.15, aiBrake: 0.25,
   // a drift held this long (s) gives a boost when it ends, and held for `big` a bigger one: extra top speed (a share of
   // it), for how long
   charge: 0.45, big: 1.0, boost: { small: [0.12, 0.7], big: [0.22, 1.0] },
   rough: 0.5,         // off the road the top speed drops to this share
+  // the autopilot: how hard it steers on how far the car's turn is off the one it wants; the share of the grip it takes
+  // a bend at; and, drifting, bends tighter than `tight` (1 / radius) it takes `margin` faster and throws the car in
+  // once they ask `commit` of the tightest the tyres hold, with the handbrake if it is faster than `kick[0]`, until
+  // the car is `kick[1]` radians sideways
+  auto: { gain: 1.2, fast: 0.6, tight: 3, margin: 0, commit: 0.35, kick: [0.1, 0.2] },
   // Every car, yours and the AI drivers': a body on its tyres that goes where their grip pushes it. Its axles' distance
   // from its middle and how hard it is to turn (its radius of gyration, squared); half its length and width, wheels and
   // all, for what it hits.
   car: { a: 0.016, b: 0.017, gyr: 0.0003, half: [0.0275, 0.012],
-    // the road is slick, like oil: the most sideways pull its tyres give; their grip curve, soft (a wide slip angle before
-    // the peak) and falling well away past it, so a slide, once begun, wants to go on
-    grip: 0.42, tyre: { stiff: 5, shape: 1.45 },
+    // the road is slick, like oil: the most pull its tyres give, along and across together (a share of the weight: the
+    // grip); their grip curve: how stiff (the slip, radians, of the most grip is tan(pi / 2 / shape) / stiff), and how
+    // far it falls past the most, so a slide, once begun, wants to go on; a locked tyre's grip, sliding
+    grip: 0.42, tyre: { stiff: 6, shape: 1.6 }, locked: 0.75, rear: 0.85, curve: 4,
     // the steering: how fast it goes over (a second) standing, and from `ramp[3]` speed on, so a tap at speed only nudges
-    // the car; how fast it comes back to the middle; the front wheels' most angle (radians) and how fast they turn (radians
-    // a second); the tightest a slow car turns (1 / radius); and at speed, how much of the tyres' grip full steering asks
-    // for: a little more than they have, so a bend taken too fast runs wide
-    ramp: [5, 2.6, 8, 0.225], lock: 0.62, rate: 9, klow: 17, over: 1.12,
-    // how fast the wheels close on the turn the steering asks (a second; gripping, then in a drift), and below what speed
-    // the tyres' angles are reckoned as at that speed
-    yaw: [14, 12], floor: 0.04,
-    // load to the front for each unit of braking; how much of the rear's grip the engine's pull uses up; the throttle a
-    // driver leaves on when the front tyres cannot hold the turn; the drag with the throttle shut
-    transfer: 0.36, circle: 0.7, lift: 0.35, roll: 0.06,
+    // the car; how fast it comes back to the middle; how much of the front tyres' own travel the wheels follow (their
+    // caster, and the driver's hands), the front wheels' most angle (radians) standing, fading by `lockFade` of speed to
+    // `over` times the slip of the tyres' most grip; and how fast the wheels turn (radians a second). The tightest a slow
+    // car turns (1 / radius) and, at speed, how much of the grip a bend may ask: for the autopilot's judgement
+    ramp: [5, 2.6, 8, 0.225], caster: 0.92, lock: 0.62, lockFade: 0.05, over: 1.12, rate: 9, klow: 17,
+    // below what speed the tyres' angles are reckoned as at that speed; load to the front for each unit of braking (a
+    // share of the weight for each grip's worth of pull); how much of the rear's grip the pull along the car uses up; the
+    // drag with the throttle shut
+    floor: 0.04, transfer: 0.18, circle: 0.95, roll: 0.06, hands: { angle: 0.6, lead: 0.25, catch: 3, slack: 0.08 },
     // the brakes' pull, as a share of the grip, and how much of it the front wheels take
     brake: 0.6, front: 0.65,
-    // the rear tyres' share of their grip: in a drift, for a moment as it breaks loose, as it straightens up, under the
-    // handbrake; how fast they let go and how fast they bite again (a second); and the handbrake's pull, a share of their grip
-    rear: { slide: 0.6, kick: 0.42, kickTime: 0.14, exit: 0.9, hand: 0.3, drop: 30, back: 2.5, pull: 0.75 },
-    // a drift: it starts once the car is this fast, the steering has been past `firm` this long (s) and the tyres pull
-    // this share of their grip, or when the tail has gone this far by itself (radians) and the last drift ended `calm`
-    // seconds ago; it ends below `least` speed, or, once it has lasted `stay` seconds, when the steering no longer holds
-    // it and the angle is under `out`. Steered into, it holds an angle from the first to the second of `angle` (radians)
-    // as the steering goes from none to full, closing on it at `k` a second but turning at most `swing` faster than the
-    // travel, with the throttle at `throttle`; never more than `most` sideways. Let go, and the slide runs on for
-    // `linger` seconds at `idle` of the least angle, to the next bend; steer the other way past `flick` and the tail
-    // swings over into a drift that way (a link). All the while a steadying hand of up to `glide` of the grip puts the
-    // line where the steering asks: steered into, as tight as `tight` of the grip would turn it (tighter than gripping);
-    // let go, straight on. A slide has `push` times the engine's pull, so drifting is the quick way round
-    drift: { speed: 0.09, firm: 0.5, hard: 0.05, pull: 0.3, loose: 0.2, calm: 0.08, least: 0.05, stay: 0.25, out: 0.12, angle: [0.38, 0.7], catch: 0.15, tight: 1.5, k: 3.5, swing: 2.4, throttle: 0.85, most: 1.15,
-      linger: 1.2, idle: 0.8, flick: 0.5, glide: 0.8, push: 1.35 },
+    // the driver's foot: full throttle, easing from `ease` of rear slip (radians) over `span` down to `least`, and to `lift`
+    // while the front tyres are past their grip; how fast it moves (a second)
+    foot: { ease: 0.45, span: 0.6, least: 0.3, lift: 0.85, rate: 8 },
+    // what counts as a drift (for the eye, the boosts and the score; nothing makes one): sideways past `enter` radians,
+    // faster than `speed`, until under `out` or slower than `least`; one the other way within `link` seconds is a link
+    drift: { enter: 0.15, out: 0.08, speed: 0.09, least: 0.05, link: 0.6 },
     // the grip left on the grass; a wall's and another car's bounce and rub, and the other cars' weight against yours
     grass: 0.65, wall: { give: 0.25, rub: 0.35 }, hit: { give: 0.3, rub: 0.3, mass: 1.2 },
     // how far from the road's middle a tunnel's walls stand at the car's height, a bridge's parapets or a cutting's walls,
@@ -122,53 +123,54 @@ const DRIVE = {
 // from `traffic[0]` behind to `traffic[1]` ahead; its layers' sizes. AI_NET holds its weights, learned by driving.
 const AI = { rate: 30, bends: [0.03, 0.07, 0.12, 0.18, 0.26, 0.36], aims: [0.04, 0.09, 0.16, 0.26], traffic: [-0.04, 0.16], layers: [25, 20, 12, 3] };
 const AI_NET = [
-  3.2224,.5167,.5349,-.0786,-1.647,-.3938,.2573,.1648,.3356,.4244,-.1439,-.305,-.3482,.2821,-.0382,.1822,-.0693,.4417,
-  .1471,.1058,.2176,.1053,-.474,-.0887,-.267,.4382,.3558,-4.2204,.2733,.3476,.212,.3951,.6402,-.1684,.1151,-.9084,
-  .0662,.5126,-1.3145,.2195,-1.9438,.305,.0448,-.4227,.0823,-.0659,.2701,-.2359,.4218,-.2833,1.9473,.5862,-1.1158,
-  .0536,1.7731,-.6369,-.2653,-.1956,-.44,-.0036,.1089,-.1653,.034,-.8304,-.4492,-1.1245,-.0935,-.2147,-.1565,.0068,
-  -.0433,.2711,-2.2524,4.5798,-1.8151,.0398,-.2409,-2.9622,.1164,1.7406,-.2094,-.2017,-.002,.0087,.113,.1697,-.1549,
-  1.1179,-1.4019,.2184,-.9041,-.1131,-.0573,-.5538,.0011,.3321,-.0449,-.0341,.046,-.2681,.415,-.2912,-2.8088,-.3434,
-  3.4283,-.7278,.2998,.1906,-1.9518,-.0498,-.008,.0751,.0921,-1.4889,.8083,-1.9024,-.0405,-.341,-.4181,.2443,.0151,
-  -.3188,.1833,-.6354,.6992,-.4327,.101,-1.8783,.3408,-8.3411,.364,-.3296,-.1564,-5.8494,-.4785,-.2359,-.2479,.0455,
-  .3378,-.0249,-.2533,.3803,.349,.3443,-.1039,.0318,.5116,-.3403,.29,-.4128,-1.8514,.3773,-.779,.041,-.4652,-.2007,
-  -.2493,.0864,.2886,-.1526,.5536,.1933,-.7419,-.4868,-.5488,-.9085,.4678,-.303,-.1364,-.0094,.1914,-.0605,-.1057,
-  .0689,.0311,-.4338,.3153,-.1631,.2487,-.6985,1.3832,1.9291,-.282,.1618,-.4071,1.2614,1.6101,-2.8528,.2014,-.4384,
-  -.511,.6845,-.1098,.6708,-.1477,.1504,.0661,.0836,-.2042,-.0141,1.1267,-.0048,.353,.1257,-.0607,-.4619,-.5193,.1552,
-  .0266,.0594,.0146,-.5122,-1.526,.7419,1.4198,-1.017,.8953,-.2028,-.0648,-.2969,.2492,-.3815,-.0421,-.429,.1221,
-  -.6352,.3483,-2.368,.2154,2.6383,.014,.1308,.5209,-.3881,.0514,.5406,.2686,-.5375,-1.0602,.3125,-1.6267,-.1565,.2247,
-  -.2926,-.0776,-.0876,.3947,.9794,5.3526,.4401,-.6503,-.3897,1.5804,-.211,-.2224,.2952,.0916,.2461,.7223,.0186,.7711,
-  .5619,-.0522,.5387,.5802,.2003,-.3481,.2298,.5081,.0288,-.0471,.2851,.3778,.8393,.0213,.1266,-.734,-.6564,-.3639,
-  .0881,-.8709,-.6844,-1.0354,.7016,.5338,-.7277,.0184,.0503,.2614,-.4952,-.2993,.007,.0091,-.7083,.0992,-.5205,-.0274,
-  -1.3439,-1.5687,-.6045,1.6387,.22,-2.6454,.3645,3.0497,.3558,-.2716,.3066,.4668,-.014,.452,-.2657,.0104,-1.015,.6864,
-  -1.0015,.0398,.1177,.2591,-.1492,.2325,.0303,-1.0955,.7235,-.8128,.6816,.1589,.3032,.1603,1.6685,-.3858,-.4264,-.146,
-  .0368,-.7118,.1198,.3398,.7149,.0987,-.1836,.0944,-.3456,-.1424,.6414,.0322,.0665,.2191,.439,.273,-.1212,-1.7724,
-  .4845,-.0207,.3245,-.1429,-.2448,-.2065,.0463,.2408,-.0729,-.449,-.1765,.2596,-.3994,.5623,.1056,-.0584,.1544,.843,
-  -.1483,.2344,.1239,-.1542,-.2196,.1081,.2945,-.1354,-4.4422,-.2198,4.034,-.15,-.5231,.4437,-.0292,.0157,-.1489,
-  -.6904,-1.0255,-1.829,.3092,-1.776,.0873,-.2482,-.9232,.3015,-.0651,-.6963,-.3499,-.5029,.282,3.4896,.6067,.3455,
-  .2422,.1585,-.1151,-.8425,.4298,-.4945,.1304,-.1336,-.394,-.0398,-.7722,.2053,-.304,.0468,.0861,.1355,-.0167,.072,
-  -.107,.2029,.2651,-.5288,.7507,-.1438,-1.6866,-.6606,2.1972,-.6303,-.054,-.7129,.6295,.316,-.5407,.0161,-.4976,
-  -.6994,.1345,-1.1159,-.1876,-.0197,-.3966,-.0318,-.2272,.2016,.6602,1.2892,.798,1.3978,.2159,2.5996,-.0679,-2.3778,
-  .186,-.3837,-.3677,-1.115,.2335,.0573,.9923,-.2071,.6682,-.5403,.6214,-.1702,.0018,-.3448,.0453,-.0459,.133,.0017,
-  -.179,-.0962,.3877,.4968,3.1979,.3153,-1.441,-.5346,.0028,-2.6531,.9724,.159,.8803,-.0009,.0149,.9277,-.5246,1.3045,
-  .0871,-.1915,1.0782,.1595,.1981,.5411,.8532,-2.3238,-.6884,-1.9261,-.7383,-.3302,-.9976,.2066,.1326,2.9776,.1309,
-  -2.2876,-.115,.2033,-.7485,-.2032,-1.1274,2.7934,.2894,-2.5675,-1.1386,-.7912,-.8186,-.9169,-.1594,-.0851,-.7384,
-  .3605,-.0403,2.0014,-1.4674,-1.573,-.2987,-1.0066,.3303,-.3568,-1.1734,1.1337,.2169,-1.2099,.0969,.1048,-.1186,
-  -.3214,.4567,.2913,.1985,-.2343,-.6976,1.4464,.8294,-.6204,.4943,-.2148,-.4979,-.1126,-.3113,2.1474,-.4009,-1.1168,
-  .367,-.0339,-.4216,-.7242,-.0477,.2746,-.739,-.2255,.3842,1.3275,.7118,-1.2652,.0952,-.1299,-.6715,.6583,.1681,2.424,
-  .0622,-1.8138,-.7599,-.5625,.2032,.2057,.066,1.3548,-.8011,-.4525,-1.5284,-1.576,.235,.0715,.1779,1.7043,.7706,
-  -.2449,-.9158,-.0878,-.8374,-.032,.0872,.6519,-.0875,.3753,-1.3537,.1702,-.2224,-1.6473,.2428,.0382,-.4435,-.4156,
-  -1.6996,-.1193,-.039,-.2454,-.0236,1.5056,-.8743,-1.3746,-.2291,.464,-.4583,.5633,-.0561,-1.798,-.6407,-1.6549,.7356,
-  -1.4501,.3594,.4355,.6589,-.359,.2019,-1.5908,-.0906,-.4836,-3.1971,-.1576,.8507,1.0684,-1.1417,-2.3174,1.9599,1.766,
-  1.3237,2.43,.9511,1.6373,-.0912,.2649,2.2079,.6079,-.5709,2.5935,.1834,-.7278,2.0091,1.443,1.3002,-2.6561,.0839,
-  .3741,-.2469,-1.2574,-.776,.9385,-.2125,.7142,-.3607,-.5368,.0231,.2609,.7376,-.4376,1.3248,-.0413,.2535,-.2821,
-  -.6216,.5741,.6072,.3723,-.1022,.4725,-1.4255,-1.1534,-2.1021,-.8835,-.0172,-.0585,1.887,-.5304,-.1812,.4698,-.4794,
-  .6372,-1.3233,-1.0879,-1.1547,.9021,-1.0273,.3456,1.1673,-.1983,.6676,-.1161,.6018,.3772,.2511,.1524,.1891,.1981,
-  .1006,-.4319,-.7648,-.0232,-.7991,-.1891,.3707,1.0566,.8747,3.2791,-2.1361,-1.742,-1.296,-2.7698,-1.0423,-1.4327,
-  -.2371,.2056,-3.2257,-.384,-.1951,-3.0059,.004,.5754,-1.6809,-1.6034,-.7304,2.2657,.337,.4187,.3481,-.2302,-.3424,
-  .6969,-.3344,-.3109,-.212,-.3893,.924,-1.0456,-.5106,.3214,-.8061,-.0148,-.3321,-.1024,-.1608,-.9654,-.4916,.4998,
-  -.7966,-.1864,.055,.4795,-.401,-.1974,-.3263,.8492,.3115,-.0987,.1244,-.3185,-.331,.4082,.2593,.2501,.0938,.5465,
-  .297,.1445,-.8274,.7841,-.2813,-4.1894,-2.1856,-4.5943,.3177,.0587,-.0295,-.4148,-.4397,.3935,-.0127,-.5574,1.2188,
-  -1.1399,-.9249,-1.1186,.8535,-.5067,.3112,.2788,-1.8165,-.9917,-.4761,-.5144,-1.6356,.2654,2.087,-3.4714
+  3.1129,-.2153,-.3669,.5287,-.1516,-.2191,-.0416,-.1354,-.0307,.0754,-.0567,.1102,.2531,.1356,-.0118,-.1513,-.0339,
+  -.0842,-.2842,-.1941,-.0297,.1808,-.0649,-.1749,-.3805,-4.4552,-.6472,-.8146,.5025,.0607,-.0404,.3169,.026,-.1586,
+  -.3533,-.0269,.1921,.2764,.1713,.2761,-.0171,-.0052,-.2078,-.1449,-.2645,-.0799,.1572,.1791,-.1564,-.4816,-.2979,
+  -.0339,-.4775,-.0369,3.379,.5595,-.0077,-.3487,.2107,-.1729,-.803,.7249,-.1895,-1.2845,-.0502,-.3408,-.0181,.131,
+  .7675,.073,-.1652,.4188,.2664,.1183,.0936,-1.7536,-.759,-.7759,-1.2131,-.3711,-.1573,-.0562,.1261,.444,-.2899,.1905,
+  .8778,-.0506,-.4404,-.2358,.2482,.1362,.128,-.107,.2415,-.0167,1.0153,.1031,.1819,-.3153,.5276,.2813,-2.1241,.7161,
+  .1772,-.9281,-.2978,-.0788,.3757,-.2959,.3488,-.207,-.6299,-.4119,.5266,-1.2846,-.0236,.1154,-.5737,.2453,.0327,
+  .0178,-.7308,7.6619,-.1435,-1.1024,-.1927,-5.4653,-.2476,.5971,-.6731,-1.4497,-.3431,-.9648,.0477,-.279,-.713,-.222,
+  -.6786,.4516,-.8492,.3395,.2085,-.0542,.1666,.2001,.7973,.1957,.1036,-.1357,.0968,.5018,-1.8227,.8185,-.3448,-.9472,
+  -2.2996,.0349,.1954,-.3918,-1.0085,-.6488,.9125,-.5439,-1.6391,-.5482,-1.1114,.0842,-1.6621,-.2974,-.0293,.3344,
+  -.0275,.389,.094,.7988,.0638,.4343,-.1372,.2572,1.9011,2.9705,.2087,-.273,-.1634,-.5347,1.6748,-4.1901,1.5796,
+  -1.7414,.5965,.0142,.006,-.5191,-.2039,.0208,-1.2289,-.3275,.0096,-.4491,-.1717,-.1687,-1.3664,-.1817,.7824,.1943,
+  -.0883,-.0912,-.6585,-.4,-.55,.3719,.3722,-.9473,.3952,-1.1119,.1792,.2085,-.6644,.1001,.0194,.3853,-.2699,-.5674,
+  -.0348,-.0001,-.2179,-3.574,-1.4215,.041,-.711,.475,3.8345,-2.568,.7968,-.7034,-.6883,-.2864,-.6502,-.365,-.5231,
+  -.2995,-.0621,.1666,.0243,-.0386,.1278,.405,.3332,.4576,-.0061,-.5243,.1014,-.1498,-.1196,-.7888,-.3138,.1298,.4848,
+  -.2571,.3439,.74,-.6075,.1473,.2493,-.4623,-.4776,.264,.0288,.0626,.1466,-.6009,-3.5371,4.4239,-1.0425,.6855,-.0478,
+  -1.0064,-.1461,.6695,.9842,.8365,-.6377,-.0782,-.0851,.6828,.6033,-.2721,-.1242,-.0623,.3281,.0532,.0674,.0289,
+  -.0592,-.2243,-.4115,.8832,.4028,.5137,1.5531,-.4297,-.1717,.0799,-.1993,-.3147,-.5599,-.0899,.067,.5721,-1.4364,
+  -.2165,-.468,-.2135,.0655,-.8154,-.2192,-.0798,-.4353,-.1104,.1144,.1181,.0709,.17,.1603,-.2607,-.1113,3.3463,
+  -1.4532,-.3837,-.2962,-.4288,-.2036,.111,-.2079,-.0579,-.1514,-.4771,1.849,-.1469,1.3809,-.3446,-.0341,.9824,-.1164,
+  .2615,-.0049,.1944,-.9587,.7857,-1.216,.1111,-.9683,.009,.3151,-.549,-1.2939,-.0531,-.3218,.2158,-1.617,-.1994,.2913,
+  -1.3168,1.7108,-1.0209,-.1126,-.2817,.1821,.2568,.0432,-.1444,.135,.0361,.1296,-1.1892,-.2228,-3.716,1.5924,.3267,
+  .7027,.0509,.0981,-.9162,.5404,.7957,-.2585,.292,-1.0879,-.5722,-2.3694,-.107,.2093,-1.3225,.0365,-.0337,-.2551,
+  -.1918,-.0841,-4.2061,.1233,.1033,1.3111,-.1884,.2817,1.4741,1.1859,-.1291,.1885,-.2716,2.5828,.5862,-2.8314,1.6834,
+  1.6131,.0136,.5936,-.0556,.7521,-.0526,.0105,.0569,.284,.1737,.2081,-.3919,-.1939,.5923,.024,.4265,-1.1346,-3.9679,
+  -.5454,.1051,.0326,-2.1577,-.6649,-.1578,-.7028,-.7835,-2.0003,.456,.1984,-.3159,.1036,-.0579,.0029,-.0296,.1675,
+  .2733,-.5525,-.2893,5.6822,-.6119,-.039,-.228,.07,.7909,-1.0247,.393,-.4547,-.2067,-.079,-.7885,-.166,-.3907,.0128,
+  .046,-.0336,.0547,-.0141,-.3165,.4609,.1981,.2413,.7752,.1607,-.0176,.0736,.0529,-.2114,-.9165,.1892,.4211,-.5032,
+  .5874,.0846,-.3427,-.4814,1.4841,-.0277,-.3125,-.3077,.5513,.0944,-.1428,.1859,-.0593,.014,-.2825,-2.1778,1.6368,
+  -.1548,-.2236,.0014,.9376,-.4645,-.5454,.4673,-.2842,2.1381,-1.3447,-3.0434,.1585,2.3914,1.48,-.2999,.0431,.2464,
+  -1.8713,-1.0592,3.351,-.3029,.3612,-.2341,-.6854,.2118,1.758,-.0687,-.0029,-.2031,.4926,-2.5911,-.0273,2.2807,-.3117,
+  -1.2107,-2.6166,-.3128,-2.643,-.9321,1.6798,.1811,.0462,.054,.4576,1.8248,-1.4332,.2164,.0601,-.5666,-.7011,-.9174,
+  -.0683,1.293,-.1156,1.4044,.4328,.2202,-1.6735,1.1208,.4728,.3905,1.5961,-.3876,-1.4848,.0778,-.0164,-1.1579,1.6055,
+  .2936,-.0893,-1.3847,1.0348,.314,.0998,-.0014,.243,-2.7539,-.0544,2.5603,-.3343,.3766,2.0087,-1.1798,-1.9315,-.3013,
+  -.7793,-1.1859,1.3495,-.1518,2.7328,1.2832,1.7191,-.4275,-1.6527,-.5006,-.0088,-.6637,.8934,-.0988,.6785,.1996,
+  1.4035,.2442,-.0794,.2082,-.3065,-1.2435,.0241,-.8488,.3561,.1757,.1566,.1485,-.1478,.0292,-.1825,.2646,.1202,
+  -1.5458,-.705,-.3396,-.2594,.3813,.0793,-1.2679,.3944,.0043,.0219,-.211,.1754,-.5028,-.5718,1.3533,.0677,.73,-.9114,
+  -.6586,2.6759,.017,-.5785,.4032,.8238,.4036,-.1056,1.0513,.0253,-1.5221,.1945,-.4736,-.5386,.7966,.9646,-.2652,.1757,
+  .2912,.7168,.0421,.1086,-.0367,-.8634,-.5236,.4346,-.7519,.3294,-.2646,.3052,.1316,-.2638,1.0471,.4827,.0645,.5868,
+  .1931,-.1176,.0232,-.2872,.4438,-.0489,-.1135,-1.5595,.4188,.0863,-.1227,1.7949,-.1812,-.0124,-1.0467,-1.5919,.2724,
+  -1.4703,-.8126,.456,-.328,.1856,-.2616,-.0229,3.4565,.7537,4.6221,2.4537,-.545,.6717,2.8612,.5234,-.3662,.1791,
+  1.0075,-.0646,-3.6148,.6991,2.7533,-2.5821,-.5125,1.5484,.2831,2.311,-.4319,2.1528,.3118,.2728,-.2705,-.2989,-.171,
+  -.208,-3.3354,-.0311,.9978,-.0799,.2879,.9017,-.8894,-.2759,3.08,.2372,1.8066,-2.121,.494,1.0351,-2.2581,.4551,
+  -.6276,-2.3298,1.5879,-.4971,-.5792,.9024,1.7925,.2076,-.6967,-.7312,-.6099,-1.3344,1.0985,1.6907,-.1186,.5333,
+  -1.5255,-.9327,-.451,.2146,-1.4427,-2.0649,1.4829,.2215,.7191,.7746,1.187,-3.1539,.3095,1.4092,-.0443,.016,.0481,
+  .5543,.4123,.0821,.1367,.2825,.0879,-.8448,-.0431,-1.4108,-4.0476,-5.0566,-1.488,-1.4348,.6686,2.5923,-.4424,-.3526,
+  -1.5147,-.9466,-3.9559,-.1581,.142,.0348,2.7415,3.1055,-1.8539,2.9369,-.8553,1.6273,5.4039,2.3039,-3.4331,2.7184,
+  .8375,-.6787,-2.2854
 ];
 // The first screen's tandem, as at a drift event: a lead car and a chase car on the same line, the chase `gap` behind
 // (along the road, in planet radii). The chase goes faster by `pull` for each planet radius it is out, at most `most`
@@ -242,7 +244,7 @@ const LIFE = {
   wake: { stern: 0.016, every: { sail: 0.16, motor: 0.07 }, size: { sail: 0.011, motor: 0.016 } },   // the foam behind a boat: how far back, how often, how big
   walker: { speed: 0.0055, stride: 0.00225, bob: 0.0004 },   // people strolling along a pavement: speed, the length of a step, the lift of each step
   tractor: { size: 1.1, dust: 0.5, dustAt: 0.022 },        // drawn this big; a puff of dust this often, this high
-  smoke: { house: { every: 3.2, size: 0.026 }, factory: { every: 0.45, size: 0.034 }, camp: { every: 0.7, size: 0.014 }, volcano: { every: 1.1, size: 0.05 } },
+  smoke: { house: { every: 3.2, size: 0.016 }, factory: { every: 0.6, size: 0.02 }, camp: { every: 0.7, size: 0.012 }, volcano: { every: 1.1, size: 0.034 } },
   // now and then a wave rolls out over the sea from a point far out: how often (the first after `first` s, then every
   // `every` s give or take `jitter` of it), how fast and wide and high, how soon it is up, and over what distance it dies away
   surge: { every: 14, first: 6, jitter: 0.3, speed: 0.055, width: 0.015, height: 0.006, rise: 0.03, fade: [0.3, 0.7] }
@@ -251,7 +253,7 @@ const SEA = -0.016;    // the sea's surface, measured from the planet's radius (
 const FOAM = 0.018;    // how deep the seabed is where the shore foam ends
 const DEFAULT_SEED = 2607;
 const PLACES = ['1st', '2nd', '3rd', '4th'];
-const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), debug
+const DEV = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));   // switches for tests, after # in the address: bot (an autopilot drives for you; bot=drift, one that drifts), speed=4 (the race runs faster), area=N (the country turns over every N s), morph=N (the first screen's country turns after N s and every N s after; 0: never), debug
 
 const $ = (s, root = document) => root.querySelector(s);
 const make = (tag, cls, text) => {
