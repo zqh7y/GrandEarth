@@ -440,7 +440,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   position:absolute;z-index:4;
   left:var(--edge);right:var(--edge);bottom:max(var(--edge), env(safe-area-inset-bottom));
   margin:0;padding:calc(var(--u) * 3) var(--card-pad) calc(var(--u) * 4);
-  display:grid;gap:calc(var(--u) * 3);
+  display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 3);   /* the column never wider than the bar */
   transform-origin:50% 100%;
   animation:pane-in var(--quick) var(--ease-out);
 }
@@ -453,10 +453,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   font:var(--type-input);
 }
 .idea-input::placeholder{color:var(--mute);opacity:1}
-.idea-note{margin:0;color:var(--mute)}                /* as a sheet's note */
-.idea-note b{font-weight:600;color:var(--ink)}
-.idea-chips{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 2)}
-.stage.is-night .idea-input{color-scheme:dark}
+.idea-note{margin:0;color:var(--mute);max-width:var(--measure)}   /* as a sheet's note */
+.idea-chips{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 4) calc(var(--u) * 2)}   /* rows far enough apart that the chips' taller tap areas meet without overlapping */
 
 /* ---------- car tags ---------- */
 .tag{

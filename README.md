@@ -73,7 +73,8 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   "Huge tornado (from “big wind”)". Or tap one of the chips. Words like huge or small change how strong it is, typos
   and Russian words are understood, "stop" (or "calm") ends them all, and an idea it has nothing for (for now, things
   like "large road" or "change lane") gets "Not on the planet yet" and the list of what there is. Works on the first
-  screen and in a race. The five so far:
+  screen and in a race; the box closes by itself a moment after an idea is taken, and in a race the keys go straight
+  back to the car (the space bar is the handbrake again). The five so far:
   - **Meteor shower:** burning rocks come in on a slant from space; each lands in a blast that knocks nearby cars
     away and leaves a glowing scorch.
   - **Tornado:** a turning funnel of dust under a dark cloud wanders over the land toward you; a car it catches is

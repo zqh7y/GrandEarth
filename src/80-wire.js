@@ -567,24 +567,26 @@ function openIdeas(on, focusBack) {
   ideaBar.hidden = !on;
   ideaBtn.setAttribute('aria-expanded', String(on));
   if (on) { ideaNote.textContent = IDEA_NOTE; ideaText.value = ''; ideaText.focus({ preventScroll: true }); }
-  else { ideaText.blur(); if (focusBack) ideaBtn.focus({ preventScroll: true }); }
+  else { ideaText.blur(); if (focusBack) (racing ? canvas : ideaBtn).focus({ preventScroll: true }); }   // in a race the keys go back to the car
 }
-function ideaSaid(text) {                     // the note under the field, the line at the top, and the screen reader
+function ideaSaid(text) {                     // the note under the field, and the line at the top (read out, once)
   ideaNote.textContent = text;
   say(text);
-  live.textContent = text;
+}
+function shutIdeas() {                         // a moment to read how it was taken, then out of the way; focus back on its button
+  ideaShut = setTimeout(() => openIdeas(false, ideaBar.contains(document.activeElement)), 700);
 }
 function runIdea(id, power, said) {
   if (!view || !view.hazard(id, power)) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
   blip(300, 0.12);
   ideaSaid(said);
-  ideaShut = setTimeout(() => openIdeas(false, false), 700);   // a moment to read how it was taken, then out of the way
+  shutIdeas();
 }
 ideaBtn.addEventListener('click', () => openIdeas(ideaBar.hidden, false));
 ideaBar.addEventListener('submit', (e) => {
   e.preventDefault();
   const typed = ideaText.value.trim(), r = readIdea(typed);
-  if (r.stop) { if (view) view.calm(); ideaSaid('All calm again.'); ideaShut = setTimeout(() => openIdeas(false, false), 700); return; }
+  if (r.stop) { if (view) view.calm(); ideaSaid('All calm again.'); shutIdeas(); return; }
   if (r.none) { ideaNote.textContent = typed ? 'Not on the planet yet. Try one of these:' : IDEA_NOTE; ideaText.select(); return; }
   runIdea(r.id, r.power, (r.sure ? '' : 'Closest I have: ') + r.said + (typed.toLowerCase() === r.said.toLowerCase() ? '' : ' (from “' + typed.slice(0, 40) + '”)'));
 });

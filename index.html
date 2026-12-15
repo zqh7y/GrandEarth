@@ -454,7 +454,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   position:absolute;z-index:4;
   left:var(--edge);right:var(--edge);bottom:max(var(--edge), env(safe-area-inset-bottom));
   margin:0;padding:calc(var(--u) * 3) var(--card-pad) calc(var(--u) * 4);
-  display:grid;gap:calc(var(--u) * 3);
+  display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 3);   /* the column never wider than the bar */
   transform-origin:50% 100%;
   animation:pane-in var(--quick) var(--ease-out);
 }
@@ -467,10 +467,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   font:var(--type-input);
 }
 .idea-input::placeholder{color:var(--mute);opacity:1}
-.idea-note{margin:0;color:var(--mute)}                /* as a sheet's note */
-.idea-note b{font-weight:600;color:var(--ink)}
-.idea-chips{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 2)}
-.stage.is-night .idea-input{color-scheme:dark}
+.idea-note{margin:0;color:var(--mute);max-width:var(--measure)}   /* as a sheet's note */
+.idea-chips{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 4) calc(var(--u) * 2)}   /* rows far enough apart that the chips' taller tap areas meet without overlapping */
 
 /* ---------- car tags ---------- */
 .tag{
@@ -667,7 +665,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7.5 5.5v9"/><path d="M12.5 5.5v9"/></svg>
       </button>
       <button class="icon-btn" id="ideaBtn" type="button" aria-expanded="false" aria-controls="ideaBar" aria-label="Ideas: type a disaster">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M8.5 3.5l1.4 3.9 3.9 1.4-3.9 1.4-1.4 3.9-1.4-3.9-3.9-1.4 3.9-1.4z"/><path d="M14.8 11.8l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/>
         </svg>
       </button>
@@ -720,7 +718,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   <form class="idea-bar glass" id="ideaBar" autocomplete="off" hidden>
     <div class="idea-row">
       <label class="sr-only" for="ideaText">Your idea</label>
-      <input class="idea-input" id="ideaText" type="text" maxlength="80" enterkeyhint="go" spellcheck="false" placeholder="Type an idea: meteors, lava…" aria-describedby="ideaNote">
+      <input class="idea-input" id="ideaText" type="text" maxlength="80" enterkeyhint="go" spellcheck="false" placeholder="Type any idea…" aria-describedby="ideaNote">
       <button class="icon-btn" id="ideaGo" type="submit" aria-label="Make it happen">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11"/><path d="M11 6l4 4-4 4"/></svg>
       </button>
@@ -9044,24 +9042,26 @@ function openIdeas(on, focusBack) {
   ideaBar.hidden = !on;
   ideaBtn.setAttribute('aria-expanded', String(on));
   if (on) { ideaNote.textContent = IDEA_NOTE; ideaText.value = ''; ideaText.focus({ preventScroll: true }); }
-  else { ideaText.blur(); if (focusBack) ideaBtn.focus({ preventScroll: true }); }
+  else { ideaText.blur(); if (focusBack) (racing ? canvas : ideaBtn).focus({ preventScroll: true }); }   // in a race the keys go back to the car
 }
-function ideaSaid(text) {                     // the note under the field, the line at the top, and the screen reader
+function ideaSaid(text) {                     // the note under the field, and the line at the top (read out, once)
   ideaNote.textContent = text;
   say(text);
-  live.textContent = text;
+}
+function shutIdeas() {                         // a moment to read how it was taken, then out of the way; focus back on its button
+  ideaShut = setTimeout(() => openIdeas(false, ideaBar.contains(document.activeElement)), 700);
 }
 function runIdea(id, power, said) {
   if (!view || !view.hazard(id, power)) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
   blip(300, 0.12);
   ideaSaid(said);
-  ideaShut = setTimeout(() => openIdeas(false, false), 700);   // a moment to read how it was taken, then out of the way
+  shutIdeas();
 }
 ideaBtn.addEventListener('click', () => openIdeas(ideaBar.hidden, false));
 ideaBar.addEventListener('submit', (e) => {
   e.preventDefault();
   const typed = ideaText.value.trim(), r = readIdea(typed);
-  if (r.stop) { if (view) view.calm(); ideaSaid('All calm again.'); ideaShut = setTimeout(() => openIdeas(false, false), 700); return; }
+  if (r.stop) { if (view) view.calm(); ideaSaid('All calm again.'); shutIdeas(); return; }
   if (r.none) { ideaNote.textContent = typed ? 'Not on the planet yet. Try one of these:' : IDEA_NOTE; ideaText.select(); return; }
   runIdea(r.id, r.power, (r.sure ? '' : 'Closest I have: ') + r.said + (typed.toLowerCase() === r.said.toLowerCase() ? '' : ' (from “' + typed.slice(0, 40) + '”)'));
 });
