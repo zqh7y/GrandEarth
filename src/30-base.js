@@ -327,6 +327,13 @@ const LIFE = {
   // along a street: where the first house stands, the gap to the next, how often a garden comes first (and its width); a house's width, depth and height
   house: { first: [0.006, 0.016], gap: [0.0025, 0.0065], garden: 0.015, gardens: 0.14, w: [0.016, 0.024], d: [0.015, 0.022], h: [0.028, 0.052] },
   lampGap: 0.035,       // and the street lamps
+  // cities: a grid of tall buildings (so many across by so many along), in blocks of two by two with a street between
+  // blocks and a pavement round each; how often each size comes, and how many a planet tries for (times 4, over all the
+  // land). A lot's width, the pavement, a street's width (over the land, in planet radii); the floors (the fewest, the
+  // most in the middle of a small city, the most in the middle of the biggest) and a floor's height; how much of its
+  // lot a building fills; how often a lot out toward the edge is a little park.
+  city: { sizes: [[4, 4], [4, 8], [8, 8], [8, 12], [16, 12]], odds: [3, 3, 2, 1.5, 1], n: [0.5, 0.8], lot: 0.018, walk: 0.004, street: 0.012,
+    floors: [2, 5, 14], floor: 0.011, fill: [0.74, 0.9], park: 0.12 },
   // a farm's fields (half their length and width, and the track between them), the rows of crops in one
   field: { lift: 0.0013, rows: 12, a: [7 * METRE_PR, 11 * METRE_PR], b: [5 * METRE_PR, 7.5 * METRE_PR], gap: 2 * METRE_PR },
   herd: {               // how many in a herd, how far they roam from home, how fast they walk and run

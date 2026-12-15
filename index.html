@@ -1325,6 +1325,13 @@ const LIFE = {
   // along a street: where the first house stands, the gap to the next, how often a garden comes first (and its width); a house's width, depth and height
   house: { first: [0.006, 0.016], gap: [0.0025, 0.0065], garden: 0.015, gardens: 0.14, w: [0.016, 0.024], d: [0.015, 0.022], h: [0.028, 0.052] },
   lampGap: 0.035,       // and the street lamps
+  // cities: a grid of tall buildings (so many across by so many along), in blocks of two by two with a street between
+  // blocks and a pavement round each; how often each size comes, and how many a planet tries for (times 4, over all the
+  // land). A lot's width, the pavement, a street's width (over the land, in planet radii); the floors (the fewest, the
+  // most in the middle of a small city, the most in the middle of the biggest) and a floor's height; how much of its
+  // lot a building fills; how often a lot out toward the edge is a little park.
+  city: { sizes: [[4, 4], [4, 8], [8, 8], [8, 12], [16, 12]], odds: [3, 3, 2, 1.5, 1], n: [0.5, 0.8], lot: 0.018, walk: 0.004, street: 0.012,
+    floors: [2, 5, 14], floor: 0.011, fill: [0.74, 0.9], park: 0.12 },
   // a farm's fields (half their length and width, and the track between them), the rows of crops in one
   field: { lift: 0.0013, rows: 12, a: [7 * METRE_PR, 11 * METRE_PR], b: [5 * METRE_PR, 7.5 * METRE_PR], gap: 2 * METRE_PR },
   herd: {               // how many in a herd, how far they roam from home, how fast they walk and run
@@ -2874,6 +2881,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     for (const cell of st.cells) for (const sg of cell.signs) hold(sg.p, 0.015);
     for (const w of st.ways) { for (const p of w.pts) hold(p, w.w + w.walk); if (w.square) hold(w.square, LIFE.street.plaza); }
     for (const f of st.fields) for (const p of f.cover) hold(p, f.cr);
+    for (const cy of st.cities || []) for (const p of cy.cover) hold(p, cy.cr);
     for (const h of st.herds) for (const p of h.spots) hold(p, 0.006);
     const holeList = [...holes];
     const fillable = (p) => within(p) || holeList.some((g) => dot(p, g.at) > Math.cos(g.ext));
@@ -2982,6 +2990,82 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         decor.push({ type: 'roadTorii', p, e: 0, rad: JP.gate.rad, yaw: yawOf(p, st.T[i]), o: r(), s: 1 });
         hold(p, JP.gate.room);
         n--;
+      }
+    });
+    /* cities: a grid of tall buildings in blocks of two by two, with streets between the blocks and a pavement round
+       each, on wide dry ground clear of the road; the tallest stand in the middle. A lane runs from the end of one of
+       its streets to the race road where it can. A size that finds no room gives way to the next smaller. */
+    const CT = LIFE.city, CITY_COVER = 0.019;
+    const cityAt = ([nx, ny]) => {
+      if (r() < 0.5) [nx, ny] = [ny, nx];
+      const bx = nx / 2, by = ny / 2, B = 2 * CT.lot + 2 * CT.walk, P = B + CT.street, X = bx * P + CT.street, Y = by * P + CT.street;
+      const step = P / 2, most = CT.floors[1] + (CT.floors[2] - CT.floors[1]) * Math.sqrt(nx * ny / 192);
+      for (let tries = 0; tries < 24; tries++) {
+        const c = somewhere();
+        if (!c || !plain(ground(c))) continue;
+        const f = turnTo(c, unit(r)), left = across(c, f), at = (x, y) => norm(add(c, add(scale(f, x), scale(left, y))));
+        // the ground under all of it: dry, low, off the road, clear of what stands already; each block about level
+        const cover = [];
+        let ok = true;
+        for (let x = -X / 2; x <= X / 2 + 1e-9 && ok; x += step) for (let y = -Y / 2; y <= Y / 2 + 1e-9 && ok; y += step) {
+          const p = at(x, y), g = ground(p);
+          if (!inside(p) || g.water || g.v < 0.05 || g.h > 0.05 || !offRoad(g, 0.02) || !clear(p, CITY_COVER)) ok = false;
+          else cover.push(p);
+        }
+        if (!ok) continue;
+        const blocks = [];
+        for (let i = 0; i < bx && ok; i++) for (let j = 0; j < by && ok; j++) {
+          const x = (i - (bx - 1) / 2) * P, y = (j - (by - 1) / 2) * P;
+          let lo = Infinity, hi = -Infinity;
+          for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) { const h = ground(at(x + u * B / 2, y + v * B / 2)).h; lo = Math.min(lo, h); hi = Math.max(hi, h); }
+          if (hi - lo > 0.022) ok = false;
+          blocks.push([x, y]);
+        }
+        if (!ok) continue;
+        const g = group(c, Math.hypot(X, Y) / 2 + 0.03, 'city'), J = jpAt(c), top = ST.lift + ST.curb;
+        // a lane on to the race road, from the end of a street: worked out before the city holds its ground
+        const others = blocks.map(([x, y]) => at(x, y));
+        let lane = null;
+        const tryLane = (a, b) => { const got = laneFrom([a, b], others); if (got && (!lane || got.length < lane.length - 1)) lane = [b, ...got]; };
+        for (const sd of [1, -1]) {
+          for (let j = 0; j <= by; j++) { const y = (j - by / 2) * P; tryLane(at(sd * (X / 2 - step), y), at(sd * X / 2, y)); }
+          for (let i = 0; i <= bx; i++) { const x = (i - bx / 2) * P; tryLane(at(x, sd * (Y / 2 - step)), at(x, sd * Y / 2)); }
+        }
+        for (const p of cover) hold(p, CITY_COVER);
+        // the buildings, four to a block, the tallest in the middle; now and then a little park toward the edge
+        blocks.forEach(([x, y]) => {
+          for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const lx = x + u * CT.lot / 2, ly = y + v * CT.lot / 2, p = at(lx, ly);
+            const mid = Math.max(0, 1 - Math.hypot(lx / (X / 2), ly / (Y / 2)) / 1.25);   // 1 in the middle, 0 out at the corners
+            if (r() < CT.park * (1 - mid)) {
+              decor.push({ type: J ? 'sakura' : 'round', p, e: ground(p).h + top, rad: CT.lot * 0.4, yaw: r() * TAU, o: r(), s: 0.32 + r() * 0.1, c: rint(0, 2, r), g });
+              continue;
+            }
+            const fl = Math.max(CT.floors[0], Math.round((CT.floors[0] + (most - CT.floors[0]) * mid * mid) * (0.7 + r() * 0.55)));
+            const b = baseOf(p, CT.lot * 0.5);
+            decor.push({ type: 'tower', p, e: b ? b.e - b.steep * 0.3 : ground(p).h, rad: CT.lot * 0.5, yaw: yawOf(p, f), o: r(),
+              w: CT.lot * between(CT.fill) * R, d: CT.lot * between(CT.fill) * R, fl, hh: fl * CT.floor, c: rint(0, 2, r), v: rint(0, 3, r), g });
+          }
+          // a street lamp on one corner of each block's pavement
+          const lp = at(x + (B - CT.walk) / 2, y + (B - CT.walk) / 2);
+          decor.push({ type: J ? 'lantern' : 'lamp', p: lp, e: ground(lp).h + top, rad: 0.002, yaw: yawOf(lp, scale(left, -1)), o: r(), s: 1, g });
+        });
+        st.cities.push({ c, f, left, X, Y, P, B, blocks, cover, cr: CITY_COVER, g, size: [nx, ny] });
+        if (lane) {
+          const w = { pts: lane, w: CT.street / 2, walk: CT.walk, g, at: c, o: r(), people: [], ends: ['square', 'road'], square: null };
+          for (const p of w.pts) hold(p, w.w + w.walk);
+          st.ways.push(w);
+        }
+        return true;
+      }
+      return false;
+    };
+    stages.push(() => {
+      const all = CT.odds.reduce((a, b) => a + b, 0);
+      for (let t = few(...CT.n); t > 0; t--) {
+        let x = r() * all, k = 0;
+        while (k < CT.odds.length - 1 && x > CT.odds[k]) { x -= CT.odds[k]; k++; }
+        while (k >= 0 && !cityAt(CT.sizes[k])) k--;
       }
     });
     stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0; t > 0 && tries < 40 * R * R; tries++) {
@@ -3382,6 +3466,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     return stages;
   };
   const growAll = (...args) => grow(...args).forEach((stage) => stage());
+  const GROW_STAGES = 32;                                    // how many stages grow() has (Japan, cities, villages, farms, landmarks, herds, 24 fills, boats, dolphins)
 
   /* the planet as first made */
   // Each quarter is drawn again until it fits on its own without its big corners softened; one of them has an O.
@@ -3404,7 +3489,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   let i0 = -1;                                   // the start line goes on the straightest stretch, away from any crossing
   for (let i = 0; i < M; i++) if (!crossAt.some((x) => Math.abs(wrap(i - x + M / 2) - M / 2) < 130) && (i0 < 0 || still[i] < still[i0])) i0 = i;
   if (i0 < 0) i0 = 0;
-  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [], pods: [] }, layTrack(sectors, i0));
+  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [], pods: [], cities: [] }, layTrack(sectors, i0));
   if (drawn) fit = landOfRoad(st.P);             // the land takes the shape of the road you drew
   profile(st);
   features(st, Array.from({ length: PIECES }, (_, c) => c), mulberry32(mixSeed(60, 0)));
@@ -3484,7 +3569,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     plan(q, area = 'forest') {
       const cur = data.st, next = cur.sectors.slice(), cq = centres[q], gen = cur.sectors[q].gen + 1;
       let growing = null;
-      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null, pods: null };
+      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null, pods: null, cities: null };
       const inside = (p) => p[0] * cq[0] + p[2] * cq[2] > -0.1;
       const per = PIECES / SECTORS, pieces = Array.from({ length: per * 2 }, (_, k) => wrapTo(q * per - per + k, PIECES));
       // A draw of the new quarter: softened on its own, then beside its neighbours. One that had to be
@@ -3546,13 +3631,15 @@ function genPlanet(seed, drawing = null, look = 'drift') {
             for (const w of cur.ways) if (w.pts.some(inside) || (w.ends && w.ends[1] === 'road' && !met(w))) gone.add(w.g);
             for (const f of cur.fields) if (f.cover.some(inside) || inside(f.p)) gone.add(f.g);
             for (const h of cur.herds) if (h.spots.some(inside)) gone.add(h.g);
+            for (const cy of cur.cities || []) if (cy.cover.some(inside)) gone.add(cy.g);
             const keep = (x) => (x.g ? !gone.has(x.g) : !inside(x.p));
             made.decor = cur.decor.filter(keep); made.ways = cur.ways.filter(keep); made.fields = cur.fields.filter(keep); made.herds = cur.herds.filter(keep);
+            made.cities = (cur.cities || []).filter(keep);
             made.boats = cur.boats.filter((b) => !b.edge.some(inside) && !inside(b.p));
             made.pods = cur.pods.filter((d) => !d.edge.some(inside) && !inside(d.p));
             growing = grow(made, inside, 0.55, mulberry32(mixSeed(80 + q, gen)), gone);
           },
-          ...Array.from({ length: 31 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })   // one a frame: as many as grow() has
+          ...Array.from({ length: GROW_STAGES }, (_, k) => () => { if (growing && growing[k]) growing[k](); })   // one a frame: as many as grow() has
         ]
       };
     },
@@ -3609,7 +3696,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     // to run one a frame). Nothing changes until the result is adopted; the land as it was is kept by whoever wants it back.
     flood() {
       const was = data.st, sectors = was.sectors.map((sec) => Object.assign({}, sec, { area: 'ocean' }));
-      const made = Object.assign({}, was, { sectors, cells: was.cells.map(() => null), decor: [], ways: [], fields: [], herds: [], boats: [], pods: [] });
+      const made = Object.assign({}, was, { sectors, cells: was.cells.map(() => null), decor: [], ways: [], fields: [], herds: [], boats: [], pods: [], cities: [] });
       let growing = null;
       return {
         st: made,
@@ -3618,18 +3705,18 @@ function genPlanet(seed, drawing = null, look = 'drift') {
           () => {
             // what stood up on the mountains stays on the islands they make: a thing on its own, or a group (a farm, a
             // herd's pasture) all of it there, but no village with streets (they go under with the rest)
-            const streets = new Set(was.ways.map((w) => w.g)), whole = new Map();
+            const streets = new Set(was.ways.map((w) => w.g).concat((was.cities || []).map((cy) => cy.g))), whole = new Map();
             for (const d of was.decor) if (d.g) whole.set(d.g, (whole.has(d.g) ? whole.get(d.g) : true) && isleOf(made, d.p));
             made.decor = was.decor.filter((d) => (d.g ? whole.get(d.g) && !streets.has(d.g) : isleOf(made, d.p)));
           },
           () => { growing = grow(made, () => true, 1, mulberry32(mixSeed(98, data.seed))); },
-          ...Array.from({ length: 31 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
+          ...Array.from({ length: GROW_STAGES }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
         ]
       };
     },
     adopt(next) {
       data.st = next;
-      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'pods', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
+      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'pods', 'cities', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
     }
   };
   data.adopt(st);
@@ -4720,6 +4807,30 @@ function initView() {
     ]),
     parasol: join([own(cyl(0.0006, 0.0006, 0.016, 4), C.base, 0.9, 1), shade(cone(0.0095, 0.0045, 0.0145, 8), 0.85, 1.08), own(box(0.008, 0.0006, 0.014, 0.006, 0.0003, 0.004), C.base, 1, 1)]),
     hay: own(cyl(0.0048, 0.0048, 0.008, 10).translate(0, -0.004, 0).rotateZ(Math.PI / 2).translate(0, 0.0046, 0), C.hay, 0.8, 1.05),
+    // a city's tall building, a unit each way, drawn to its lot and its floors: walls in the colour of each copy, the
+    // ground floor's shop windows, then a band of windows along each face of each floor, stopping short of the corners
+    // (some lit at night and some not, by the floor count and `v`); and its roof, drawn as wide as the building and as
+    // tall: a low wall round the edge and (one way of two) a plant room
+    tower: (() => {
+      const made = new Map(), faces = [[0, 0.52, 0], [0, -0.52, Math.PI], [0.52, 0, Math.PI / 2], [-0.52, 0, -Math.PI / 2]];
+      const band = (y, h) => join(faces.map(([x, z, a]) => shade(new T3.PlaneGeometry(0.84, h).rotateY(a).translate(x, y, z), 1, 1)));
+      return (n, v = 0) => {
+        const key = n * 8 + v;
+        if (!made.has(key)) {
+          const parts = [shade(box(1, 1, 1, 0, 0.5, 0), 0.84, 1.04), lights(own(band(0.34 / n, 0.6 / n), C.window, 1, 1))];
+          for (let i = 1; i < n; i++) {
+            const glass = own(band((i + 0.52) / n, 0.46 / n), C.window, 1, 1);
+            parts.push(Math.abs(Math.sin(n * 12.9898 + v * 78.233 + i * 37.719) * 43758.5453) % 1 < 0.68 ? lights(glass) : glass);
+          }
+          made.set(key, join(parts));
+        }
+        return made.get(key);
+      };
+    })(),
+    towerTop: [true, false].map((room) => join([
+      ...[[0, 0.475, 1, 0.05], [0, -0.475, 1, 0.05], [0.475, 0, 0.05, 0.9], [-0.475, 0, 0.05, 0.9]].map(([x, z, w, d]) => shade(box(w, 0.07, d, x, 0.035, z), 0.9, 1)),
+      ...(room ? [own(box(0.36, 0.2, 0.3, 0.12, 0.1, -0.1), C.metal, 0.8, 1), own(box(0.12, 0.08, 0.12, -0.2, 0.04, 0.18), C.steel, 0.8, 1)] : [])
+    ])),
     // Japan's: cherry trees and bamboo take their colour from each copy, so does the machiya's hipped tile roof (sized
     // like the house's); the pagoda, shrine gates, stone lanterns, shrine, castle, koi pond and volcano keep their own
     sakura: join([
@@ -5543,7 +5654,8 @@ function initView() {
     tent: (d) => [[geo.tent, d.s, d.s, d.s, tone.canvas[d.c], 0]],
     parasol: (d) => [[geo.parasol, d.s, d.s, d.s, tone.canvas[d.c], 0]],
     ferris: (d) => [[geo.ferrisBase, d.s, d.s, d.s, tone.white, 0]],
-    jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]]
+    jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]],
+    tower: (d) => [[geo.tower(d.fl, d.v), d.w, d.hh, d.d, tone.wall[d.c], 0], [geo.towerTop[d.v % 2], d.w, d.w, d.d, tone.wall[d.c], d.hh]]
   };
   for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'campfire', 'stones', 'hay',
     'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano']) {
@@ -5905,6 +6017,34 @@ function initView() {
       for (let k = 0; k < RIM; k++) idx.push(mid, inTop[k], inTop[k + 1]);
       strip(inner.map((o) => vert(o.p, o.g + top, tone.curb)), outer.map((o) => vert(o.p, o.g + top, tone.curb)));
       strip(outer.map((o) => vert(o.p, o.g + top, tone.curb)), outer.map((o) => vert(o.p, o.g, tone.curb)));
+    }
+    // the cities: their streets one sheet of road over the whole grid with an edge down to the grass all round, and on
+    // it each block a paved slab with a kerb round it
+    const GRID = 0.012;                          // how finely the sheets follow the ground
+    for (const cy of data.cities || []) {
+      const at = (x, y) => norm(add(cy.c, add(scale(cy.f, x), scale(cy.left, y))));
+      const sheet = (x0, x1, y0, y1, up, c) => {   // [x0, x1] ahead, [y0, y1] to the left; its rows of points
+        const nu = Math.max(1, Math.ceil((x1 - x0) / GRID)), nv = Math.max(1, Math.ceil((y1 - y0) / GRID)), rows = [];
+        for (let i = 0; i <= nu; i++) {
+          const row = [];
+          for (let j = 0; j <= nv; j++) { const p = at(x0 + (x1 - x0) * i / nu, y0 + (y1 - y0) * j / nv), g = groundAt(p); row.push({ p, g, v: vert(p, g + up, c) }); }
+          rows.push(row);
+        }
+        for (let i = 1; i < rows.length; i++) for (let j = 1; j < rows[i].length; j++) quad(rows[i - 1][j].v, rows[i - 1][j - 1].v, rows[i][j].v, rows[i][j - 1].v);
+        return rows;
+      };
+      // round a sheet's edge, a face from its top down to `down` above the ground under it
+      const rim = (rows, up, down, c) => {
+        const edge = [...rows[0], ...rows.slice(1).map((r) => r[r.length - 1]), ...rows[rows.length - 1].slice(0, -1).reverse(), ...rows.slice(1, -1).reverse().map((r) => r[0]), rows[0][0]];
+        strip(edge.map((o) => vert(o.p, o.g + up, c)), edge.map((o) => vert(o.p, o.g + down, c)));
+      };
+      const road = sheet(-cy.X / 2, cy.X / 2, -cy.Y / 2, cy.Y / 2, ST.lift, tone.street);
+      rim(road, ST.lift, 0, tone.curb);
+      const hb = cy.B / 2;
+      for (const [x, y] of cy.blocks) {
+        const slab = sheet(x - hb, x + hb, y - hb, y + hb, ST.lift + ST.curb, tone.walk);
+        rim(slab, ST.lift + ST.curb, ST.lift, tone.curb);
+      }
     }
     if (idx.length) {
       const g = mine(new T3.BufferGeometry());
@@ -7144,7 +7284,7 @@ function initView() {
     let both = null;
     const stays = (d) => (both || (both = new Set(st.decor.concat(st.fields).filter((x) => was.has(x))))).has(d), comes = (d) => (stays(d) ? 3 : 2);
     const next = Object.create(cur);                 // the planet as it will be, for making its things
-    for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
+    for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'cities', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
     const m = morph = { flood: true, toOcean, st, goes: (d) => was.has(d) && !stays(d), steps: plan ? plan.steps.slice() : [], old: null, sweep: false, puffs: [], at: 0, pal: SPRAY, secs: OCEAN.secs, cells: [], gm: null };
     m.steps.push(() => {
       markOld(m);

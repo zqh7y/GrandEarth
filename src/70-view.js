@@ -398,7 +398,8 @@
     tent: (d) => [[geo.tent, d.s, d.s, d.s, tone.canvas[d.c], 0]],
     parasol: (d) => [[geo.parasol, d.s, d.s, d.s, tone.canvas[d.c], 0]],
     ferris: (d) => [[geo.ferrisBase, d.s, d.s, d.s, tone.white, 0]],
-    jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]]
+    jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]],
+    tower: (d) => [[geo.tower(d.fl, d.v), d.w, d.hh, d.d, tone.wall[d.c], 0], [geo.towerTop[d.v % 2], d.w, d.w, d.d, tone.wall[d.c], d.hh]]
   };
   for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'campfire', 'stones', 'hay',
     'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano']) {
@@ -760,6 +761,34 @@
       for (let k = 0; k < RIM; k++) idx.push(mid, inTop[k], inTop[k + 1]);
       strip(inner.map((o) => vert(o.p, o.g + top, tone.curb)), outer.map((o) => vert(o.p, o.g + top, tone.curb)));
       strip(outer.map((o) => vert(o.p, o.g + top, tone.curb)), outer.map((o) => vert(o.p, o.g, tone.curb)));
+    }
+    // the cities: their streets one sheet of road over the whole grid with an edge down to the grass all round, and on
+    // it each block a paved slab with a kerb round it
+    const GRID = 0.012;                          // how finely the sheets follow the ground
+    for (const cy of data.cities || []) {
+      const at = (x, y) => norm(add(cy.c, add(scale(cy.f, x), scale(cy.left, y))));
+      const sheet = (x0, x1, y0, y1, up, c) => {   // [x0, x1] ahead, [y0, y1] to the left; its rows of points
+        const nu = Math.max(1, Math.ceil((x1 - x0) / GRID)), nv = Math.max(1, Math.ceil((y1 - y0) / GRID)), rows = [];
+        for (let i = 0; i <= nu; i++) {
+          const row = [];
+          for (let j = 0; j <= nv; j++) { const p = at(x0 + (x1 - x0) * i / nu, y0 + (y1 - y0) * j / nv), g = groundAt(p); row.push({ p, g, v: vert(p, g + up, c) }); }
+          rows.push(row);
+        }
+        for (let i = 1; i < rows.length; i++) for (let j = 1; j < rows[i].length; j++) quad(rows[i - 1][j].v, rows[i - 1][j - 1].v, rows[i][j].v, rows[i][j - 1].v);
+        return rows;
+      };
+      // round a sheet's edge, a face from its top down to `down` above the ground under it
+      const rim = (rows, up, down, c) => {
+        const edge = [...rows[0], ...rows.slice(1).map((r) => r[r.length - 1]), ...rows[rows.length - 1].slice(0, -1).reverse(), ...rows.slice(1, -1).reverse().map((r) => r[0]), rows[0][0]];
+        strip(edge.map((o) => vert(o.p, o.g + up, c)), edge.map((o) => vert(o.p, o.g + down, c)));
+      };
+      const road = sheet(-cy.X / 2, cy.X / 2, -cy.Y / 2, cy.Y / 2, ST.lift, tone.street);
+      rim(road, ST.lift, 0, tone.curb);
+      const hb = cy.B / 2;
+      for (const [x, y] of cy.blocks) {
+        const slab = sheet(x - hb, x + hb, y - hb, y + hb, ST.lift + ST.curb, tone.walk);
+        rim(slab, ST.lift + ST.curb, ST.lift, tone.curb);
+      }
     }
     if (idx.length) {
       const g = mine(new T3.BufferGeometry());
@@ -1999,7 +2028,7 @@
     let both = null;
     const stays = (d) => (both || (both = new Set(st.decor.concat(st.fields).filter((x) => was.has(x))))).has(d), comes = (d) => (stays(d) ? 3 : 2);
     const next = Object.create(cur);                 // the planet as it will be, for making its things
-    for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
+    for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'cities', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
     const m = morph = { flood: true, toOcean, st, goes: (d) => was.has(d) && !stays(d), steps: plan ? plan.steps.slice() : [], old: null, sweep: false, puffs: [], at: 0, pal: SPRAY, secs: OCEAN.secs, cells: [], gm: null };
     m.steps.push(() => {
       markOld(m);

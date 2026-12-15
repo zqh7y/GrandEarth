@@ -697,6 +697,30 @@ function initView() {
     ]),
     parasol: join([own(cyl(0.0006, 0.0006, 0.016, 4), C.base, 0.9, 1), shade(cone(0.0095, 0.0045, 0.0145, 8), 0.85, 1.08), own(box(0.008, 0.0006, 0.014, 0.006, 0.0003, 0.004), C.base, 1, 1)]),
     hay: own(cyl(0.0048, 0.0048, 0.008, 10).translate(0, -0.004, 0).rotateZ(Math.PI / 2).translate(0, 0.0046, 0), C.hay, 0.8, 1.05),
+    // a city's tall building, a unit each way, drawn to its lot and its floors: walls in the colour of each copy, the
+    // ground floor's shop windows, then a band of windows along each face of each floor, stopping short of the corners
+    // (some lit at night and some not, by the floor count and `v`); and its roof, drawn as wide as the building and as
+    // tall: a low wall round the edge and (one way of two) a plant room
+    tower: (() => {
+      const made = new Map(), faces = [[0, 0.52, 0], [0, -0.52, Math.PI], [0.52, 0, Math.PI / 2], [-0.52, 0, -Math.PI / 2]];
+      const band = (y, h) => join(faces.map(([x, z, a]) => shade(new T3.PlaneGeometry(0.84, h).rotateY(a).translate(x, y, z), 1, 1)));
+      return (n, v = 0) => {
+        const key = n * 8 + v;
+        if (!made.has(key)) {
+          const parts = [shade(box(1, 1, 1, 0, 0.5, 0), 0.84, 1.04), lights(own(band(0.34 / n, 0.6 / n), C.window, 1, 1))];
+          for (let i = 1; i < n; i++) {
+            const glass = own(band((i + 0.52) / n, 0.46 / n), C.window, 1, 1);
+            parts.push(Math.abs(Math.sin(n * 12.9898 + v * 78.233 + i * 37.719) * 43758.5453) % 1 < 0.68 ? lights(glass) : glass);
+          }
+          made.set(key, join(parts));
+        }
+        return made.get(key);
+      };
+    })(),
+    towerTop: [true, false].map((room) => join([
+      ...[[0, 0.475, 1, 0.05], [0, -0.475, 1, 0.05], [0.475, 0, 0.05, 0.9], [-0.475, 0, 0.05, 0.9]].map(([x, z, w, d]) => shade(box(w, 0.07, d, x, 0.035, z), 0.9, 1)),
+      ...(room ? [own(box(0.36, 0.2, 0.3, 0.12, 0.1, -0.1), C.metal, 0.8, 1), own(box(0.12, 0.08, 0.12, -0.2, 0.04, 0.18), C.steel, 0.8, 1)] : [])
+    ])),
     // Japan's: cherry trees and bamboo take their colour from each copy, so does the machiya's hipped tile roof (sized
     // like the house's); the pagoda, shrine gates, stone lanterns, shrine, castle, koi pond and volcano keep their own
     sakura: join([
