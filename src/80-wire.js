@@ -304,7 +304,7 @@ function placeReads() {
   for (const r of reading.reads) for (const p of r.pts) { low = Math.max(low, p[1]); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); }
   const want = sr.top + low + U * 2 - lr.top, room = lr.height - want;
   let row = readsRow.getBoundingClientRect(), top = want, push = 0;
-  if (room >= row.height + U * 3 + hint.offsetHeight) push = Math.max(0, want + row.height + U * 2 - hint.offsetTop);
+  if (room >= row.height + U * 5 + hint.offsetHeight) push = Math.max(0, want + row.height + U * 2 - hint.offsetTop);
   else {
     slot.classList.add('is-tight');
     if (room < row.height + U * 3) { readsRow.classList.add('is-small'); row = readsRow.getBoundingClientRect(); }
@@ -474,14 +474,16 @@ peek.addEventListener('click', () => goAside(false));
 // ---------- the settings window: grab it to another place, or hide it into a small button ----------
 // It stands at one of six places: left or right, at the top, the middle or the bottom. Hold the grab bar under it (or
 // its title, or the small button it hides into) and move it; let go and it eases to the nearest place. The arrow keys
-// on the grab bar move it a place at a time. Hidden, it is a small Settings button where it stood: tap it to have the
-// settings back. Both are kept for next time.
+// on the grab bar move it a place at a time. The minus button beside the grab bar hides it into a small Settings
+// button where it stood: tap that to have the settings back. Both are kept for next time.
 const winInner = $('#windowInner'), setPanel = $('#settingsPanel'), setHide = $('#settingsHide'), setShow = $('#settingsShow'), setGrab = $('#settingsGrab');
 const PLACE = { xs: [0, 1], ys: [0, 0.5, 1], xName: ['left', 'right'], yName: ['top', 'middle', 'bottom'], start: 6, hush: 350 };
 let place = store.get('settingsAt', null), grab = null, grabbedAt = 0;
 if (!place || !(place.x in PLACE.xs) || !(place.y in PLACE.ys)) place = { x: 1, y: 0 };
 function putPlace(p, tell) {
+  const was = place;
   place = { x: clamp(p.x, 0, PLACE.xs.length - 1), y: clamp(p.y, 0, PLACE.ys.length - 1) };
+  if (was && was.x === place.x && was.y === place.y) tell = false;   // back where it was: nothing to say
   winPane.style.setProperty('--wx', PLACE.xs[place.x]);
   winPane.style.setProperty('--wy', PLACE.ys[place.y]);
   winPane.style.setProperty('--dx', '0px');
@@ -492,6 +494,7 @@ function putPlace(p, tell) {
 function hideSettings(hide, focus) {
   setPanel.hidden = hide;
   setShow.hidden = !hide;
+  setHide.hidden = hide;
   winPane.classList.toggle('is-hidden', hide);
   setHide.setAttribute('aria-expanded', String(!hide));
   store.set('settingsHidden', hide);
