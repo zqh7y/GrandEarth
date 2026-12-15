@@ -107,6 +107,9 @@
   --glow-4:#ffb340;
   --glow-5:#33d0ff;
   --glow-blur:calc(var(--u) * 2);
+  --glow-lo:.35;                                     /* the idea field's light: at rest, pointed at, focused */
+  --glow-hi:.7;
+  --glow-top:.95;
   --drift:2.4s;
   --glow-turn:9s;
   --fall:.7s;
@@ -488,7 +491,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @property --spin{syntax:'<angle>';inherits:true;initial-value:0deg}
 @property --kick{syntax:'<angle>';inherits:true;initial-value:0deg}
 .idea-field{
-  --glow-lo:.35;--glow-hi:.7;
   flex:1;min-width:0;position:relative;isolation:isolate;
   border-radius:var(--pill);
   transition:--kick var(--slow) var(--ease-out);
@@ -501,15 +503,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   pointer-events:none;
 }
 .idea-field::after{                                  /* the glow: the same colours, soft, round the ring */
-  inset:calc(var(--u) * -.5);
   filter:blur(var(--glow-blur));
   opacity:var(--glow-lo);
   transition:opacity var(--quick) ease,filter var(--quick) ease;
 }
 .idea-field:hover::after{opacity:var(--glow-hi);filter:blur(calc(var(--glow-blur) * 1.5))}
-.idea-field:focus-within::after{opacity:var(--glow-hi);animation:glow-breathe var(--idle) ease-in-out infinite}   /* focus: brighter, breathing (and brighter alone, with motion off) */
+.idea-field:focus-within::after{opacity:var(--glow-top);animation:glow-breathe var(--idle) ease-in-out infinite}   /* focus: the brightest, breathing (held there, with motion off) */
 .idea-field.is-pressed::after{animation:glow-press var(--slow) var(--ease-out)}
-.idea-field.is-typing::after{opacity:var(--glow-hi)}
+.idea-field.is-typing::after{opacity:var(--glow-top)}
 .idea-field.is-sent::after{animation:glow-send var(--fall) var(--ease-out)}
 .idea-field.is-sent{animation-duration:calc(var(--glow-turn) / 8)}   /* the colours spin round fast as it goes */
 .idea-input:focus-visible{outline:none}
@@ -543,7 +544,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i{top:calc(var(--u) * 1);width:3px;height:3px;border-radius:50%;background:var(--fx-snow);animation:fx-flake var(--drift) ease-out infinite}
 .idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i:nth-child(1){left:45%;--sway:-2px;animation-name:fx-down;animation-duration:calc(var(--drift) * 1.3)}
 .idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i:nth-child(2){right:22%;animation-delay:calc(var(--drift) * -0.33)}
-.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i:nth-child(3){right:10%;top:calc(var(--u) * 1.5);--sway:-1px;animation-delay:calc(var(--drift) * -0.67)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i:nth-child(3){right:10%;top:calc(var(--u) * 2);--sway:-1px;animation-delay:calc(var(--drift) * -0.67)}
 /* fog: soft bands drifting across */
 .idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="fog"] .fx i{left:0;height:var(--u);width:60%;border-radius:var(--pill);background:linear-gradient(90deg, transparent, var(--fx-fog), transparent);animation:fx-drift calc(var(--drift) * 1.6) linear infinite}
 .idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="fog"] .fx i:nth-child(1){top:30%}
@@ -578,7 +579,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] .fx i:nth-child(3){left:80%;--sway:-4px;animation-delay:calc(var(--drift) * -0.71)}
 .idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] > svg{animation:fx-spin calc(var(--idle) * 2) linear infinite}
 /* ocean: a wave runs along its foot, the icon rides it */
-.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="ocean"] .fx i:first-child{left:0;right:0;bottom:0;height:calc(var(--u) * 1.5);opacity:.45;
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="ocean"] .fx i:first-child{left:0;right:0;bottom:0;height:calc(var(--u) * 2);opacity:var(--dim);
   background:radial-gradient(circle at 50% 100%, var(--fx-sea) 45%, transparent 50%) 0 0 / calc(var(--u) * 6) 100% repeat-x;animation:fx-wave var(--loop) linear infinite}
 .idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="ocean"] > svg{animation:fx-ride var(--loop) ease-in-out infinite}
 /* a place on its way: how far, along the chip's foot */
@@ -779,11 +780,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @keyframes fx-hand{to{transform:rotate(360deg)}}
 @keyframes fx-tap{from{opacity:.5;transform:scale(.6)}to{opacity:0;transform:scale(1.4)}}
 @keyframes glow-turn{to{--spin:360deg}}
-@keyframes glow-breathe{0%,100%{opacity:var(--glow-lo)}50%{opacity:var(--glow-hi)}}
-@keyframes glow-press{from{transform:scale(.97);opacity:.95}to{transform:scale(1.04);opacity:var(--glow-lo)}}
-@keyframes glow-send{0%{opacity:1;transform:scale(1)}40%{opacity:1;transform:scale(1.08)}100%{opacity:var(--glow-lo);transform:scale(1)}}
+@keyframes glow-breathe{0%,100%{opacity:var(--glow-top)}50%{opacity:var(--glow-hi)}}
+@keyframes glow-press{0%{transform:scale(.97);opacity:var(--glow-top)}45%{transform:scale(1.04);opacity:1}100%{transform:scale(1);opacity:var(--glow-top)}}
+@keyframes glow-send{0%{opacity:1;transform:scale(1)}40%{opacity:1;transform:scale(1.08)}100%{opacity:var(--glow-top);transform:scale(1)}}
 @keyframes trace{0%{stroke-dashoffset:1;opacity:0}12%{opacity:var(--dim)}70%{stroke-dashoffset:0;opacity:var(--dim)}100%{stroke-dashoffset:0;opacity:0}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none !important;transition:none !important}
   .sketch .ghost{opacity:var(--dim)}                   /* the example loop stands still, drawn */
+  .idea-chip .fx{display:none}                         /* the chips' touches would only stand still over them: none at all */
 }

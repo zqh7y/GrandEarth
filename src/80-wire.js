@@ -579,7 +579,7 @@ function ideaSaid(text) {                     // the note under the field, and t
   say(text);
 }
 function shutIdeas() {                         // a moment to read how it was taken, then out of the way; focus back on its button
-  ideaShut = setTimeout(() => openIdeas(false, ideaBar.contains(document.activeElement)), 700);
+  ideaShut = setTimeout(() => openIdeas(false, ideaBar.contains(document.activeElement)), cssMs('--fall'));
 }
 // The chips as the planet is: the one set in each row pressed (an hour with no chip of its own on a chip of its own)
 const hourName = (h) => { const d = IDEAS.find((x) => x.kind === 'time' && Math.abs(x.at - h) < 0.01); return d ? d : { id: '', name: String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0') }; };
@@ -593,9 +593,12 @@ function syncIdeas() {
 }
 // The field's light, moved a new way: the colours turned on by a random amount, either way round
 function kickGlow(big) {
+  if (reduceMotion.matches) return;              // with motion off the colours stay where they are
   const k = parseFloat(getComputedStyle(ideaField).getPropertyValue('--kick')) || 0, by = (big ? 300 : 40) + Math.random() * (big ? 120 : 100);
   ideaField.style.setProperty('--kick', (k + (Math.random() < 0.5 ? -by : by)).toFixed(1) + 'deg');
 }
+// A length of time the stylesheet keeps (its seconds), in ms, so a class comes off as its animation ends
+const cssMs = (name) => { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return parseFloat(v) * (v.endsWith('ms') ? 1 : 1000) || 0; };
 function flash(el, cls, ms) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); clearTimeout(el['t' + cls]); el['t' + cls] = setTimeout(() => el.classList.remove(cls), ms); }
 // A place on its way: the status line (and the Place chip) count down to it, so you know it is coming
 let placeAsked = false, placeTimer = 0;
@@ -650,18 +653,18 @@ ideaBtn.addEventListener('click', () => openIdeas(ideaBar.hidden, false));
 ideaBar.addEventListener('submit', (e) => {
   e.preventDefault();
   const typed = ideaText.value.trim(), r = readIdea(typed);
-  flash(ideaField, 'is-sent', 700); kickGlow(true);
+  flash(ideaField, 'is-sent', cssMs('--fall')); kickGlow(true);
   if (r.none) { ideaNote.textContent = typed ? 'Not on the planet yet. Try one of these:' : IDEA_NOTE; ideaText.select(); return; }
   runIdea(r, r.sure ? '' : 'Closest I have: ', typed);
 });
 ideaBar.addEventListener('click', (e) => {
   const b = e.target.closest('[data-kind]');
   if (!b) return;
-  flash(b, 'is-tapped', 450);
+  flash(b, 'is-tapped', cssMs('--slow'));
   if (b.getAttribute('aria-pressed') === 'true') { stopIdea(b); return; }
   const d = IDEAS.find((x) => x.id === b.dataset.idea);
   if (d) runIdea({ [d.kind]: { id: d.id, name: d.name, at: d.at }, power: 1 });
 });
-ideaText.addEventListener('input', () => { flash(ideaField, 'is-typing', 500); kickGlow(); });
-ideaField.addEventListener('pointerdown', () => flash(ideaField, 'is-pressed', 450));
+ideaText.addEventListener('input', () => { flash(ideaField, 'is-typing', cssMs('--slow')); kickGlow(); });
+ideaField.addEventListener('pointerdown', () => flash(ideaField, 'is-pressed', cssMs('--slow')));
 ideaBar.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openIdeas(false, true); } });
