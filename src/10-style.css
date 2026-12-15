@@ -136,6 +136,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   --line:color-mix(in oklab, var(--line-day), var(--line-night) calc(var(--night) * 100%));
   --hair:1px solid var(--line);
   --glass:color-mix(in oklab, var(--paper) 74%, transparent);   /* a pane the planet shows through, blurred, as the paper by day or night */
+  --glass-solid:color-mix(in oklab, var(--paper) 94%, transparent);
+  --blur:blur(calc(var(--u) * 4)) saturate(1.2);
+  --edge:calc(var(--u) * 2);                            /* glass cards stand this far in from the screen's edges, */
+  --card-pad:calc(var(--gutter) - var(--edge));        /* so their words line up with the top bar's */
   --halo:0 0 var(--u) var(--paper),0 0 calc(var(--u) * 2) var(--paper),0 0 calc(var(--u) * 4) var(--paper);   /* text over the planet, on paper wherever it lands */
   background:var(--paper);
   transition:--pan var(--slow) var(--ease-out),--night var(--slow) ease;
@@ -292,6 +296,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   color:var(--mute);
   white-space:nowrap;
   transition:opacity var(--slow) ease;
+  padding:var(--u) calc(var(--u) * 3);
+  border-radius:var(--pill);
 }
 .hint svg{width:calc(var(--u) * 3);height:calc(var(--u) * 3)}
 .hint b{font-weight:var(--w-mark);color:var(--ink);font-variant-numeric:tabular-nums}
@@ -330,13 +336,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   text-align:center;color:var(--mute);
 }
 
-.info{padding:0 var(--gutter) max(calc(var(--u) * 4), env(safe-area-inset-bottom));display:grid;gap:calc(var(--u) * 2);position:relative}   /* the foot of the screen: as the page's other edges */
-.info::before{                                        /* the planet is bigger than the free space: it fades out under the info */
-  content:"";position:absolute;z-index:-1;
-  inset:calc(var(--veil) * -1) 0 -100vh;
-  inset:calc(var(--veil) * -1) calc(var(--pan) * var(--aside) * -100cqw) -100cqh 0;   /* panning, it reaches on as the name goes */
-  background:linear-gradient(transparent, var(--paper) var(--veil));
-  pointer-events:none;
+.info{                                               /* the foot of the screen: the planet's name on a glass card, the planet going on under it */
+  margin:0 var(--edge) max(var(--edge), env(safe-area-inset-bottom));
+  padding:calc(var(--u) * 4) var(--card-pad) calc(var(--u) * 5);   /* its words on the gutter, as the top bar's */
+  display:grid;gap:calc(var(--u) * 2);position:relative;
+}
+.glass{
+  border:var(--hair);border-radius:var(--radius-sheet);
+  background:var(--glass);
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .glass{background:var(--glass-solid)}                 /* no blur here: nearly paper, to stay readable */
 }
 .eyebrow-row{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 3)}
 .eyebrow{
@@ -458,30 +469,63 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   cursor:pointer;
 }
 .peek:focus-visible{outline-offset:calc(var(--u) * -2)}
-.window{                                             /* the screen's right-hand part, coming in with the pan */
-  position:absolute;top:0;bottom:0;
-  left:calc((1 - var(--aside)) * 100%);right:0;
-  padding:max(calc(var(--u) * 2), env(safe-area-inset-top)) calc(var(--u) * 3) 0 0;   /* with the pane's own, its title is level with the top bar */
-  display:grid;grid-template-columns:minmax(0, 1fr);align-content:start;
+.window{                                             /* the screen beside the planet, coming in with the pan */
+  position:absolute;inset:0;
+  padding:max(var(--edge), env(safe-area-inset-top)) var(--edge) max(var(--edge), env(safe-area-inset-bottom));
   pointer-events:none;
   transform:translateX(calc((1 - var(--pan)) * var(--aside) * 100cqw));
 }
-.window > *{pointer-events:auto}
+.window-inner{position:relative;width:100%;height:100%}
+/* the settings window: it stands at one of six places (left or right; top, middle or bottom: --wx, --wy), and the
+   finger moves it by --dx, --dy while it holds the grab bar; let go, it eases to the nearest place */
+.window-pane{
+  position:absolute;
+  left:calc(var(--wx, 1) * 100%);top:calc(var(--wy, 0) * 100%);
+  translate:calc(var(--wx, 1) * -100% + var(--dx, 0px)) calc(var(--wy, 0) * -100% + var(--dy, 0px));
+  width:calc(var(--aside) * 100cqw - var(--edge) * 2);max-height:100%;
+  display:grid;grid-template-rows:minmax(0, auto) auto;justify-items:stretch;
+  pointer-events:auto;
+  opacity:var(--pan);                                  /* it comes in with the view; at rest beside the main screen, it is not there */
+  transition:left var(--slow) var(--ease-out),top var(--slow) var(--ease-out),translate var(--slow) var(--ease-out);
+}
+.window-pane.is-grabbed{transition:none}
+.window-pane.is-hidden{width:auto;justify-items:center}
 .window-pane:focus{outline:none}                      /* it takes the focus as it comes in, to read from; it is no control, and a ring would draw a card */
 /* the settings: a glass pane over the planet, which shows through it blurred, so the words stay calm to read;
    titled level with the top bar, in a sheet's rows (no rank: the name, and its switch) */
 .settings{
-  padding:calc(var(--u) * 2) calc(var(--u) * 5) calc(var(--u) * 3);
-  border:var(--hair);border-radius:var(--radius-sheet);
-  background:var(--glass);
-  -webkit-backdrop-filter:blur(calc(var(--u) * 4)) saturate(1.2);
-  backdrop-filter:blur(calc(var(--u) * 4)) saturate(1.2);
+  padding:calc(var(--u) * 2) var(--card-pad) calc(var(--u) * 3);
   container-type:inline-size;
+  overflow:auto;overscroll-behavior:contain;touch-action:pan-y;
+  transform-origin:calc(var(--wx, 1) * 100%) calc(var(--wy, 0) * 100%);
+  animation:pane-in var(--quick) var(--ease-out);
 }
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .settings{background:color-mix(in oklab, var(--paper) 94%, transparent)}   /* no blur here: nearly paper, to stay readable */
+.settings-head{
+  min-height:var(--tap);margin-bottom:calc(var(--u) * 2);
+  display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 3);
+  cursor:grab;touch-action:none;
 }
-.settings .sheet-title{min-height:var(--tap);display:flex;align-items:center;margin-bottom:calc(var(--u) * 2)}
+.settings-head .sheet-title{margin:0}
+/* hidden, the window is a small glass button where it stood: tap it to have the settings back, or grab it too */
+.chip-btn.is-glass{height:var(--tap);padding:0 calc(var(--u) * 4) 0 calc(var(--u) * 3);touch-action:none;animation:pane-in var(--quick) var(--ease-out)}
+.chip-btn.is-glass svg{width:calc(var(--u) * 4);height:calc(var(--u) * 4)}
+/* the grab bar, under the window, as on a headset's windows: hold it and move the window */
+.grab{
+  justify-self:center;
+  width:calc(var(--u) * 20);height:calc(var(--u) * 7);
+  display:grid;place-items:center;
+  cursor:grab;touch-action:none;
+}
+.grab i{
+  width:calc(var(--u) * 12);height:calc(var(--u) * 1.5);border-radius:var(--pill);
+  background:color-mix(in oklab, var(--ink) 55%, transparent);
+  box-shadow:0 0 0 1px var(--glass);
+  transition:width var(--fast) ease,background var(--fast) ease;
+}
+.grab:hover i,.window-pane.is-grabbed .grab i{width:calc(var(--u) * 16);background:var(--ink)}
+.window-pane.is-grabbed,.window-pane.is-grabbed *{cursor:grabbing}
+.grab:focus-visible{outline:none}
+.grab:focus-visible i{outline:var(--focus);outline-offset:calc(var(--u) * 1)}
 .rows.is-settings li{grid-template-columns:1fr auto}
 .settings .chip-btn svg{color:var(--accent)}
 @container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name */
@@ -553,6 +597,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .toast.is-on{opacity:1;transform:none}
 
 @keyframes fade-in{from{opacity:0}}
+@keyframes pane-in{from{scale:.94;opacity:0}}
 @keyframes sheet-in{from{transform:translateY(calc(var(--u) * 8));opacity:0}}
 @keyframes row-in{from{transform:translateY(calc(var(--u) * 2));opacity:0}}
 @keyframes count-in{from{scale:var(--count-from);opacity:0}}

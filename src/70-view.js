@@ -1582,8 +1582,8 @@
     camera.aspect = W / H;
     camera.setViewOffset(W, H, offX + side * W, offY, W, H);      // `side`: looking aside, to the settings
     lensDone();
-    // The status line sits on the shadow's edge, or, with a bigger planet, just above the info.
-    const at = Math.round(Math.min(fit.hint + (o.cy - fit.cy) + (o.rp - fit.r) * 1.3, winBot - U * 5) - slotTop) + 'px';
+    // The status line sits on the shadow's edge, or, with a bigger planet, just above the name's card, clear of it.
+    const at = Math.round(Math.min(fit.hint + (o.cy - fit.cy) + (o.rp - fit.r) * 1.3, winBot - U * 8) - slotTop) + 'px';
     if (at !== hintAt) { hintAt = at; hint.style.top = at; if (!readsRow.hidden) placeReads(); }
   }
 

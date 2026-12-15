@@ -56,11 +56,18 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   with its own road.
 - **Settings beside the planet:** swipe left on the sky around the planet or on its name (or two fingers sideways on
   a trackpad). The view pans to the right as if the screen went on: the earth stays in view on the left and goes on
-  behind the settings, which sit on a frosted glass pane on the same sky (dark glass by night), so the planet shows
+  behind the settings, which sit on a frosted glass window on the same sky (dark glass by night), so the planet shows
   through, blurred, and the words stay easy to read. The car name tags fade out as you pan. The settings: sound
   (the same switch as the one in the corner), graphics (Auto, which makes the picture lighter when the phone slows
   down, or held at High, Medium, Low or Lowest) and your car's paint; each is kept for next time. Tap the planet,
   swipe back, or press Escape to return. A drag on the planet itself still spins it.
+- **Move or hide the settings window:** hold the bar under it (or its title) and drag it; let go and it eases to the
+  nearest of six places (left or right; top, middle or bottom). With a keyboard, the arrow keys on that bar move it a
+  place at a time. The minus button hides it into a small Settings button where it stood, so you see the whole
+  earth; tap that to have the settings back (you can drag it too). Where it stands and whether it is hidden are kept
+  for next time.
+- **The planet's name** sits on a glass card at the foot of the screen, the planet going on under it, blurred; the
+  "Drag to spin the planet" line is a small glass pill just above it.
 - **After a race:** run again, back to the planet, a new planet, or your records.
 
 ## Install it as an app

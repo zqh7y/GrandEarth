@@ -470,3 +470,83 @@ space.addEventListener('pointerup', (e) => { if (swipe && swipe.id === e.pointer
 space.addEventListener('pointercancel', (e) => { if (swipe && swipe.id === e.pointerId) swipeCancel(); });
 space.addEventListener('wheel', (e) => { if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); asideWheel(e.deltaX); } }, { passive: false });
 peek.addEventListener('click', () => goAside(false));
+
+// ---------- the settings window: grab it to another place, or hide it into a small button ----------
+// It stands at one of six places: left or right, at the top, the middle or the bottom. Hold the grab bar under it (or
+// its title, or the small button it hides into) and move it; let go and it eases to the nearest place. The arrow keys
+// on the grab bar move it a place at a time. Hidden, it is a small Settings button where it stood: tap it to have the
+// settings back. Both are kept for next time.
+const winInner = $('#windowInner'), setPanel = $('#settingsPanel'), setHide = $('#settingsHide'), setShow = $('#settingsShow'), setGrab = $('#settingsGrab');
+const PLACE = { xs: [0, 1], ys: [0, 0.5, 1], xName: ['left', 'right'], yName: ['top', 'middle', 'bottom'], start: 6, hush: 350 };
+let place = store.get('settingsAt', null), grab = null, grabbedAt = 0;
+if (!place || !(place.x in PLACE.xs) || !(place.y in PLACE.ys)) place = { x: 1, y: 0 };
+function putPlace(p, tell) {
+  place = { x: clamp(p.x, 0, PLACE.xs.length - 1), y: clamp(p.y, 0, PLACE.ys.length - 1) };
+  winPane.style.setProperty('--wx', PLACE.xs[place.x]);
+  winPane.style.setProperty('--wy', PLACE.ys[place.y]);
+  winPane.style.setProperty('--dx', '0px');
+  winPane.style.setProperty('--dy', '0px');
+  store.set('settingsAt', place);
+  if (tell) live.textContent = 'Settings moved to the ' + PLACE.yName[place.y] + ' ' + PLACE.xName[place.x] + '.';
+}
+function hideSettings(hide, focus) {
+  setPanel.hidden = hide;
+  setShow.hidden = !hide;
+  winPane.classList.toggle('is-hidden', hide);
+  setHide.setAttribute('aria-expanded', String(!hide));
+  store.set('settingsHidden', hide);
+  if (focus) (hide ? setShow : setHide).focus({ preventScroll: true });
+}
+putPlace(place, false);
+hideSettings(!!store.get('settingsHidden', false), false);
+setHide.addEventListener('click', () => { hideSettings(true, true); blip(480, 0.05); });
+setShow.addEventListener('click', () => {
+  if (performance.now() - grabbedAt < PLACE.hush) return;   // that was a move, not a tap
+  hideSettings(false, true);
+  blip(620, 0.05);
+});
+function grabStart(e) {
+  if (grab || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('#settingsHide')) return;
+  grab = { id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, el: e.currentTarget };
+  e.currentTarget.setPointerCapture(e.pointerId);
+}
+function grabMove(e) {
+  if (!grab || grab.id !== e.pointerId) return;
+  const dx = e.clientX - grab.x0, dy = e.clientY - grab.y0;
+  if (!grab.on) {
+    if (Math.hypot(dx, dy) < PLACE.start) return;
+    grab.on = true;
+    winPane.classList.add('is-grabbed');
+  }
+  winPane.style.setProperty('--dx', dx + 'px');
+  winPane.style.setProperty('--dy', dy + 'px');
+}
+function grabEnd(e, cancel) {
+  if (!grab || grab.id !== e.pointerId) return;
+  const g = grab;
+  grab = null;
+  if (!g.on) return;                            // a tap: the button's own click does the rest
+  grabbedAt = performance.now();
+  // where the window is now, as a share of the room it has to move in, to the nearest place
+  const box = winInner.getBoundingClientRect(), r = winPane.getBoundingClientRect();
+  const share = (at, room) => room > 1 ? clamp(at / room, 0, 1) : null;
+  const sx = share(r.left - box.left, box.width - r.width), sy = share(r.top - box.top, box.height - r.height);
+  const near = (s, list, was) => s == null ? was : list.reduce((b, v, i) => Math.abs(v - s) < Math.abs(list[b] - s) ? i : b, 0);
+  winPane.classList.remove('is-grabbed');
+  if (cancel) { putPlace(place, false); return; }
+  putPlace({ x: near(sx, PLACE.xs, place.x), y: near(sy, PLACE.ys, place.y) }, true);
+  blip(560, 0.04);
+}
+for (const el of [setGrab, $('#settingsHead'), setShow]) {
+  el.addEventListener('pointerdown', grabStart);
+  el.addEventListener('pointermove', grabMove);
+  el.addEventListener('pointerup', (e) => grabEnd(e, false));
+  el.addEventListener('pointercancel', (e) => grabEnd(e, true));
+}
+setGrab.addEventListener('keydown', (e) => {
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!step) return;
+  e.preventDefault();
+  const next = { x: clamp(place.x + step[0], 0, PLACE.xs.length - 1), y: clamp(place.y + step[1], 0, PLACE.ys.length - 1) };
+  if (next.x !== place.x || next.y !== place.y) putPlace(next, true);
+});

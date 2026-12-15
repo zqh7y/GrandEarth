@@ -41,7 +41,7 @@
       </dl>
     </section>
     <div class="slot" id="slot">
-      <p class="hint" id="hint">
+      <p class="hint glass" id="hint">
         <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7a5 5 0 0 1 8.6-3.5"/><path d="M10.9 1.2v2.6H8.3"/><path d="M12 7a5 5 0 0 1-8.6 3.5"/><path d="M3.1 12.8v-2.6h2.6"/></svg>
         <span id="hintText">Drag to spin the planet</span><b id="hintNum" aria-hidden="true"></b>
       </p>
@@ -49,7 +49,7 @@
       <p class="count" id="count" aria-hidden="true" hidden></p>
     </div>
 
-    <section class="info" aria-labelledby="planetName">
+    <section class="info glass" aria-labelledby="planetName">
       <div class="eyebrow-row">
         <p class="eyebrow"><span id="planetKind">AI-made planet</span> <b><span class="no-word">No. </span><span id="planetNo">0000</span></b></p>
         <button class="chip-btn" id="newPlanet" type="button">
@@ -83,10 +83,15 @@
 <!-- Swiped to the side: the view pans right, the planet still on the left, and the settings beside it on the same sky -->
 <section class="space" id="space" aria-label="Beside the planet" inert>
   <button class="peek" id="peek" type="button" aria-label="Back to the planet"></button>
-  <div class="window" id="window">
+  <div class="window" id="window"><div class="window-inner" id="windowInner">
     <div class="window-pane" id="windowPane" tabindex="-1" role="region" aria-labelledby="settingsTitle">
-      <div class="settings">
-        <h2 class="sheet-title" id="settingsTitle">Settings</h2>
+      <div class="settings glass" id="settingsPanel">
+        <div class="settings-head" id="settingsHead">
+          <h2 class="sheet-title" id="settingsTitle">Settings</h2>
+          <button class="icon-btn" id="settingsHide" type="button" aria-label="Hide settings" aria-expanded="true" aria-controls="settingsPanel">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5.5 10h9"/></svg>
+          </button>
+        </div>
         <ul class="rows is-settings">
           <li>
             <div class="who"><strong>Sound</strong><span id="setSoundNote">Game sounds.</span></div>
@@ -111,8 +116,14 @@
           </li>
         </ul>
       </div>
+      <button class="chip-btn is-glass glass" id="settingsShow" type="button" aria-expanded="false" aria-controls="settingsPanel" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.5H4M7 4.5h6.5M2.5 8H9M12 8h1.5M2.5 11.5h3M8.5 11.5h5"/><circle cx="5.5" cy="4.5" r="1.5"/><circle cx="10.5" cy="8" r="1.5"/><circle cx="7" cy="11.5" r="1.5"/></svg>
+        Settings
+      </button>
+      <button class="grab" id="settingsGrab" type="button" aria-label="Move settings" aria-describedby="settingsGrabNote"><i></i></button>
+      <span class="sr-only" id="settingsGrabNote">Drag it, or use the arrow keys, to move the settings to another place.</span>
     </div>
-  </div>
+  </div></div>
 </section>
 </div>
 
