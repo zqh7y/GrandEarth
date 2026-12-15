@@ -82,7 +82,7 @@ const HAZARD = {
   most: 3, shake: 0.02,
   meteors: { secs: 18, every: 0.7, high: 3.2, fall: 1.6, size: [0.035, 0.09], giant: [0.12, 0.14], crater: 2.4, deep: 0.55, reach: 2.6, knock: 1.1, spin: 3.5, mark: 60 },
   tornado: { secs: 26, tall: 0.8, foot: 0.035, top: 0.24, screen: 0.5, speed: 0.05, turn: 0.9, reach: 0.075, wreck: 0.05, pull: 0.9, spin: 5, grow: 2 },
-  volcano: { secs: 26, wide: 0.45, tall: 0.5, screen: 0.25, flows: 5, rise: 2.5, sink: 3, every: 0.16, throw: [0.8, 1.4], side: 0.45, fall: 1.6, reach: 0.035, knock: 0.7, spin: 2.5, splat: 0.05, cool: 7, away: [0.2, 0.3] },
+  volcano: { secs: 26, wide: 0.2, tall: 0.2, screen: 0.25, flows: 5, rise: 2.5, sink: 3, every: 0.16, throw: [0.55, 1.0], side: 0.32, fall: 1.6, reach: 0.035, knock: 0.7, spin: 2.5, splat: 0.03, cool: 7, away: [0.11, 0.2] },
   fire: { secs: 75, burn: 12, pace: 0.001, start: 3, jumps: [9, 14, 19, 24, 29], flames: 2200, size: 0.15, fade: 15 },
   tire: { secs: 30, size: 0.55, wide: 0.34, laps: 2, drop: 2.5, leave: 2.5, high: 2.5, knock: 1.6, spin: 6, printFade: 45 }
 };
@@ -111,7 +111,7 @@ const WEATHER = {
     snow: { cover: 0.85, rain: 0, snow: 0.7, fog: 0.12, bolts: 0, dim: 0.85 },
     fog: { cover: 0.3, rain: 0, snow: 0, fog: 1, bolts: 0, dim: 0.85 }
   },
-  all: { n: 16000, top: 0.5, fall: 0.5, len: 0.07, wide: 0.003, px: 1.1, slow: 0.045, flake: 0.008, flakePx: 2.2, flakes: 0.55, sway: 0.008, wind: 0.7, fogDense: 4.5, spread: 1.35, strike: 0.27 },
+  all: { n: 16000, top: 0.16, fall: 0.5, len: 0.07, wide: 0.003, px: 1.1, slow: 0.045, flake: 0.008, flakePx: 2.2, flakes: 0.55, sway: 0.008, wind: 0.7, fogDense: 4.5, spread: 1.35, strike: 0.27 },
   near: { n: 9000, box: 1.6, top: 0.7, fall: 1.6, len: 0.07, wide: 0.0018, px: 1, slow: 0.12, flake: 0.0045, flakePx: 1.8, flakes: 1, sway: 0.008, wind: 0.25, fogDense: 3, spread: 0.6, strike: 1.0 }
 };
 // The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
@@ -135,13 +135,13 @@ const MORPH = { first: 30, every: 75, secs: 36, width: 0.09, ragged: 0.5, puff: 
 // lights stand out.
 const AFTER_DARK = {
   dim: 0.5,
-  kerb: { every: 40, out: 0.02, step: 0.012, size: 6, pool: 0.16, bead: 0.03 },   // the road's lamps (6.5 m tall, about 20 m apart): every so many samples, this far out past its edge (and no more off its height), drawn this big
-  house: 1.6,
+  kerb: { every: 34, out: 0.017, step: 0.012, size: 2.6, pool: 0.12, bead: 0.024 },   // the road's lamps: every so many samples, this far out past its edge (and no more off its height), drawn this big
+  house: 4, housePool: 0.4,   // a lit house's pool of light: this much its size, and no wider (a farmhouse is far bigger than a village's)
   bugs: { swarms: 90, each: [8, 14], wide: 0.022, high: [0.012, 0.06], size: 0.04, roam: 0.012 },
   lanterns: { n: 130, high: [0.004, 0.03], size: 0.05, rise: 0.011, top: 0.36, afloat: 130, float: 0.04 },
   colours: { bead: '#ffe2a0', bug: '#d4ff6a', lantern: '#ff9a3c' }
 };
-const PETALS = { chance: 0.55, ahead: 0.15, wide: 0.06, high: [0.08, 0.22], drift: 0.025, size: 0.007, life: 2.4, fall: 0.03 };
+const PETALS = { chance: 0.55, ahead: 0.15, wide: 0.06, high: [0.03, 0.09], drift: 0.025, size: 0.007, life: 2.4, fall: 0.03 };
 // How a quarter is laid: the steepest a straight may run (degrees off along the loop), the least any corner turns
 // (degrees), the least straight at each end of a quarter, how far the levels where quarters meet go off the loop's lean,
 // the furthest any of it goes toward a pole (radians of latitude), the tightest a corner may be drawn to fit, and the
@@ -278,55 +278,20 @@ const RUN = {
 };
 // The living world: how thickly the land is filled in, and the sizes and speeds of what lives on it: lengths over the land
 // and speeds in planet radii (and seconds), heights and the models' sizes in scene units.
-// One scale for the whole world. The cars and the race road set it, true to life: the coupe is 4.3 m long, the road 5 m
-// wide. Everything else stands at its own true size beside them (in metres, in the comments). A metre in scene units
-// (heights, the models), and over the planet's face in planet radii (lengths along the ground):
+// The farms, the tractors, the boats and the planes stand at their true size against the car (the coupe is 4.3 m long, the road
+// 5 m wide). A metre in scene units (heights, the models), and over the planet's face in planet radii:
 const METRE = 1 / 36, METRE_PR = METRE / R;
-// How much bigger than its model each kind of thing is drawn, so it stands at its true size: the model's height and
-// the true one, in metres. A thing's own `s` varies it round that.
+// How much bigger than its model a farm's buildings are drawn: the model's height and the true one, in metres.
+// Everything else is drawn at its model's size (times its own `s`).
 const TRUE = {
-  house: 1, jhouse: 1,  // drawn at the size the village gives each (LIFE.house)
-  chapel: 4.9,          // 2.9 to 14, to the top of its tower
-  shrine: 4.2,          // 1.4 to 6
-  waterTower: 6,        // 2.3 to 14
-  fountain: 3.9,        // 1.1 across to 4.5
   barn: 5.2,            // 1.7 to 9
   silo: 6,              // 2.1 to 13
   greenhouse: 3.8,      // 0.9 to 3.5
-  lighthouse: 6.4,      // 2.8 to 18
-  dock: 5,              // a jetty 3 long to 15
-  radioMast: 5.3,       // 3.8 to 20
-  observatory: 6.3,     // 1.4 to 9
-  castle: 7.3,          // 2.4 to 18
-  jcastle: 7.7,         // 2.8 to 22
-  turbine: 6.2,         // a tower 2.9 to 18, its blades 13 across
-  mill: 3.7,            // 3.5 to 13
-  station: 3.6,         // a canopy 1.5 to 5.2 high, 8 across
-  factory: 5.1,         // 2.7 to 14, to the top of its chimney
-  campfire: 1,          // 1.3 across
-  tent: 2.6,            // 0.5 to 1.3
-  stones: 4.8,          // 0.7 to 3.5
-  parasol: 3.5,         // 0.7 to 2.4
-  hay: 4.3,             // a bale 0.33 to 1.4
-  ferris: 6.4,          // a wheel 3.1 across to 20
-  pagoda: 5.5,          // 4 to 22
-  streetTorii: 2.8,     // 1.6 to 4.5
-  roadTorii: 1.7,       // 3.5 to 6, and 13 across, over the 5 m road
-  lantern: 3.4,         // a stone lantern 0.5 to 1.8
-  koi: 5.5,             // a pond 1.1 across to 6
-  volcano: 6,           // 2.6 to 15, and 32 across
-  lamp: 5.5,            // 1.1 to 6
-  pine: 2.6,            // the trees 4 to 9-14
-  round: 2.6,           // 2.7 to 6-11
-  sakura: 2.6,          // 2.7 to 5-8
-  bamboo: 3.5,          // 2.5 to 7-10
-  bush: 2,              // 0.6 to 0.8-1.6
-  rock: 1.5             // 0.6-2 across
+  hay: 4.3              // a bale 0.33 to 1.4
 };
 const sizeOf = (d) => (d.s || 1) * (TRUE[d.type] || 1);   // how big a thing is drawn, against its model
-// What flies, likewise: a little plane 8 m long with 11 m of wing, a business jet 16 m across its wings, a hot-air
-// balloon 20 m tall, each that much bigger than its model; and how high a balloon keeps over the land under it.
-const SKY_CRAFT = { prop: 5.7, jet: 7.5, balloon: 5.5, clear: 0.45 };
+// The planes likewise: a little plane 8 m long with 11 m of wing, a business jet 16 m across its wings.
+const SKY_CRAFT = { prop: 5.7, jet: 7.5 };
 
 const LIFE = {
   lattice: 18400,       // places looked at over the whole planet when the land is filled in, about 0.026 apart
@@ -334,62 +299,53 @@ const LIFE = {
   farms: 0.14,          // where the farm noise is above this (and no forest), farmland
   // The verges of the road's own strip of land out in the open sea: a place looked at every `step` samples on each side,
   // a small tree there one time in so many (`trees`, of size `treeS`), a bush (`bushes`), else grass or (`flowers`) flowers.
-  verge: { step: 3, trees: 0.1, bushes: 0.26, flowers: 0.3, treeS: [0.45, 0.62] },
-  // Japan's own: how many of each the land grows (for a whole planet, times 4: [least, most]), how much room each takes, its size, and how far it
+  verge: { step: 2, trees: 0.12, bushes: 0.26, flowers: 0.3, treeS: [0.45, 0.62] },
+  // Japan's own: how many of each a quarter grows ([least, most]), how much room each takes, its size, and how far it
   // keeps (`out`) from the road; a gate over the road needs a stretch no bendier than `bend`, `clear` samples from a
   // checkpoint, and `room` round it. Bamboo grows where the woods are `deep` past their edge. The farmhouse's size.
   japan: {
-    volcano: { n: [0.25, 0.25], rad: 0.2, s: [0.85, 1.15], out: 0.1 },
-    pagoda: { n: [0.25, 0.5], rad: 0.05, s: [0.9, 1.15], square: 0.55, out: 0.04 },
-    koi: { n: [0.25, 0.75], rad: 0.04, out: 0.04 },
-    gate: { n: [1, 2], rad: 0.02, room: 0.06, bend: 5, clear: 24 },
-    sakura: { rad: 0.023, s: [0.5, 0.8] },
-    bamboo: { rad: 0.02, s: [0.38, 0.52], deep: 0.12 },
-    deer: [0.5, 0.75],
-    farmhouse: { w: 9 * METRE_PR, h: 3.2 * METRE, d: 7.5 * METRE_PR }
+    volcano: { n: [1, 1], rad: 0.035, s: [0.85, 1.15], out: 0.1 },
+    pagoda: { n: [1, 2], rad: 0.01, s: [0.9, 1.15], square: 0.55, out: 0.03 },
+    koi: { n: [2, 4], rad: 0.007, out: 0.025 },
+    gate: { n: [2, 3], rad: 0.01, room: 0.025, bend: 5, clear: 24 },
+    sakura: { rad: 0.009, s: [0.5, 0.8] },
+    bamboo: { rad: 0.006, s: [0.38, 0.52], deep: 0.12 },
+    deer: [2, 3],
+    farmhouse: { w: 9 * METRE, h: 3.2 * METRE, d: 7.5 * METRE }   // in scene units: 9 by 7.5 m, its walls 3.2 m high
   },
   // a street: half its width, each pavement, the spacing of its points, how far it stands off the ground, the kerb's step;
   // the round paved square where streets cross (its radius, how far it stands over the pavements, its border of kerbstones),
   // the shade tree in a second square, and the room a chapel takes beyond a street's end
-  // (a street 4.5 m wide, its pavements 1.6 m, a square 16 m across)
-  street: { w: 2.25 * METRE_PR, walk: 1.6 * METRE_PR, step: 1.8 * METRE_PR, lift: 0.0016, curb: 0.0016, plaza: 8 * METRE_PR, plazaLift: 0.0004, border: 0.86, shade: 0.55, chapel: 5.4 * METRE_PR,
+  street: { w: 0.0085, walk: 0.00525, step: 0.009, lift: 0.0016, curb: 0.0016, plaza: 0.023, plazaLift: 0.0004, border: 0.86, shade: 0.55, chapel: 0.017,
     // the lane on to the race road: its most steps, the most it turns in one, where it stops past the road's edge (just
     // outside the kerb), how far off square it may meet the road, how many road samples round the join must be plain,
     // how far the road may move from its end before the village is made again, and the highest ground it crosses
-    lane: { most: 30, turn: 0.3, join: 0.009, slant: 0.5, calm: 5, miss: 0.003, high: 0.045 } },
+    lane: { most: 26, turn: 0.3, join: 0.009, slant: 0.5, calm: 5, miss: 0.003, high: 0.045 } },
   // villages: how many on a planet; the main street's length (and the least worth building); cross streets' lengths,
   // the least, and how often one is left out
-  // (a main street up to 70 m long, a cross street up to 26 m each side of it)
-  village: { n: [0.6, 1], main: [24 * METRE_PR, 35 * METRE_PR], least: 30 * METRE_PR, side: [16 * METRE_PR, 26 * METRE_PR], sideLeast: 20 * METRE_PR, skip: 0.15 },
-  // along a street: where the first house stands, the gap to the next, how often a garden comes first (and its width);
-  // a house's width, depth and the height of its walls (one storey or two; its roof is about half its width again),
-  // and how far its front stands back from the pavement
-  house: { first: [1 * METRE_PR, 3 * METRE_PR], gap: [1.5 * METRE_PR, 3.5 * METRE_PR], garden: 6 * METRE_PR, gardens: 0.1,
-    w: [6 * METRE_PR, 8.5 * METRE_PR], d: [5.5 * METRE_PR, 7.5 * METRE_PR], h: [2.8 * METRE, 5.6 * METRE], back: [1.2 * METRE_PR, 2.2 * METRE_PR] },
-  lampGap: 22 * METRE_PR,   // and the street lamps
+  village: { n: [3, 5], main: [0.07, 0.12], least: 0.065, side: [0.045, 0.08], sideLeast: 0.04, skip: 0.15 },
+  // along a street: where the first house stands, the gap to the next, how often a garden comes first (and its width); a house's width, depth and height
+  house: { first: [0.006, 0.016], gap: [0.0025, 0.0065], garden: 0.015, gardens: 0.14, w: [0.016, 0.024], d: [0.015, 0.022], h: [0.028, 0.052] },
+  lampGap: 0.035,       // and the street lamps
   // a farm's fields (half their length and width, and the track between them), the rows of crops in one
   field: { lift: 0.0013, rows: 12, a: [7 * METRE_PR, 11 * METRE_PR], b: [5 * METRE_PR, 7.5 * METRE_PR], gap: 2 * METRE_PR },
   herd: {               // how many in a herd, how far they roam from home, how fast they walk and run
-    // and how big each is drawn (a sheep 0.95 m high, a cow 1.6 m and 2.3 long, a deer 1.9 to its antlers, a rabbit
-    // 0.35, a crocodile 4 m long), and how long it stands between walks
-    sheep: { n: [4, 7], roam: 15 * METRE_PR, walk: 1 * METRE_PR, run: 5 * METRE_PR, size: 1.55, rest: [1.5, 6.5] },
-    cow: { n: [3, 5], roam: 17 * METRE_PR, walk: 0.9 * METRE_PR, run: 4.5 * METRE_PR, size: 1.85, rest: [1.5, 6.5] },
-    deer: { n: [2, 4], roam: 25 * METRE_PR, walk: 1.4 * METRE_PR, run: 10 * METRE_PR, size: 1.45, rest: [1.5, 6.5] },
-    rabbit: { n: [2, 5], roam: 6 * METRE_PR, walk: 0.7 * METRE_PR, run: 5 * METRE_PR, size: 0.62, rest: [0.4, 1.9] },
-    croc: { n: [2, 3], roam: 7 * METRE_PR, walk: 0.35 * METRE_PR, run: 3 * METRE_PR, size: 2.15, rest: [5, 16] }   // basking on the sand, and slow about it
+    sheep: { n: [4, 8], roam: 0.0325, walk: 0.006, run: 0.03, size: 1.15, rest: [1.5, 6.5] },   // and how big each is drawn, and how long it stands between walks
+    cow: { n: [3, 5], roam: 0.0375, walk: 0.0045, run: 0.0225, size: 1.15, rest: [1.5, 6.5] },
+    deer: { n: [2, 4], roam: 0.07, walk: 0.01, run: 0.055, size: 1.15, rest: [1.5, 6.5] },
+    rabbit: { n: [2, 5], roam: 0.025, walk: 0.008, run: 0.04, size: 1.25, rest: [0.4, 1.9] },
+    croc: { n: [2, 4], roam: 0.02, walk: 0.0022, run: 0.018, size: 1.2, rest: [5, 16] }   // basking on the sand, and slow about it
   },
-  spread: 1.5 * METRE_PR,   // how far from a grazing spot (or a spot it runs to) an animal stops
-  flee: 9 * METRE_PR,       // a car this close sends animals running
-  boat: { sail: 2.5 * METRE_PR, motor: 6 * METRE_PR },   // speed round a boat's course (a sailing boat 7 to 10 m long, a motor boat 6 to 7.5)
+  spread: 0.006,        // how far from a grazing spot (or a spot it runs to) an animal stops
+  flee: 0.085,          // a car this close sends animals running
+  boat: { sail: 2.5 * METRE_PR, motor: 6 * METRE_PR },   // speed round a boat's course (true size: a sailing boat 7 to 10 m long, a motor boat 6 to 7.5)
   // a pod of dolphins: how many, how fast round their circle, how long between leaps, how long a leap lasts and how high it goes,
   // how far apart they swim, how deep they cruise with the fin showing, how deep they go after a leap and for how long, how big
-  // (a dolphin 2.5 m long, leaping 1.4 m out of the water)
-  pod: { n: [2, 4], speed: 3.2 * METRE_PR, gap: [2.5, 6], leap: 0.9, high: 1.4 * METRE, behind: 0.035, under: 0.012, deep: 0.014, dive: 0.9, size: 2.5 },
+  pod: { n: [2, 4], speed: 0.018, gap: [2.5, 6], leap: 0.9, high: 0.011, behind: 0.012, under: 0.0055, deep: 0.006, dive: 0.9, size: 1.25 },
   wake: { stern: 0.04, every: { sail: 0.16, motor: 0.07 }, size: { sail: 0.026, motor: 0.034 } },   // the foam behind a boat: how far back, how often, how big
-  // people strolling along a pavement: speed, the length of a step, the lift of each step, how big each is drawn (1.75 m tall)
-  walker: { speed: 1.2 * METRE_PR, stride: 0.75 * METRE_PR, bob: 0.0009, size: 2.2 },
+  walker: { speed: 0.0055, stride: 0.00225, bob: 0.0004 },   // people strolling along a pavement: speed, the length of a step, the lift of each step
   tractor: { size: 4.4, dust: 0.5, dustAt: 0.07 },        // drawn this big (3.5 m long), a puff of dust this often, this high
-  smoke: { house: { every: 3.2, size: 0.045 }, factory: { every: 0.6, size: 0.08 }, camp: { every: 0.7, size: 0.016 }, volcano: { every: 1.1, size: 0.14 } },
+  smoke: { house: { every: 3.2, size: 0.016 }, factory: { every: 0.6, size: 0.02 }, camp: { every: 0.7, size: 0.012 }, volcano: { every: 1.1, size: 0.034 } },
   // now and then a wave rolls out over the sea from a point far out: how often (the first after `first` s, then every
   // `every` s give or take `jitter` of it), how fast and wide and high, how soon it is up, and over what distance it dies away
   surge: { every: 14, first: 6, jitter: 0.3, speed: 0.055, width: 0.015, height: 0.006, rise: 0.03, fade: [0.3, 0.7] }
