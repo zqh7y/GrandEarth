@@ -84,6 +84,30 @@ const HAZARD = {
   fire: { secs: 75, burn: 12, pace: 0.001, start: 3, jumps: [9, 14, 19, 24, 29], flames: 2200, size: 0.15, fade: 15 },
   tire: { secs: 30, size: 0.55, wide: 0.34, laps: 2, drop: 2.5, leave: 2.5, high: 2.5, knock: 1.6, spin: 6, printFade: 45 }
 };
+// The disasters' own timeline: the first `first` seconds after a quiet planet shows, then one of `kinds` (each in turn,
+// shuffled) every `gap` seconds once the last has gone; never while the planet is changing or you draw. What they broke
+// grows back `regrow` seconds after, over `grow` seconds.
+const HZ_TIMELINE = { first: 40, gap: [70, 130], kinds: ['volcano', 'fire', 'tornado'], regrow: 45, grow: 2.5 };
+// The weather, set from the idea box. Each kind: cloud `cover` (0 to 1, the shadows on the land), `rain` and `snow` (how many of
+// the drops), `fog`, lightning (`bolts`) and how far the light `dim`s; the planet eases to it over about `ease` seconds.
+// drops: how many rain drops (snow flakes) there are at most; `menu` and `race`: the patch they fall over round the view
+// (`spread`, across, 1 the planet's size), from `top` above the sea, rain `fall`ing that fast (a second) in streaks
+// `len` long and `wide`, snow `slow`ly, flakes `flake` across, swaying `sway`. Snow settles on the land over `settle`
+// seconds and melts over `melt`. Fog lies `fogTop` deep over the sea, `fogDense` thick. A strike comes every `bolt`
+// seconds in a storm. (The clouds themselves are not shown: their shadows drift over the land, as thick as the cover.)
+const WEATHER = {
+  ease: 3, drops: 14000, settle: 22, melt: 16, fogTop: 0.08, bolt: [2.2, 6],
+  kinds: {
+    clear: { cover: 0, rain: 0, snow: 0, fog: 0, bolts: 0, dim: 1 },
+    cloudy: { cover: 0.8, rain: 0, snow: 0, fog: 0, bolts: 0, dim: 0.8 },
+    rain: { cover: 0.95, rain: 0.75, snow: 0, fog: 0.15, bolts: 0, dim: 0.55 },
+    storm: { cover: 1, rain: 1, snow: 0, fog: 0.2, bolts: 1, dim: 0.38 },
+    snow: { cover: 0.85, rain: 0, snow: 0.7, fog: 0.12, bolts: 0, dim: 0.85 },
+    fog: { cover: 0.3, rain: 0, snow: 0, fog: 1, bolts: 0, dim: 0.85 }
+  },
+  menu: { spread: 1.35, top: 0.27, fall: 0.8, len: 0.06, wide: 0.0042, slow: 0.07, flake: 0.0065, sway: 0.008, fogDense: 4.5 },
+  race: { spread: 0.6, top: 1.0, fall: 1.7, len: 0.06, wide: 0.0016, slow: 0.13, flake: 0.004, sway: 0.006, fogDense: 3 }
+};
 // The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
 // `width` of the way across (along the front's direction, -1 to 1), a little early or late by up to `ragged` of that,

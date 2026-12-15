@@ -664,7 +664,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       <button class="icon-btn" id="pause" type="button" aria-label="Pause" hidden>
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7.5 5.5v9"/><path d="M12.5 5.5v9"/></svg>
       </button>
-      <button class="icon-btn" id="ideaBtn" type="button" aria-expanded="false" aria-controls="ideaBar" aria-label="Ideas: type a disaster">
+      <button class="icon-btn" id="ideaBtn" type="button" aria-expanded="false" aria-controls="ideaBar" aria-label="Ideas: set the weather, time or place">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M8.5 3.5l1.4 3.9 3.9 1.4-3.9 1.4-1.4 3.9-1.4-3.9-3.9-1.4 3.9-1.4z"/><path d="M14.8 11.8l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/>
         </svg>
@@ -714,7 +714,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     </section>
   </main>
 
-  <!-- The idea box: type a disaster (or anything near one) and it happens on the planet, read back in the game's words -->
+  <!-- The idea box: type a weather, a time or a place (or anything near one) and the planet takes it on, read back in the game's words -->
   <form class="idea-bar glass" id="ideaBar" autocomplete="off" hidden>
     <div class="idea-row">
       <label class="sr-only" for="ideaText">Your idea</label>
@@ -724,12 +724,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       </button>
     </div>
     <p class="idea-note" id="ideaNote">Anything goes: it is read as the nearest of these.</p>
-    <div class="idea-chips" role="group" aria-label="Disasters">
-      <button class="chip-btn is-text" type="button" data-idea="meteors">Meteors</button>
-      <button class="chip-btn is-text" type="button" data-idea="tornado">Tornado</button>
-      <button class="chip-btn is-text" type="button" data-idea="volcano">Volcano</button>
-      <button class="chip-btn is-text" type="button" data-idea="fire">Fire</button>
-      <button class="chip-btn is-text" type="button" data-idea="tire">Giant tire</button>
+    <div class="idea-chips" role="group" aria-label="Weather, time and place">
+      <button class="chip-btn is-text" type="button" data-idea="clear">Sunny</button>
+      <button class="chip-btn is-text" type="button" data-idea="rain">Rain</button>
+      <button class="chip-btn is-text" type="button" data-idea="snow">Snow</button>
+      <button class="chip-btn is-text" type="button" data-idea="storm">Storm</button>
+      <button class="chip-btn is-text" type="button" data-idea="fog">Fog</button>
+      <button class="chip-btn is-text" type="button" data-idea="sunset">Sunset</button>
+      <button class="chip-btn is-text" type="button" data-idea="night">Night</button>
+      <button class="chip-btn is-text" type="button" data-idea="forest">Forest</button>
+      <button class="chip-btn is-text" type="button" data-idea="japan">Japan</button>
+      <button class="chip-btn is-text" type="button" data-idea="ocean">Ocean</button>
     </div>
   </form>
 
@@ -899,6 +904,30 @@ const HAZARD = {
   volcano: { secs: 26, wide: 0.2, tall: 0.2, screen: 0.25, flows: 5, rise: 2.5, sink: 3, every: 0.16, throw: [0.55, 1.0], side: 0.32, fall: 1.6, reach: 0.035, knock: 0.7, spin: 2.5, splat: 0.03, cool: 7, away: [0.11, 0.2] },
   fire: { secs: 75, burn: 12, pace: 0.001, start: 3, jumps: [9, 14, 19, 24, 29], flames: 2200, size: 0.15, fade: 15 },
   tire: { secs: 30, size: 0.55, wide: 0.34, laps: 2, drop: 2.5, leave: 2.5, high: 2.5, knock: 1.6, spin: 6, printFade: 45 }
+};
+// The disasters' own timeline: the first `first` seconds after a quiet planet shows, then one of `kinds` (each in turn,
+// shuffled) every `gap` seconds once the last has gone; never while the planet is changing or you draw. What they broke
+// grows back `regrow` seconds after, over `grow` seconds.
+const HZ_TIMELINE = { first: 40, gap: [70, 130], kinds: ['volcano', 'fire', 'tornado'], regrow: 45, grow: 2.5 };
+// The weather, set from the idea box. Each kind: cloud `cover` (0 to 1, the shadows on the land), `rain` and `snow` (how many of
+// the drops), `fog`, lightning (`bolts`) and how far the light `dim`s; the planet eases to it over about `ease` seconds.
+// drops: how many rain drops (snow flakes) there are at most; `menu` and `race`: the patch they fall over round the view
+// (`spread`, across, 1 the planet's size), from `top` above the sea, rain `fall`ing that fast (a second) in streaks
+// `len` long and `wide`, snow `slow`ly, flakes `flake` across, swaying `sway`. Snow settles on the land over `settle`
+// seconds and melts over `melt`. Fog lies `fogTop` deep over the sea, `fogDense` thick. A strike comes every `bolt`
+// seconds in a storm. (The clouds themselves are not shown: their shadows drift over the land, as thick as the cover.)
+const WEATHER = {
+  ease: 3, drops: 14000, settle: 22, melt: 16, fogTop: 0.08, bolt: [2.2, 6],
+  kinds: {
+    clear: { cover: 0, rain: 0, snow: 0, fog: 0, bolts: 0, dim: 1 },
+    cloudy: { cover: 0.8, rain: 0, snow: 0, fog: 0, bolts: 0, dim: 0.8 },
+    rain: { cover: 0.95, rain: 0.75, snow: 0, fog: 0.15, bolts: 0, dim: 0.55 },
+    storm: { cover: 1, rain: 1, snow: 0, fog: 0.2, bolts: 1, dim: 0.38 },
+    snow: { cover: 0.85, rain: 0, snow: 0.7, fog: 0.12, bolts: 0, dim: 0.85 },
+    fog: { cover: 0.3, rain: 0, snow: 0, fog: 1, bolts: 0, dim: 0.85 }
+  },
+  menu: { spread: 1.35, top: 0.27, fall: 0.8, len: 0.06, wide: 0.0042, slow: 0.07, flake: 0.0065, sway: 0.008, fogDense: 4.5 },
+  race: { spread: 0.6, top: 1.0, fall: 1.7, len: 0.06, wide: 0.0016, slow: 0.13, flake: 0.004, sway: 0.006, fogDense: 3 }
 };
 // The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
@@ -3624,33 +3653,64 @@ function closeSheet(quiet) {     // quiet: a button of the sheet closed it, and 
   if (quiet !== true && def.dismiss) def.dismiss();
 }
 
-
-/* ---------- the idea box: what you type, read as the nearest thing the planet can do ----------
-   It runs on the phone, with no connection: each thing the game can do has its words, strong and weak ones (a few
-   in Russian too), and what you type is weighed against them, a slip of a letter or two forgiven. Words of size make
-   it bigger or smaller. What it settles on is said back in the game's own words, so you see how it was read. */
+/* ---------- the idea box: what you type, read as the weather, the hour and the place to set on the planet ----------
+   It runs on the phone, with no connection: each thing it can set has its words, strong and weak ones (a few in
+   Russian too), and what you type is weighed against them, a slip of a letter or two forgiven. One line can set one
+   of each kind ("rainy night in Japan"), and a clock time ("7pm", "18:30") sets the hour. Words of size make the
+   weather heavier or lighter. What it settles on is said back in the game's own words, so you see how it was read. */
 const IDEAS = [
-  { id: 'meteors', name: 'Meteor shower',
-    strong: ['meteor', 'meteors', 'meteorite', 'asteroid', 'comet', 'fireball', 'shooting star', 'space rock', 'armageddon', 'impact', 'метеор', 'метеорит', 'астероид', 'комета'],
-    weak: { sky: 0.6, space: 0.9, star: 0.7, stars: 0.7, falling: 0.6, fall: 0.6, rock: 0.6, rocks: 0.7, crater: 1, craters: 1, hole: 0.8, holes: 0.8, hit: 0.3, небо: 0.6, космос: 0.9, камни: 0.6, дыра: 0.8 } },
-  { id: 'tornado', name: 'Tornado',
-    strong: ['tornado', 'twister', 'whirlwind', 'cyclone', 'hurricane', 'typhoon', 'vortex', 'funnel', 'dust devil', 'торнадо', 'смерч', 'ураган', 'вихрь', 'циклон'],
-    weak: { wind: 1.2, windy: 1.2, spin: 0.5, spinning: 0.5, swirl: 1, blow: 0.8, gust: 1, air: 0.4, suck: 0.7, storm: 0.8, ветер: 1.2, буря: 0.8 } },
-  { id: 'volcano', name: 'Volcano',
-    strong: ['volcano', 'volcanic', 'eruption', 'erupt', 'erupting', 'lava', 'magma', 'вулкан', 'лава', 'извержение', 'магма'],
-    weak: { mountain: 0.8, hot: 0.5, fire: 0.6, burn: 0.5, burning: 0.5, ash: 1, smoke: 0.5, molten: 1, explode: 0.4, explosion: 0.4, огонь: 0.6, гора: 0.8 } },
-  { id: 'fire', name: 'Burning earth',
-    strong: ['fire', 'fires', 'burn', 'burning', 'flame', 'flames', 'wildfire', 'inferno', 'blaze', 'огонь', 'пожар', 'пламя', 'горит', 'гореть', 'сжечь'],
-    weak: { hot: 0.7, heat: 0.8, smoke: 0.8, ash: 0.6, hell: 0.8, sun: 0.3, жара: 0.8, дым: 0.8, ад: 0.8 } },
-  { id: 'tire', name: 'Giant tire',
-    strong: ['tire', 'tires', 'tyre', 'tyres', 'wheel', 'wheels', 'rubber', 'колесо', 'шина', 'покрышка', 'колеса'],
-    weak: { roll: 1, rolling: 1, round: 0.6, ring: 0.6, donut: 0.8, circle: 0.6, car: 0.4, crush: 0.8, flatten: 0.9, squash: 0.8, катится: 1, круг: 0.6 } }
+  // the weather
+  { id: 'clear', kind: 'weather', name: 'Sunny',
+    strong: ['sunny', 'sun', 'sunshine', 'clear', 'clear sky', 'blue sky', 'bright', 'fine', 'nice weather', 'good weather', 'солнце', 'солнечно', 'ясно'],
+    weak: { warm: 0.7, summer: 0.7, calm: 0.8, nice: 0.5, hot: 0.5, тепло: 0.7, лето: 0.7 } },
+  { id: 'cloudy', kind: 'weather', name: 'Cloudy',
+    strong: ['cloudy', 'clouds', 'cloud', 'overcast', 'grey', 'gray', 'gloomy', 'облака', 'облачно', 'пасмурно', 'тучи'],
+    weak: { dull: 0.8, shade: 0.6, autumn: 0.6, осень: 0.6 } },
+  { id: 'rain', kind: 'weather', name: 'Rain',
+    strong: ['rain', 'rainy', 'raining', 'rainfall', 'shower', 'showers', 'drizzle', 'downpour', 'wet', 'дождь', 'дождик', 'ливень'],
+    weak: { umbrella: 1, puddle: 1, puddles: 1, water: 0.4, drops: 0.8, лужи: 1, зонт: 1 } },
+  { id: 'storm', kind: 'weather', name: 'Thunderstorm',
+    strong: ['storm', 'stormy', 'thunder', 'thunderstorm', 'lightning', 'lightening', 'гроза', 'буря', 'гром', 'молния', 'шторм'],
+    weak: { tornado: 0.8, hurricane: 0.9, typhoon: 0.9, wind: 0.7, windy: 0.7, dark: 0.3, ветер: 0.7, ураган: 0.9 } },
+  { id: 'snow', kind: 'weather', name: 'Snow',
+    strong: ['snow', 'snowy', 'snowing', 'snowfall', 'blizzard', 'winter', 'frost', 'frozen', 'снег', 'снегопад', 'зима', 'метель', 'мороз'],
+    weak: { christmas: 1, cold: 0.9, ice: 0.8, icy: 0.8, freeze: 0.9, white: 0.4, холод: 0.9, лед: 0.8, новый: 0.2 } },
+  { id: 'fog', kind: 'weather', name: 'Fog',
+    strong: ['fog', 'foggy', 'mist', 'misty', 'haze', 'hazy', 'smog', 'туман', 'дымка', 'мгла'],
+    weak: { spooky: 0.7, mystery: 0.6, creepy: 0.6, silent: 0.4, damp: 0.6, жутко: 0.7 } },
+  // the hour (at: the hour on the planet's clock, where you look)
+  { id: 'sunrise', kind: 'time', at: 6.3, name: 'Sunrise',
+    strong: ['sunrise', 'dawn', 'daybreak', 'first light', 'рассвет', 'восход'], weak: { early: 0.8, рано: 0.8 } },
+  { id: 'morning', kind: 'time', at: 8.5, name: 'Morning',
+    strong: ['morning', 'breakfast', 'утро', 'утром'], weak: { coffee: 0.6 } },
+  { id: 'noon', kind: 'time', at: 12, name: 'Midday',
+    strong: ['noon', 'midday', 'day', 'daytime', 'daylight', 'lunch', 'полдень', 'день', 'днем'], weak: { light: 0.4, свет: 0.4 } },
+  { id: 'afternoon', kind: 'time', at: 15.5, name: 'Afternoon',
+    strong: ['afternoon', 'после обеда'], weak: {} },
+  { id: 'sunset', kind: 'time', at: 18.3, name: 'Sunset',
+    strong: ['sunset', 'dusk', 'golden hour', 'twilight', 'sundown', 'закат', 'сумерки'], weak: { orange: 0.6, golden: 0.7, romantic: 0.5 } },
+  { id: 'evening', kind: 'time', at: 19.6, name: 'Evening',
+    strong: ['evening', 'вечер', 'вечером'], weak: { dinner: 0.7 } },
+  { id: 'night', kind: 'time', at: 22.5, name: 'Night',
+    strong: ['night', 'nighttime', 'tonight', 'stars', 'starry', 'moon', 'moonlight', 'ночь', 'ночью', 'звезды', 'луна'], weak: { dark: 1, sleep: 0.7, темно: 1, темнота: 1 } },
+  { id: 'midnight', kind: 'time', at: 0, name: 'Midnight',
+    strong: ['midnight', 'полночь'], weak: {} },
+  // the place (the kinds of country the planet has)
+  { id: 'forest', kind: 'place', name: 'Forest',
+    strong: ['forest', 'forests', 'woods', 'woodland', 'trees', 'nature', 'countryside', 'лес', 'леса', 'природа'],
+    weak: { green: 0.7, tree: 0.9, pine: 0.9, village: 0.5, camping: 0.8, land: 0.5, зелень: 0.7, деревья: 0.9, деревня: 0.5 } },
+  { id: 'japan', kind: 'place', name: 'Japan',
+    strong: ['japan', 'japanese', 'sakura', 'cherry blossom', 'blossom', 'tokyo', 'kyoto', 'япония', 'сакура', 'токио'],
+    weak: { pink: 0.7, asia: 0.8, temple: 0.9, anime: 0.7, spring: 0.6, cherry: 0.9, petals: 0.8, азия: 0.8, весна: 0.6 } },
+  { id: 'ocean', kind: 'place', name: 'Ocean',
+    strong: ['ocean', 'sea', 'seas', 'flood', 'island', 'islands', 'tsunami', 'beach', 'waterworld', 'океан', 'море', 'остров', 'пляж', 'потоп'],
+    weak: { water: 0.6, waves: 0.9, wave: 0.9, boat: 0.7, boats: 0.7, swim: 0.7, blue: 0.4, вода: 0.6, волны: 0.9 } }
 ];
+const IDEA_KINDS = ['weather', 'time', 'place'];
 const IDEA_SIZE = {
-  big: ['big', 'huge', 'giant', 'massive', 'mega', 'large', 'enormous', 'insane', 'crazy', 'extreme', 'strong', 'heavy', 'lots', 'many', 'super', 'monster', 'apocalypse', 'biggest', 'ultra', 'max', 'большой', 'огромный', 'много', 'сильный'],
-  small: ['small', 'tiny', 'little', 'mini', 'light', 'weak', 'gentle', 'few', 'baby', 'soft', 'маленький', 'слабый', 'немного']
+  big: ['big', 'huge', 'giant', 'massive', 'mega', 'large', 'enormous', 'insane', 'crazy', 'extreme', 'strong', 'heavy', 'lots', 'super', 'monster', 'biggest', 'ultra', 'max', 'thick', 'dense', 'большой', 'огромный', 'сильный', 'сильная', 'густой'],
+  small: ['small', 'tiny', 'little', 'mini', 'light', 'weak', 'gentle', 'few', 'soft', 'bit', 'маленький', 'слабый', 'легкий', 'немного']
 };
-const IDEA_STOP = ['stop', 'calm', 'clear', 'end', 'enough', 'cancel', 'peace', 'nothing', 'no more', 'стоп', 'хватит', 'тихо'];
 // how far apart two words are: the fewest letters put in, taken out, changed or swapped with the next to make one
 // the other (past `most`, it stops counting)
 function editGap(a, b, most) {
@@ -3672,19 +3732,37 @@ function editGap(a, b, most) {
 // how well one typed word stands for a word of ours: 1 the same, less for a stem or a slip, 0 not at all
 function wordFit(w, k) {
   if (w === k) return 1;
-  if (k.length >= 4 && (w.startsWith(k) || (w.length >= k.length - 2 && k.startsWith(w)))) return 0.8;   // meteors, meteo; not fire for fireball
+  if (k.length >= 4 && (w.startsWith(k) || (w.length >= k.length - 2 && k.startsWith(w)))) return 0.8;   // rainy, morn; not sun for sunset
   const most = k.length >= 8 ? 2 : k.length >= 4 ? 1 : 0;
   return most && editGap(w, k, most) <= most ? 0.7 : 0;
 }
-// What a line of typing asks for: { id, name, power, said } for the nearest thing, { stop: true } to calm it all, or
-// { none: true } when nothing comes near.
+// A clock time in what was typed: "7pm", "7 pm", "18:30", "6.15am", "9 o'clock"; the hour (0 to 24), or null.
+function readClock(text) {
+  const t = String(text || '').toLowerCase();
+  const m = t.match(/(?:^|[^0-9])([0-9]{1,2})(?:\s*[:.h]\s*([0-5][0-9]))?\s*(a\.?m\.?|p\.?m\.?|o'?\s?clock|часов|час)?(?![0-9])/);
+  if (!m || (!m[2] && !m[3])) return null;   // a number alone is not a time
+  let h = +m[1];
+  const min = m[2] ? +m[2] : 0, ap = m[3] ? m[3].replace(/[^ap]/g, '') : '';
+  if (h > 24 || (ap && (h < 1 || h > 12))) return null;
+  if (ap === 'p' && h < 12) h += 12;
+  if (ap === 'a' && h === 12) h = 0;
+  return (h + min / 60) % 24;
+}
+const clockName = (h) => {
+  const hh = Math.floor(h), mm = Math.round((h - hh) * 60);
+  return (hh % 12 || 12) + (mm ? ':' + String(mm).padStart(2, '0') : '') + (hh < 12 ? ' am' : ' pm');
+};
+// What a line of typing asks for: { weather, time, place, power, said, sure }, each set part { id, name } (the time
+// with its hour, `at`), or { none: true } when nothing comes near.
 function readIdea(text) {
   const clean = String(text || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!clean) return { none: true };
-  const words = clean.split(' ');
-  const has = (k) => k.includes(' ') ? (' ' + clean + ' ').includes(' ' + k + ' ') : words.some((w) => w === k);
-  if (IDEA_STOP.some(has)) return { stop: true };          // "stop", "no more meteors": all of it calms
-  let best = null;
+  const all = clean.split(' ');
+  const sized = (w, list) => list.some((k) => w === k || (k.length >= 6 && editGap(w, k, 1) <= 1));   // a slip forgiven only in long ones: night is not light
+  const more = all.some((w) => sized(w, IDEA_SIZE.big)), less = all.some((w) => sized(w, IDEA_SIZE.small));
+  const words = all.filter((w) => !sized(w, IDEA_SIZE.big) && !sized(w, IDEA_SIZE.small));   // "light rain": light is its size, not the daylight
+  const has = (k) => (' ' + words.join(' ') + ' ').includes(' ' + k + ' ');
+  const best = {};
   for (const d of IDEAS) {
     let score = 0;
     for (const k of d.strong) {
@@ -3698,15 +3776,24 @@ function readIdea(text) {
       for (const w of words) fit = Math.max(fit, w === k ? 1 : k.length >= 4 && (w.startsWith(k) || (w.length >= k.length - 2 && k.startsWith(w))) ? 0.8 : 0);
       score += fit * wt;
     }
-    if (!best || score > best.score) best = { d, score };
+    if (score >= 0.6 && (!best[d.kind] || score > best[d.kind].score)) best[d.kind] = { d, score };
   }
-  if (!best || best.score < 0.6) return { none: true };
-  const own = best.d.name.toLowerCase().split(' ');      // the name's own words are not size: "giant tire" is the tire as it comes
-  const size = (list) => words.some((w) => !own.includes(w) && list.some((k) => w === k || (k.length >= 5 && editGap(w, k, 1) <= 1)));   // whole words: not light in lightning
-  const more = size(IDEA_SIZE.big), less = size(IDEA_SIZE.small);
-  const power = more && !less ? 1.5 : less && !more ? 0.65 : 1;
-  const said = (power > 1 ? 'Huge ' : power < 1 ? 'Small ' : '') + (power === 1 ? best.d.name : best.d.name.toLowerCase());
-  return { id: best.d.id, name: best.d.name, power, said, sure: best.score >= 2 };
+  const clock = readClock(text);
+  if (clock != null) best.time = { d: { id: 'clock', kind: 'time', at: clock, name: clockName(clock) }, score: 3 };
+  const got = IDEA_KINDS.filter((k) => best[k]);
+  if (!got.length) return { none: true };
+  const out = { power: more && !less ? 1.5 : less && !more ? 0.6 : 1, sure: got.every((k) => best[k].score >= 2) };
+  for (const k of got) out[k] = best[k].d.kind === 'time' ? { id: best[k].d.id, name: best[k].d.name, at: best[k].d.at } : { id: best[k].d.id, name: best[k].d.name };
+  out.said = sayIdea(out);
+  return out;
+}
+// The settings as words: "Heavy rain, night, Japan"
+function sayIdea(r) {
+  const parts = [];
+  if (r.weather) parts.push((r.power > 1 && r.weather.id !== 'clear' ? 'Heavy ' : r.power < 1 && r.weather.id !== 'clear' ? 'Light ' : '') + (r.power !== 1 && r.weather.id !== 'clear' ? r.weather.name.toLowerCase() : r.weather.name));
+  if (r.time) parts.push(r.time.name);
+  if (r.place) parts.push(r.place.name);
+  return parts.map((p, i) => (i && p !== 'Japan' && !/^[0-9]/.test(p) ? p.toLowerCase() : p)).join(', ');
 }
 /* ---------- the disasters' pictures: drawn with Gemini, cut and tiled for the game (tools/hztex) ----------
    The tornado's wall of dust, a meteor's rock and the glow of its cracks, the hole one leaves, a wall of flames,
@@ -4065,6 +4152,10 @@ function initView() {
   // black; on the front it glows. The land's corners also carry scars of their own (aScar: the holes meteors leave).
   const FIRE_AT = 8;
   const fireU = { uFire: { value: new T3.Vector4(0, 0, 0, 0.001) }, uFireAt: { value: Array.from({ length: FIRE_AT }, () => new T3.Vector4(0, 1, 0, 1e6)) }, uBurnt: { value: null } };
+  // The weather on the land (WEATHER): uSnowCover, how far snow has settled (0 to 1), on what faces up, in drifts; and
+  // uCloudShadow, how overcast it is: the shadows of clouds over the land, drifting round the planet (uCloudTime).
+  const weatherU = { uSnowCover: { value: 0 }, uCloudShadow: { value: 0 }, uCloudTime: { value: 0 } };
+  const SNOW_K = 'uniform float uSnowCover;\nuniform float uCloudShadow;\nuniform float uCloudTime;\nvarying float vSnowUp;\nconst vec3 SNOW_ON = vec3(0.9, 0.93, 0.97);';
   const FIRE_K = [
     'uniform vec4 uFire;',
     'uniform vec4 uFireAt[' + FIRE_AT + '];',
@@ -4088,13 +4179,16 @@ function initView() {
   // where: 'land' (each corner its own place and scar), 'copies' (each copy at its foot), 'baked' (each thing at its aFoot)
   function burning(material, where) {
     return chain(material, 'burn-' + where, (sh) => {
-      Object.assign(sh.uniforms, fireU);
+      Object.assign(sh.uniforms, fireU, weatherU);
       const foot = where === 'land' ? 'position' : where === 'baked' ? 'aFoot' : '(instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz';
+      // how much a face looks up, for the snow: the land and what was baked into it are in the planet's frame; a copy's
+      // own up is its model's
+      const up = where === 'land' ? 'dot(normalize(objectNormal), normalize(position))' : where === 'baked' ? 'dot(normalize(objectNormal), normalize(aFoot))' : 'normalize(objectNormal).y';
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;' + (where === 'land' ? '\nattribute float aScar;\nvarying float vScar;' : '') + (where === 'baked' ? '' : ''))
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (where === 'copies' ? '#ifdef USE_INSTANCING\nvHzAt = ' + foot + ';\n#else\nvHzAt = position;\n#endif' : 'vHzAt = ' + foot + ';') + (where === 'land' ? '\nvScar = aScar;' : ''));
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\nvarying float vSnowUp;' + (where === 'land' ? '\nattribute float aScar;\nvarying float vScar;' : ''))
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (where === 'copies' ? '#ifdef USE_INSTANCING\nvHzAt = ' + foot + ';\n#else\nvHzAt = position;\n#endif' : 'vHzAt = ' + foot + ';') + (where === 'land' ? '\nvScar = aScar;' : '') + '\nvSnowUp = ' + up + ';');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\n' + FIRE_K + (where === 'land' ? '\nuniform sampler2D uBurnt;\nvarying float vScar;\n' + BURNT_TEX : ''))
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\n' + FIRE_K + '\n' + SNOW_K + (where === 'land' ? '\nuniform sampler2D uBurnt;\nvarying float vScar;\n' + BURNT_TEX : ''))
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (where === 'land'
           ? ['vec2 fh = fireHere(vHzAt);',
             'float charK = max(fh.x * 0.94, vScar);',
@@ -4104,7 +4198,15 @@ function initView() {
             '  float ember = clamp((bt.r - bt.b) * 7.0, 0.0, 1.0), flick = 0.7 + 0.3 * sin(uFire.x * 7.0 + dot(vHzAt, vec3(31.0, 17.0, 23.0)));',
             '  totalEmissiveRadiance += vec3(1.0, 0.28, 0.04) * fh.y * (0.3 + 2.4 * ember) * flick;',   // the char's cracks glow as the front goes over
             '}'].join('\n')
-          : 'vec2 fh = fireHere(vHzAt);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), fh.x * 0.9);\ntotalEmissiveRadiance += vec3(1.0, 0.4, 0.1) * fh.y * 1.3;'));
+          : 'vec2 fh = fireHere(vHzAt);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), fh.x * 0.9);\ntotalEmissiveRadiance += vec3(1.0, 0.4, 0.1) * fh.y * 1.3;')
+          // snow: it settles first in drifts, then over all that faces up (the land above the sea only)
+          + '\nif (uSnowCover > 0.001) {\n  float drift = fireRag(normalize(vHzAt) * 1.4) * 0.45 + uSnowCover * 1.25 - 0.5;'
+          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(0.2, 0.6, vSnowUp) * smoothstep(-0.12, 0.12, drift)' + (where === 'land' ? ' * smoothstep(' + (R + SEA + 0.001).toFixed(4) + ', ' + (R + SEA + 0.006).toFixed(4) + ', length(vHzAt))' : '') + ';'
+          + '\n  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_ON, sn * 0.94);\n}'
+          + '\nif (uCloudShadow > 0.001) {\n  vec3 cd = normalize(vHzAt);\n  float ct = cos(uCloudTime), st = sin(uCloudTime);'
+          + '\n  vec3 cq = vec3(cd.x * ct - cd.z * st, cd.y, cd.x * st + cd.z * ct);'
+          + '\n  float shadeK = smoothstep(-0.1, 0.25, fireRag(cq * 0.42) + uCloudShadow * 0.7 - 0.55);'
+          + '\n  diffuseColor.rgb *= 1.0 - 0.3 * shadeK * min(uCloudShadow, 1.0);\n}');
     });
   }
   burning(mat.land, 'land'); burning(mat.sway, 'copies'); burning(mat.rock, 'copies'); burning(mat.built, 'baked');
@@ -4192,8 +4294,6 @@ function initView() {
   }).translate(0, 0, -(width - bevel * 2) / 2).rotateY(-Math.PI / 2);
   const glassTint = lin(SCENE.window), doorTint = lin(SCENE.door);
 
-  // a cloud: five puffs of geo.puff (where each sits, and its stretch), shared by the sky's clouds and the storm's
-  const CLOUD_PUFFS = [[0, 0, 0, 1.3, 0.75, 1.05], [-0.075, -0.01, 0.01, 0.95, 0.6, 0.85], [0.08, -0.012, 0.012, 1.05, 0.62, 0.9], [0.03, 0.012, -0.03, 0.9, 0.6, 0.8], [-0.03, 0.014, 0.03, 0.8, 0.55, 0.75]];
   const geo = {
     roof: join([
       shade(new T3.ExtrudeGeometry(outline([[-0.64, 0], [0.64, 0], [0, 0.72]]), { depth: 1.16, bevelEnabled: false }).translate(0, 0, -0.58), 0.84, 1.06),
@@ -4543,7 +4643,8 @@ function initView() {
     uSunDir: sunDir, uCam: { value: new T3.Vector3() }, uMix: { value: 0 }, uTime: seaTime, uTurn: { value: new T3.Matrix3() },
     uDayLow: { value: new T3.Color(SCENE.skyDay[0]) }, uDayHigh: { value: new T3.Color(SCENE.skyDay[1]) },
     uNightLow: { value: new T3.Color(SCENE.skyNight[0]) }, uNightHigh: { value: new T3.Color(SCENE.skyNight[1]) },
-    uDusk: { value: new T3.Color(SCENE.skyDusk) }, uStar: { value: new T3.Color(SCENE.star) }
+    uDusk: { value: new T3.Color(SCENE.skyDusk) }, uStar: { value: new T3.Color(SCENE.star) },
+    uCloud: { value: 0 }, uFlash: { value: 0 }          // the weather: how overcast (0 to 1), and a lightning strike's flash
   };
   const dome = new T3.Mesh(new T3.SphereGeometry(9, 40, 24), new T3.ShaderMaterial({
     // Drawn first, as the background: not blended, but written with its own see-through amount, so the page shows through.
@@ -4551,7 +4652,7 @@ function initView() {
     vertexShader: 'varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: [
       'uniform vec3 uSunDir; uniform vec3 uCam; uniform float uMix; uniform float uTime; uniform mat3 uTurn;',
-      'uniform vec3 uDayLow; uniform vec3 uDayHigh; uniform vec3 uNightLow; uniform vec3 uNightHigh; uniform vec3 uDusk; uniform vec3 uStar;',
+      'uniform vec3 uDayLow; uniform vec3 uDayHigh; uniform vec3 uNightLow; uniform vec3 uNightHigh; uniform vec3 uDusk; uniform vec3 uStar; uniform float uCloud; uniform float uFlash;',
       'varying vec3 vWorld;',
       'float hash(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }',
       'void main(){',
@@ -4566,7 +4667,9 @@ function initView() {
       '  float r = hash(cell);',
       '  vec3 mid = cell + 0.5 + (vec3(hash(cell + 1.7), hash(cell + 3.1), hash(cell + 5.3)) - 0.5) * 0.6;',
       '  float star = step(0.972, r) * (1.0 - smoothstep(0.06, 0.19 + (r - 0.972) * 6.0, length(sd - mid))) * (0.65 + 0.35 * sin(uTime * (1.5 + r * 40.0) + r * 400.0));',
-      '  c += uStar * star * (1.0 - day) * smoothstep(0.02, 0.2, h);',
+      '  c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * vec3(0.9, 0.93, 0.98), uCloud * 0.8);',   // overcast: the colour goes out of it
+      '  c += uStar * star * (1.0 - day) * (1.0 - uCloud) * smoothstep(0.02, 0.2, h);',
+      '  c += vec3(0.75, 0.8, 1.0) * uFlash;',
       '  gl_FragColor = vec4(c * uMix, uMix);',
       '}'
     ].join('\n')
@@ -4816,7 +4919,7 @@ function initView() {
   head.visible = rivalCars[1].visible = rivalCars[2].visible = false;
   globe.add(playerCar, rivalCars[0], rivalCars[1], rivalCars[2], head, fx.pts);
 
-  let world = null, movers = [], floaters = [], flock = [], veils = [], cur = null, road = null, gate = null, sets = [], cells = [], ground = null;
+  let world = null, movers = [], floaters = [], flock = [], cur = null, road = null, gate = null, sets = [], cells = [], ground = null;
   const dents = [];                           // the holes disasters left in the land (shapeGround adds them in)
   let scenery = null, props = [];              // the plants, remade along with the far side; the planes' propellers
   const worldGeos = new Set();
@@ -6043,20 +6146,7 @@ function initView() {
     scenery = built = works = paving = farmland = life = null; sets = [];
     makeScenery(data);
 
-    movers = []; floaters = []; flock = []; veils = [];
-    for (const c of data.clouds) {
-      const pivot = new T3.Group(), cloud = new T3.Group(), own = mat.cloud.clone();
-      veils.push({ obj: cloud, mat: own });
-      CLOUD_PUFFS.forEach(([x, y, z, sx, sy, sz]) => {
-        const puff = shadowed(new T3.Mesh(geo.puff, own), true, false);
-        puff.position.set(x, y, z); puff.scale.set(sx, sy, sz); cloud.add(puff);
-      });
-      cloud.scale.setScalar(c.s);
-      surfaceQuat(c.at, 0, cloud.quaternion);
-      cloud.position.copy(v3(c.at)).multiplyScalar(c.alt);
-      pivot.add(cloud); g.add(pivot);
-      movers.push({ obj: pivot, axis: v3(c.axis), speed: c.speed });
-    }
+    movers = []; floaters = []; flock = [];     // (the planet's clouds, data.clouds, are not shown: the weather's cloud shadows stand for them)
     for (const bl of data.balloons) {          // hot-air balloons that drift with the wind and bob
       const pivot = new T3.Group(), tint = lin(b.roof[bl.c]);
       const balloon = shadowed(new T3.Mesh(mine(join([
@@ -6223,9 +6313,8 @@ function initView() {
       if (works) [poolMesh, beaconMesh, fireMesh, sprayMesh, gondolas].concat(turning.map((t) => t.mesh)).forEach((m) => m && m.dispose());
       life = works = null;
       cells.forEach((cl) => { if (cl.tunnel) cl.tunnel.mats.forEach((m) => m.dispose()); });
-      veils.forEach((v) => v.mat.dispose());
     }
-    if (data !== cur) areaT = 0;
+    if (data !== cur) { areaT = 0; wx.held = false; wx.raceArea = null; wx.placeWant = null; }   // a new planet goes its own way again
     cur = data;
     job = null; queue.length = 0;
     world = buildWorld(data);
@@ -6650,7 +6739,7 @@ function initView() {
   let areaT = 0;
   const areaEvery = +DEV.area || AREA.every;                 // for tests, #area=N turns it over every N seconds
   const AREA_ROUND = ['forest', 'japan', 'ocean'];
-  const areaWanted = () => AREA_ROUND[Math.floor(areaT / areaEvery) % AREA_ROUND.length];
+  const areaWanted = () => wx.raceArea || AREA_ROUND[Math.floor(areaT / areaEvery) % AREA_ROUND.length];   // or the place you asked for
   function remake(dt) {                        // a little of the work each frame, so the race never stutters
     if (!job) {
       if (!queue.length) return;
@@ -6860,7 +6949,7 @@ function initView() {
   function morphFrame(dt) {
     if (!morph) {
       morphWait -= dt;
-      if (morphWait <= 0 && cur.decor) morphStart();
+      if (morphWait <= 0 && cur.decor && !wx.held && !hz.list.length) morphStart();   // not once you chose the place, nor in a disaster
       return;
     }
     const m = morph;
@@ -7062,9 +7151,6 @@ function initView() {
     camera.clearViewOffset();
     lensDone();
   }
-  function skyFor(racing) {                    // in the race the clouds and the moon pass under the camera, so they are let fade (see raceFrame)
-    for (const v of veils) Object.assign(v.mat, { transparent: racing, opacity: 1, needsUpdate: true });
-  }
   function sunFor(racing) {                    // in the race the shadows only need to cover the side in view, so they get sharper
     const s = sun.shadow.camera, reach = racing ? 1.2 : 1.7 * R;
     s.left = s.bottom = -reach; s.right = s.top = reach;
@@ -7118,7 +7204,7 @@ function initView() {
     kick = shake = 0;
     skids.clear();
     placeGates(true);
-    sunFor(true); skyFor(true);
+    sunFor(true);
     layout();
   }
   function leaveRace() {
@@ -7133,7 +7219,7 @@ function initView() {
     skids.clear();
     placeGates(false);
     poseCar(playerCar, 0, 0, 0);
-    sunFor(false); skyFor(false);
+    sunFor(false);
     fly = null;
     zoom = zoomGoal = ZOOM.rest;                 // back on the first screen as it first looks
     if (closeOn) { closeOn = false; onClose(false); }
@@ -7755,10 +7841,6 @@ function initView() {
     playerCar.visible = pl.down > 0 ? pl.fell : !(pl.blink > 0 && Math.floor(pl.blink * 10) % 2);
     for (const r of rivals) { showCar(r.obj, r, calm); r.obj.visible = r.down <= 0 && !(r.blink > 0 && Math.floor(r.blink * 10) % 2); }
 
-    for (const v of veils) {                    // a cloud thins to nothing as it comes over the car, and still casts its shadow
-      v.obj.getWorldPosition(wp);
-      v.mat.opacity = 1 - smooth(Math.cos(0.9 / R), Math.cos(0.64 / R), wp.normalize().dot(nW));
-    }
     for (const cl of cells) {                   // the hill over a tunnel, and its mouths, turn to glass while you are inside it
       if (!cl.tunnel) continue;
       const tn = cl.tunnel, d = wrap(pl.u - tn.a + 2), goal = d < tn.n + 4 ? 0.16 : 1;
@@ -7932,7 +8014,7 @@ function initView() {
      pools of 3D puffs (smoke, dust, fire, spray) and of bits (what is broken, thrown about); it runs its time and takes
      itself away. They break what they reach (trees, rocks and buildings: hzWreck), mark the land (the holes meteors
      leave, char, the tire's print), and reach the cars: knocks and pulls. Their pictures are Gemini's (HZ_TEX). */
-  const hz = { list: [], grip: 1, shake: 0, kick: 0, dark: 1, darkNow: 1, glow: 0, glowNow: 0, marks: [], rings: [], dirty: 0, sent: 0, lo: Infinity, hi: -1 };
+  const hz = { list: [], grip: 1, shake: 0, kick: 0, dark: 1, darkNow: 1, glow: 0, glowNow: 0, marks: [], rings: [], regrow: [], dirty: 0, sent: 0, lo: Infinity, hi: -1 };
   const hzRoot = new T3.Group();
   globe.add(hzRoot);
   const fireLight = new T3.AmbientLight(0xff8a3c, 0);           // the glow of fires and blasts on everything
@@ -8164,6 +8246,7 @@ function initView() {
         if (it.gone || dot(it.d.p, p) < c) return;
         it.gone = true; any = true;
         set.mesh.setMatrixAt(i, HZ_GONE);
+        hz.regrow.push({ set, i, it, t: 0 });
         const kind = it.d.type, small = kind === 'tuft' || kind === 'flowers';
         if (small) return;
         const tree = kind !== 'rock' && kind !== 'bush';
@@ -8178,6 +8261,7 @@ function initView() {
         const [d, from, cnt] = sp;
         if (sp[3] || dot(d.p, p) < c) continue;
         sp[3] = 1;
+        hz.regrow.push({ sp, mesh: built, saved: pos.array.slice(from * 3, (from + cnt) * 3), t: 0 });   // to stand again later
         const colours = [0.2, 0.5, 0.8].map((f) => { const j = from + Math.floor(cnt * f); return new T3.Color(cl.getX(j), cl.getY(j), cl.getZ(j)); });
         for (let i = from; i < from + cnt; i++) pos.setXYZ(i, foot.getX(i), foot.getY(i), foot.getZ(i));
         hz.lo = Math.min(hz.lo, from); hz.hi = Math.max(hz.hi, from + cnt);
@@ -8807,11 +8891,11 @@ function initView() {
   function hzWipe() {                            // and everything they left behind, for a new planet
     hzClear();
     hz.marks.forEach((k) => { hzRoot.remove(k.m); if (!k.shared) k.m.geometry.dispose(); k.m.material.dispose(); }); hz.marks = [];
-    dents.length = 0; hz.dirty = 0;
+    dents.length = 0; hz.dirty = 0; hz.regrow = [];
     if (hzFlames) { hzRoot.remove(hzFlames.mesh); hzFlames.mesh.geometry.dispose(); hzFlames.mesh.material.dispose(); hzFlames = null; }
   }
   function hazardFrame(dt, calm) {
-    hz.grip = 1; hz.shake = 0; hz.dark = 1;
+    hz.grip = 1; hz.shake = 0; hz.dark = wx.now.dim;   // the weather's own dimming, and any smoke's under it
     for (const h of hz.list) {
       h.t += dt;
       try { if (!h.step(dt)) h.done = true; } catch (e) { h.done = true; if ('debug' in DEV) console.error(e); }   // one that goes wrong ends; the picture goes on
@@ -8838,6 +8922,7 @@ function initView() {
       if (k >= 1) { hzRoot.remove(g.m); g.m.material.dispose(); g.done = true; }
     }
     if (hz.rings.some((g) => g.done)) hz.rings = hz.rings.filter((g) => !g.done);
+    hzRegrow(dt);
     if (built && hz.hi > 0) {                      // the buildings broken this frame, sent in one go
       const pos = built.geometry.attributes.position;
       pos.updateRange.offset = hz.lo * 3; pos.updateRange.count = (hz.hi - hz.lo) * 3; pos.needsUpdate = true;
@@ -8855,6 +8940,315 @@ function initView() {
     hz.glowNow += (hz.glow - hz.glowNow) * (1 - Math.exp(-dt * 6));
     hz.glow *= Math.exp(-dt * 2.5);
     fireLight.intensity = calm ? 0 : hz.glowNow * 1.2;
+  }
+
+  /* ---------- the weather, the hour and the place, set from the idea box ----------
+     The weather (WEATHER) eases from one kind to the next: the shadows of clouds drifting over the land, the light dimming,
+     rain and snow (drops the graphics card lets fall over the face in view, or round you in a race), snow settling on
+     the land (weatherU), a shell of fog over the land that thickens the further you look through it, and in a storm,
+     lightning with its flash and thunder. The hour is reached with the sun hurrying round to it; the place (forest,
+     Japan, the open sea) with the change the first screen makes anyway, and kept until you ask for another. */
+  const wx = { kind: 'clear', power: 1, want: Object.assign({}, WEATHER.kinds.clear), now: Object.assign({}, WEATHER.kinds.clear), time: 0, flash: 0, boltT: 2, bolts: [], thunder: [], clock: null, held: false, raceArea: null, placeWant: null, quiet: false };
+  const wxC = new T3.Vector3(0, 1, 0), wxE1 = new T3.Vector3(1, 0, 0), wxE2 = new T3.Vector3(0, 0, 1), wxF = new T3.Vector3(), wxS = new T3.Vector3(), wxV = new T3.Vector3(), wxQ = new T3.Quaternion();
+  const flashLight = new T3.AmbientLight(0xdfe8ff, 0);               // a strike lights up everything for a moment
+  scene.add(flashLight);
+  function wxSet(kind, power = 1) {
+    const k = WEATHER.kinds[kind];
+    if (!k) return false;
+    const p = clamp(power, 0.5, 1.6);
+    wx.kind = kind; wx.power = p;
+    wx.want = Object.assign({}, k, { rain: k.rain * p, snow: k.snow * p, fog: k.fog * (0.7 + 0.3 * p) });
+    if (k.bolts) wx.boltT = 1.2;
+    return true;
+  }
+  // rain and snow: each drop a little quad the vertex shader places, falling over and over through the patch in view
+  function wxDropsGeo(n) {
+    const g = new T3.BufferGeometry(), seed = new Float32Array(n * 16), corner = new Float32Array(n * 8), idx = n * 4 < 65536 ? new Uint16Array(n * 6) : new Uint32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      let u, v;
+      do { u = Math.random() * 2 - 1; v = Math.random() * 2 - 1; } while (u * u + v * v > 1);
+      const ph = Math.random(), s = Math.random();
+      for (let k = 0; k < 4; k++) { seed.set([u, v, ph, s], (i * 4 + k) * 4); corner.set([k & 1 ? 1 : -1, k >> 1], (i * 4 + k) * 2); }
+      idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
+    }
+    g.setAttribute('position', new T3.BufferAttribute(new Float32Array(n * 12), 3));   // placed by the shader
+    g.setAttribute('aDrop', new T3.BufferAttribute(seed, 4));
+    g.setAttribute('aCorner', new T3.BufferAttribute(corner, 2));
+    g.setIndex(new T3.BufferAttribute(idx, 1));
+    return g;
+  }
+  const wxShared = { uC: { value: wxC }, uE1: { value: wxE1 }, uE2: { value: wxE2 }, uSlant: { value: wxS }, uR: { value: R + SEA } };
+  function wxDropsMat(snow, hex) {
+    return new T3.ShaderMaterial({
+      defines: snow ? { SNOW: 1 } : {},
+      uniforms: Object.assign({ uTime: { value: 0 }, uSpread: { value: 1 }, uTop: { value: 0.3 }, uFall: { value: 1 }, uLen: { value: 0.04 }, uWide: { value: 0.003 }, uAmt: { value: 0 }, uSway: { value: 0 }, uColor: { value: col(hex) }, uAlpha: { value: 0.6 } }, wxShared),
+      transparent: true, depthWrite: false, side: T3.DoubleSide,   // a streak may face either way
+      vertexShader: [
+        'attribute vec4 aDrop; attribute vec2 aCorner;',
+        'uniform vec3 uC; uniform vec3 uE1; uniform vec3 uE2; uniform vec3 uSlant;',
+        'uniform float uTime; uniform float uR; uniform float uSpread; uniform float uTop; uniform float uFall; uniform float uLen; uniform float uWide; uniform float uAmt; uniform float uSway;',
+        'varying vec2 vUv; varying float vFade;',
+        'void main() {',
+        '  float on = step(aDrop.w, uAmt);',
+        '  vec3 dir = normalize(uC + (aDrop.x * uE1 + aDrop.y * uE2) * uSpread);',
+        '  float k = fract(aDrop.z - uTime * uFall / uTop), h = uTop * k;',
+        '  vec3 base = dir * (uR + h) + uSlant * h;',
+        '#ifdef SNOW',
+        '  base += (uE1 * sin(uTime * 1.3 + aDrop.w * 40.0) + uE2 * cos(uTime * 1.1 + aDrop.z * 30.0)) * uSway;',
+        '  vec3 view = normalize(base - cameraPosition), side = cross(view, dir);',
+        '  side /= max(length(side), 1e-4);',
+        '  vec3 up = normalize(cross(side, view));',
+        '  vec3 p = base + (side * aCorner.x + up * (aCorner.y * 2.0 - 1.0)) * uWide;',
+        '#else',
+        '  vec3 axis = normalize(dir + uSlant), view = normalize(base - cameraPosition), side = cross(axis, view);',
+        '  side /= max(length(side), 1e-4);',
+        '  vec3 p = base + axis * (aCorner.y * uLen) + side * (aCorner.x * uWide);',
+        '#endif',
+        '  vUv = aCorner;',
+        '  vFade = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.75, 1.0, k)) * (1.0 - smoothstep(0.75, 1.0, length(aDrop.xy)));',   // in from the clouds, soft at the patch edge
+        '  gl_Position = projectionMatrix * viewMatrix * vec4(p * on, 1.0);',
+        '}'
+      ].join('\n'),
+      fragmentShader: [
+        'uniform vec3 uColor; uniform float uAlpha;',
+        'varying vec2 vUv; varying float vFade;',
+        'void main() {',
+        '#ifdef SNOW',
+        '  float a = 1.0 - smoothstep(0.3, 1.0, length(vec2(vUv.x, vUv.y * 2.0 - 1.0)));',
+        '#else',
+        '  float a = (1.0 - abs(vUv.x)) * (1.0 - 0.65 * vUv.y);',   // a streak, brightest at its foot
+        '#endif',
+        '  gl_FragColor = vec4(uColor, a * uAlpha * vFade);',
+        '}'
+      ].join('\n')
+    });
+  }
+  let wxRain = null, wxSnow = null, wxFog = null;
+  function wxMakeDrops() {
+    const g = wxDropsGeo(WEATHER.drops);
+    wxRain = new T3.Mesh(g, wxDropsMat(false, '#dbe7f4'));
+    wxSnow = new T3.Mesh(g, wxDropsMat(true, '#ffffff'));
+    for (const m of [wxRain, wxSnow]) { m.frustumCulled = false; m.renderOrder = 6; m.visible = false; scene.add(m); }
+  }
+  // fog: a shell over the land; how much it hides is how far the look goes through it, to the ground or out again
+  function wxMakeFog() {
+    const top = R + WEATHER.fogTop;
+    wxFog = new T3.Mesh(new T3.SphereGeometry(top, 96, 64), new T3.ShaderMaterial({
+      uniforms: { uColor: { value: new T3.Color() }, uAmt: { value: 0 }, uDense: { value: 4 }, uIn: { value: R + SEA }, uOut: { value: top } },
+      transparent: true, depthWrite: false,
+      vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: [
+        'uniform vec3 uColor; uniform float uAmt; uniform float uDense; uniform float uIn; uniform float uOut;',
+        'varying vec3 vW;',
+        'void main() {',
+        '  vec3 o = cameraPosition, d = normalize(vW - o);',
+        '  float b = dot(o, d), c = dot(o, o), hOut = b * b - (c - uOut * uOut), hIn = b * b - (c - uIn * uIn);',
+        '  float t0 = -b - sqrt(max(hOut, 0.0)), t1 = hIn > 0.0 ? -b - sqrt(hIn) : -b + sqrt(max(hOut, 0.0));',
+        '  float a = (1.0 - exp(-uDense * max(t1 - t0, 0.0))) * uAmt;',
+        '  gl_FragColor = vec4(uColor, a);',
+        '}'
+      ].join('\n')
+    }));
+    wxFog.renderOrder = 5; wxFog.visible = false; wxFog.frustumCulled = false;
+    scene.add(wxFog);
+  }
+  // a lightning strike somewhere in view: a jagged channel from the clouds with a branch or two, its glow, a flash on
+  // everything, and the thunder a moment after
+  const boltCore = new T3.MeshBasicMaterial({ color: col('#f4f7ff'), transparent: true, blending: T3.AdditiveBlending, depthWrite: false, side: T3.DoubleSide });
+  const boltGlow = new T3.MeshBasicMaterial({ color: col('#7f9cff'), transparent: true, opacity: 0.3, blending: T3.AdditiveBlending, depthWrite: false, side: T3.DoubleSide });
+  function wxRibbon(lines, w) {
+    const pos = [], sd = new T3.Vector3(), seg = new T3.Vector3(), vw = new T3.Vector3();
+    for (const line of lines) for (let i = 0; i + 1 < line.pts.length; i++) {
+      const a = line.pts[i], b = line.pts[i + 1], ww = w * line.w * (1 - 0.5 * i / line.pts.length);
+      seg.subVectors(b, a); vw.subVectors(a, camera.position);
+      sd.crossVectors(seg, vw).normalize().multiplyScalar(ww);
+      pos.push(a.x - sd.x, a.y - sd.y, a.z - sd.z, a.x + sd.x, a.y + sd.y, a.z + sd.z, b.x + sd.x, b.y + sd.y, b.z + sd.z,
+        a.x - sd.x, a.y - sd.y, a.z - sd.z, b.x + sd.x, b.y + sd.y, b.z + sd.z, b.x - sd.x, b.y - sd.y, b.z - sd.z);
+    }
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.BufferAttribute(new Float32Array(pos), 3));
+    return g;
+  }
+  function wxBolt(down) {
+    const P = (key) => WEATHER.menu[key] + (WEATHER.race[key] - WEATHER.menu[key]) * down;
+    const reach = P('spread') * 0.6;
+    const dir = wxC.clone().addScaledVector(wxE1, hzRand(-1, 1) * reach).addScaledVector(wxE2, hzRand(-0.6, 1) * reach).normalize();
+    wxV.copy(dir).applyQuaternion(wxQ.copy(globe.quaternion).invert());
+    if (wxV.dot(hzS.copy(camera.position).normalize().applyQuaternion(wxQ)) < 0.15) return;   // only on the side you see
+    const ground = R + Math.max(groundAt([wxV.x, wxV.y, wxV.z]), SEA), top = R + P('top') * 1.1, n = 16, step = (top - ground) / n;
+    const walk = (from, r0, count, lean, wig) => {
+      const pts = [], o1 = from.clone();
+      let a = 0, b = 0;
+      for (let i = 0; i <= count; i++) {
+        pts.push(dir.clone().multiplyScalar(r0 - step * i).add(o1).addScaledVector(wxE1, a).addScaledVector(wxE2, b));
+        a += hzRand(-1, 1) * wig + lean[0]; b += hzRand(-1, 1) * wig + lean[1];
+      }
+      return pts;
+    };
+    const main = walk(new T3.Vector3(), top, n, [0, 0], step * 0.7);
+    const end = main[n].clone(), want = dir.clone().multiplyScalar(ground);   // drawn over so it lands on the spot
+    main.forEach((p, i) => p.addScaledVector(want.clone().sub(end), i / n));
+    const lines = [{ pts: main, w: 1 }];
+    for (let k = 0, kn = 1 + (Math.random() < 0.6 ? 1 : 0); k < kn; k++) {
+      const at = 3 + ((Math.random() * 7) | 0), from = main[at].clone().sub(dir.clone().multiplyScalar(top - step * at));
+      lines.push({ pts: walk(from, top - step * at, 4 + ((Math.random() * 4) | 0), [hzRand(-1, 1) * step * 0.6, hzRand(-1, 1) * step * 0.6], step * 0.5), w: 0.55 });
+    }
+    const w = (0.0035 + 0.0025 * down) * (0.8 + 0.4 * Math.random()), g = new T3.Group();
+    g.add(new T3.Mesh(wxRibbon(lines, w), boltCore), new T3.Mesh(wxRibbon(lines, w * 7), boltGlow));
+    g.children.forEach((m) => { m.frustumCulled = false; m.renderOrder = 7; });
+    scene.add(g);
+    wx.bolts.push({ g, t: 0 });
+    wx.flash = 1;
+    wx.thunder.push(0.25 + Math.random() * 1.1);
+  }
+  // the hour: the sun hurries round (forward) to it, where you look
+  function wxHour(h) {
+    const at = hourOf(skyAt, sunL).hour, d = ((h - at) % 24 + 24) % 24;
+    if (d < 0.1 || d > 23.9) return 'same';
+    wx.clock = { h, by: d * Math.PI / 12, done: 0, t: 0, secs: reduceMotion.matches ? 0 : 1.2 + 2.4 * d / 24 };
+    return 'now';
+  }
+  // the place: in a race, the country the AI grows next (a road you drew keeps its own till the race is over); on the
+  // first screen, the sea comes in or goes back, or the country turns, as it does by itself (which it then no longer does)
+  function wxPlace(kind) {
+    if (!['forest', 'japan', 'ocean'].includes(kind) || !cur) return 'busy';
+    if (mode === 'race') {
+      wx.held = true;
+      if (cur.drawn) { wx.placeWant = kind; return 'later'; }
+      if (wx.raceArea !== kind) { wx.raceArea = kind; tell(kind); }
+      return 'now';
+    }
+    if (bareShow || build || !cur.decor) return 'busy';
+    wx.held = true;
+    if (morph) { wx.placeWant = kind; return 'soon'; }
+    return wxGo(kind);
+  }
+  function wxGo(kind) {
+    const sea = seaNow();
+    if (kind === 'ocean') { if (sea) return 'same'; floodStart(true); return 'now'; }
+    if (sea) {
+      if (!landKept || landKept.P !== cur.st.P) return 'busy';
+      floodStart(false); wx.placeWant = kind;        // the sea goes back first; the country turns after, if it must
+      return 'now';
+    }
+    const japan = cur.st.sectors.filter((sec) => sec.area === 'japan').length * 2 >= SECTORS;
+    if ((kind === 'japan') === japan) return 'same';
+    restyleStart(kind);
+    return 'now';
+  }
+  function wxFrame(dt, calm, down) {
+    const k = calm ? 1 : 1 - Math.exp(-dt * 1.6 / WEATHER.ease), now = wx.now, want = wx.want;
+    for (const key of ['cover', 'rain', 'snow', 'fog', 'bolts', 'dim']) now[key] += (want[key] - now[key]) * k;
+    const sc = weatherU.uSnowCover, settled = Math.min(1, want.snow * 1.4);
+    sc.value = calm ? settled : want.snow > 0 ? Math.min(settled, sc.value + dt / WEATHER.settle) : Math.max(0, sc.value - dt / WEATHER.melt);
+    if (wx.clock) {                              // the sun on its way to the hour asked for
+      const c = wx.clock;
+      c.t += dt;
+      const e = c.secs ? easeInOut(clamp(c.t / c.secs, 0, 1)) : 1;
+      // the planet turns on meanwhile, and the place in view with it: aim again, from where the sun is now
+      const left = c.by - c.done, seen = (c.h - hourOf(skyAt, sunL).hour) * Math.PI / 12;
+      c.by = c.done + left + (((seen - left) % TAU) + TAU + Math.PI) % TAU - Math.PI;
+      heav.th += c.by * e - c.done; c.done = c.by * e;
+      if (e >= 1) wx.clock = null;
+    }
+    if (wx.placeWant && mode !== 'race' && !morph && !bareShow && !build && cur && cur.decor) { const p = wx.placeWant; wx.placeWant = null; wxGo(p); }
+    // where the view looks: the patch the weather falls over, a little ahead of you in a race
+    wxC.copy(focusW);
+    wxF.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    wxF.addScaledVector(wxC, -wxF.dot(wxC));
+    if (wxF.lengthSq() > 1e-6) { wxF.normalize(); wxC.addScaledVector(wxF, 0.3 * down).normalize(); } else wxF.set(0, 0, 0);
+    wxE1.crossVectors(wxC, Math.abs(wxC.y) < 0.9 ? AY : AX).normalize(); wxE2.crossVectors(wxC, wxE1);
+    // the drops slant: on the first screen down and across the picture, blown by the wind (seen from above, rain falling
+    // straight would show as dots); in a race toward you, as you drive into it
+    wxV.set(0.4, -1, 0).applyQuaternion(camera.quaternion);
+    wxV.addScaledVector(wxC, -wxV.dot(wxC)).normalize();
+    wxS.copy(wxV).multiplyScalar(1.3 * (1 - down)).addScaledVector(wxF, 0.35 * down);
+    const P = (key) => WEATHER.menu[key] + (WEATHER.race[key] - WEATHER.menu[key]) * down;
+    const lit = clamp(hemi.intensity / hemiDay, 0, 1), shade = 0.3 + 0.7 * smooth(0.1, 0.8, lit);
+    if (!calm) wx.time += dt;
+    if (now.rain > 0.004 || now.snow > 0.004) {
+      if (!wxRain) wxMakeDrops();
+      for (const [m, amt, snow] of [[wxRain, now.rain, false], [wxSnow, now.snow, true]]) {
+        m.visible = amt > 0.004;
+        if (!m.visible) continue;
+        const u = m.material.uniforms;
+        u.uTime.value = wx.time; u.uSpread.value = P('spread'); u.uTop.value = P('top');
+        u.uFall.value = snow ? P('slow') : P('fall'); u.uLen.value = P('len'); u.uWide.value = snow ? P('flake') : P('wide'); u.uSway.value = P('sway');
+        u.uAmt.value = Math.min(1, amt);
+        u.uAlpha.value = (snow ? 0.95 : 0.62 + 0.2 * Math.max(0, amt - 1)) * shade;
+      }
+    } else if (wxRain) wxRain.visible = wxSnow.visible = false;
+    if (now.fog > 0.003) {
+      if (!wxFog) wxMakeFog();
+      const u = wxFog.material.uniforms;
+      wxFog.visible = true;
+      u.uAmt.value = Math.min(1, now.fog); u.uDense.value = P('fogDense') * Math.max(1, now.fog);
+      u.uColor.value.set('#2b3345').lerp(hzC.set('#e9edf1'), smooth(0.12, 0.75, lit));
+    } else if (wxFog) wxFog.visible = false;
+    weatherU.uCloudShadow.value = now.cover;        // the clouds' shadows drift over the land
+    if (!calm) weatherU.uCloudTime.value += dt * 0.006;
+    skyU.uCloud.value = now.cover * 0.9;
+    sunDisc.material.opacity *= 1 - 0.9 * now.cover;      // the sun and the moon go in behind the cover
+    moonBall.material.opacity *= 1 - 0.85 * now.cover;
+    // the storm's lightning
+    if (now.bolts > 0.5 && !calm && cur) { wx.boltT -= dt; if (wx.boltT <= 0) { wxBolt(down); wx.boltT = hzRand(WEATHER.bolt[0], WEATHER.bolt[1]); } }
+    for (const b of wx.bolts) {
+      b.t += dt;
+      b.g.visible = b.t < 0.05 || (b.t > 0.09 && b.t < 0.24);    // a strike, and a second stroke down the same channel
+      boltGlow.opacity = 0.3;
+      if (b.t > 0.3) { scene.remove(b.g); b.g.children.forEach((m) => m.geometry.dispose()); b.done = true; }
+    }
+    if (wx.bolts.some((b) => b.done)) wx.bolts = wx.bolts.filter((b) => !b.done);
+    for (let i = wx.thunder.length - 1; i >= 0; i--) {
+      if ((wx.thunder[i] -= dt) > 0) continue;
+      wx.thunder.splice(i, 1);
+      rumble(hzRand(32, 46), 1.8, 0.08); rumble(hzRand(70, 95), 0.35, 0.035);
+    }
+    wx.flash *= Math.exp(-dt * 9);
+    flashLight.intensity = calm ? 0 : wx.flash * 1.1;
+    skyU.uFlash.value = calm ? 0 : wx.flash * 0.5;
+  }
+  // The disasters' own timeline (HZ_TIMELINE): one of the volcano, the burning earth and the tornado now and then, while
+  // the planet is quiet; in a test page (#debug), only if asked for: #hz=N, every N seconds
+  const hzEvery = 'hz' in DEV ? +DEV.hz : 'debug' in DEV ? 0 : -1;
+  let hzNext = hzEvery > 0 ? hzEvery : HZ_TIMELINE.first, hzBag = [], hzLast = null;
+  function hzTimeline(dt) {
+    if (!hzEvery || hz.list.length || morph || build || bareShow || wx.quiet || !cur || !ground || !cur.decor) return;
+    if (mode === 'race' && (rs.phase !== 'go' || rs.paused)) return;
+    if ((hzNext -= dt) > 0) return;
+    if (!hzBag.length) {
+      hzBag = HZ_TIMELINE.kinds.slice().sort(() => Math.random() - 0.5);
+      if (hzBag[0] === hzLast) hzBag.push(hzBag.shift());
+    }
+    hzLast = hzBag.shift();
+    hzStart(hzLast, 1);
+    hzNext = hzEvery > 0 ? hzEvery : hzRand(HZ_TIMELINE.gap[0], HZ_TIMELINE.gap[1]);
+  }
+  // What the disasters broke grows back (HZ_TIMELINE.regrow seconds on, once all is quiet again): trees and rocks pop up
+  // where they stood, buildings rise from their footings.
+  function hzRegrow(dt) {
+    if (!hz.regrow.length || hz.list.length) return;
+    for (const e of hz.regrow) {
+      e.t += dt;
+      const k = (e.t - HZ_TIMELINE.regrow) / HZ_TIMELINE.grow;
+      if (k <= 0) continue;
+      if (e.set) {
+        if (!sets.includes(e.set)) { e.done = true; continue; }
+        tm.copy(e.it.m).scale(ts.setScalar(Math.max(1e-4, easeOutBack(clamp(k, 0, 1)))));
+        e.set.mesh.setMatrixAt(e.i, tm); e.set.mesh.instanceMatrix.needsUpdate = true;
+        if (k >= 1) { e.it.gone = false; e.done = true; }
+      } else {
+        if (e.mesh !== built) { e.done = true; continue; }
+        const pos = built.geometry.attributes.position, foot = built.geometry.attributes.aFoot, from = e.sp[1], cnt = e.sp[2], g = smooth(0, 1, k);
+        for (let j = 0; j < cnt; j++) {
+          const i = from + j, fx = foot.getX(i), fy = foot.getY(i), fz = foot.getZ(i);
+          pos.setXYZ(i, fx + (e.saved[j * 3] - fx) * g, fy + (e.saved[j * 3 + 1] - fy) * g, fz + (e.saved[j * 3 + 2] - fz) * g);
+        }
+        hz.lo = Math.min(hz.lo, from); hz.hi = Math.max(hz.hi, from + cnt);
+        if (k >= 1) { e.sp[3] = 0; e.done = true; }
+      }
+    }
+    hz.regrow = hz.regrow.filter((e) => !e.done);
   }
 
   let costJs = 0, costDraw = 0, costMax = 0;                // for tests: milliseconds a frame spends in our own code, and handing the scene over to draw
@@ -8903,6 +9297,8 @@ function initView() {
     globe.updateMatrixWorld(true);
     skyFrame(calm ? 0 : dt, mode === 'race' ? (fly && rs.phase === 'intro' ? easeInOut(clamp(rs.t / rs.intro, 0, 1)) : 1) : near);
     hazardFrame(mode === 'race' && rs.paused ? 0 : dt, calm);
+    wxFrame(mode === 'race' && rs.paused ? 0 : dt, calm, mode === 'race' ? 1 : near);
+    hzTimeline(dt);
     if (mode === 'race') {
       drawTag(tagYou, youAt, 0);
       drawTag(tagAi, aiAt, 0);
@@ -8954,7 +9350,19 @@ function initView() {
     bare(data, hooks) { focus = null; bareShow = false; showing = true; zoomGoal = 0; build = { phase: 'out', t: 0, step: -1, next: data, hooks, bare: true }; },   // the land alone, popped in
     build(data, hooks) { focus = null; bareShow = false; zoomGoal = Math.min(zoomGoal, ZOOM.rest); showDrawn(data); build = { phase: 'out', t: 0, step: -1, next: data, hooks }; },
     race(hooks, flying) { hzClear(); startRace(hooks, flying); },
-    hazard(kind, power) { return hzStart(kind, power); },   // a disaster from the idea box (HAZARD), near your car
+    hazard(kind, power) { return hzStart(kind, power); },   // a disaster (HAZARD), near your car: they come on their own timeline; this is for tests
+    weather(kind, power) { return wxSet(kind, power); },     // the idea box: the weather (WEATHER), the hour on the planet's clock where you look, the place
+    hour(h) { return wxHour(h); },
+    place(kind) { return wxPlace(kind); },
+    quiet(on) { wx.quiet = !!on; },                          // while you draw, no disaster starts
+    weatherState() {                                         // for tests
+      const r = (x) => +x.toFixed(2);
+      return { kind: wx.kind, power: wx.power, now: Object.fromEntries(Object.entries(wx.now).map(([k, v]) => [k, r(v)])), snow: r(weatherU.uSnowCover.value), bolts: wx.bolts.length, flash: r(wx.flash),
+        clock: !!wx.clock, hour: r(hourOf(skyAt, sunL).hour), held: wx.held, raceArea: wx.raceArea, placeWant: wx.placeWant, next: r(hzNext), regrow: hz.regrow.length,
+        drops: wxRain ? { rain: wxRain.visible, snow: wxSnow.visible } : null, fog: !!(wxFog && wxFog.visible), shade: r(weatherU.uCloudShadow.value) };
+    },
+    weatherSkip() { Object.assign(wx.now, wx.want); weatherU.uSnowCover.value = Math.min(1, wx.want.snow * 1.4); },   // for tests: the weather there at once
+    regrowSkip(s) { hz.regrow.forEach((e) => { e.t += s; }); },   // for tests
     hazardState() {                            // for tests: what the disasters have left and have going
       const S = ground && ground.scar;
       return { marks: hz.marks.length, dents: dents.length, rings: hz.rings.length, scar: S ? S.reduce((a, b) => a + (b > 0.05 ? 1 : 0), 0) : 0,
@@ -9153,6 +9561,7 @@ function drawMode(on, keep) {
   if (on && (building || !view)) return;
   const was = drawingOn;
   drawingOn = on;
+  if (view) view.quiet(on);                     // no disaster starts while you draw
   stroke = null;
   dropReads();
   drawBtn.setAttribute('aria-pressed', String(on));
@@ -9563,9 +9972,10 @@ setGrab.addEventListener('keydown', (e) => {
 });
 
 // ---------- the idea box ----------
-// The sparkle in the top bar opens it over the foot of the screen. Type anything: it is read (readIdea) as the nearest
-// disaster the planet has, and said back in the game's words, so you see how it was taken; "stop" calms it all. The
-// chips under it start one at a tap. It works on the first screen and in a race; sent, it closes so you can watch.
+// The sparkle in the top bar opens it over the foot of the screen. Type anything: it is read (readIdea) as the weather,
+// the hour and the place nearest to it, set on the planet, and said back in the game's words, so you see how it was
+// taken. The chips under it set one at a tap. It works on the first screen and in a race; sent, it closes so you can
+// watch. (The disasters come by themselves, now and then.)
 const ideaBtn = $('#ideaBtn'), ideaBar = $('#ideaBar'), ideaText = $('#ideaText'), ideaNote = $('#ideaNote');
 const IDEA_NOTE = ideaNote.textContent;
 let ideaShut = 0;
@@ -9584,23 +9994,30 @@ function ideaSaid(text) {                     // the note under the field, and t
 function shutIdeas() {                         // a moment to read how it was taken, then out of the way; focus back on its button
   ideaShut = setTimeout(() => openIdeas(false, ideaBar.contains(document.activeElement)), 700);
 }
-function runIdea(id, power, said) {
-  if (!view || !view.hazard(id, power)) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
+// Sets what `r` asks for (readIdea's answer, or one chip's) and says back what was set; `lead` before it, `from` after
+function runIdea(r, lead, from) {
+  const set = { power: r.power || 1 };
+  let later = false;
+  if (view && r.weather && view.weather(r.weather.id, set.power)) set.weather = r.weather;
+  if (view && r.time) { view.hour(r.time.at); set.time = r.time; }
+  if (view && r.place) { const how = view.place(r.place.id); if (how !== 'busy') { set.place = r.place; later = how === 'later'; } }
+  if (!set.weather && !set.time && !set.place) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
+  const said = sayIdea(set);
   blip(300, 0.12);
-  ideaSaid(said);
+  ideaSaid((lead || '') + said + (later ? ' (after the race)' : '') + (from && from.toLowerCase() !== said.toLowerCase() ? ' (from “' + from.slice(0, 40) + '”)' : ''));
   shutIdeas();
 }
 ideaBtn.addEventListener('click', () => openIdeas(ideaBar.hidden, false));
 ideaBar.addEventListener('submit', (e) => {
   e.preventDefault();
   const typed = ideaText.value.trim(), r = readIdea(typed);
-  if (r.stop) { if (view) view.calm(); ideaSaid('All calm again.'); shutIdeas(); return; }
   if (r.none) { ideaNote.textContent = typed ? 'Not on the planet yet. Try one of these:' : IDEA_NOTE; ideaText.select(); return; }
-  runIdea(r.id, r.power, (r.sure ? '' : 'Closest I have: ') + r.said + (typed.toLowerCase() === r.said.toLowerCase() ? '' : ' (from “' + typed.slice(0, 40) + '”)'));
+  runIdea(r, r.sure ? '' : 'Closest I have: ', typed);
 });
 ideaBar.addEventListener('click', (e) => {
   const b = e.target.closest('[data-idea]');
-  if (b) runIdea(b.dataset.idea, 1, IDEAS.find((d) => d.id === b.dataset.idea).name);
+  const d = b && IDEAS.find((x) => x.id === b.dataset.idea);
+  if (d) runIdea({ [d.kind]: { id: d.id, name: d.name, at: d.at }, power: 1 });
 });
 ideaBar.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openIdeas(false, true); } });
 /* ---------- the run: endless road beside this planet's AI drivers, against the clock ---------- */

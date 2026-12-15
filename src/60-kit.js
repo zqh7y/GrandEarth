@@ -342,6 +342,10 @@ function initView() {
   // black; on the front it glows. The land's corners also carry scars of their own (aScar: the holes meteors leave).
   const FIRE_AT = 8;
   const fireU = { uFire: { value: new T3.Vector4(0, 0, 0, 0.001) }, uFireAt: { value: Array.from({ length: FIRE_AT }, () => new T3.Vector4(0, 1, 0, 1e6)) }, uBurnt: { value: null } };
+  // The weather on the land (WEATHER): uSnowCover, how far snow has settled (0 to 1), on what faces up, in drifts; and
+  // uCloudShadow, how overcast it is: the shadows of clouds over the land, drifting round the planet (uCloudTime).
+  const weatherU = { uSnowCover: { value: 0 }, uCloudShadow: { value: 0 }, uCloudTime: { value: 0 } };
+  const SNOW_K = 'uniform float uSnowCover;\nuniform float uCloudShadow;\nuniform float uCloudTime;\nvarying float vSnowUp;\nconst vec3 SNOW_ON = vec3(0.9, 0.93, 0.97);';
   const FIRE_K = [
     'uniform vec4 uFire;',
     'uniform vec4 uFireAt[' + FIRE_AT + '];',
@@ -365,13 +369,16 @@ function initView() {
   // where: 'land' (each corner its own place and scar), 'copies' (each copy at its foot), 'baked' (each thing at its aFoot)
   function burning(material, where) {
     return chain(material, 'burn-' + where, (sh) => {
-      Object.assign(sh.uniforms, fireU);
+      Object.assign(sh.uniforms, fireU, weatherU);
       const foot = where === 'land' ? 'position' : where === 'baked' ? 'aFoot' : '(instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz';
+      // how much a face looks up, for the snow: the land and what was baked into it are in the planet's frame; a copy's
+      // own up is its model's
+      const up = where === 'land' ? 'dot(normalize(objectNormal), normalize(position))' : where === 'baked' ? 'dot(normalize(objectNormal), normalize(aFoot))' : 'normalize(objectNormal).y';
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;' + (where === 'land' ? '\nattribute float aScar;\nvarying float vScar;' : '') + (where === 'baked' ? '' : ''))
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (where === 'copies' ? '#ifdef USE_INSTANCING\nvHzAt = ' + foot + ';\n#else\nvHzAt = position;\n#endif' : 'vHzAt = ' + foot + ';') + (where === 'land' ? '\nvScar = aScar;' : ''));
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\nvarying float vSnowUp;' + (where === 'land' ? '\nattribute float aScar;\nvarying float vScar;' : ''))
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (where === 'copies' ? '#ifdef USE_INSTANCING\nvHzAt = ' + foot + ';\n#else\nvHzAt = position;\n#endif' : 'vHzAt = ' + foot + ';') + (where === 'land' ? '\nvScar = aScar;' : '') + '\nvSnowUp = ' + up + ';');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\n' + FIRE_K + (where === 'land' ? '\nuniform sampler2D uBurnt;\nvarying float vScar;\n' + BURNT_TEX : ''))
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\n' + FIRE_K + '\n' + SNOW_K + (where === 'land' ? '\nuniform sampler2D uBurnt;\nvarying float vScar;\n' + BURNT_TEX : ''))
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (where === 'land'
           ? ['vec2 fh = fireHere(vHzAt);',
             'float charK = max(fh.x * 0.94, vScar);',
@@ -381,7 +388,15 @@ function initView() {
             '  float ember = clamp((bt.r - bt.b) * 7.0, 0.0, 1.0), flick = 0.7 + 0.3 * sin(uFire.x * 7.0 + dot(vHzAt, vec3(31.0, 17.0, 23.0)));',
             '  totalEmissiveRadiance += vec3(1.0, 0.28, 0.04) * fh.y * (0.3 + 2.4 * ember) * flick;',   // the char's cracks glow as the front goes over
             '}'].join('\n')
-          : 'vec2 fh = fireHere(vHzAt);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), fh.x * 0.9);\ntotalEmissiveRadiance += vec3(1.0, 0.4, 0.1) * fh.y * 1.3;'));
+          : 'vec2 fh = fireHere(vHzAt);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), fh.x * 0.9);\ntotalEmissiveRadiance += vec3(1.0, 0.4, 0.1) * fh.y * 1.3;')
+          // snow: it settles first in drifts, then over all that faces up (the land above the sea only)
+          + '\nif (uSnowCover > 0.001) {\n  float drift = fireRag(normalize(vHzAt) * 1.4) * 0.45 + uSnowCover * 1.25 - 0.5;'
+          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(0.2, 0.6, vSnowUp) * smoothstep(-0.12, 0.12, drift)' + (where === 'land' ? ' * smoothstep(' + (R + SEA + 0.001).toFixed(4) + ', ' + (R + SEA + 0.006).toFixed(4) + ', length(vHzAt))' : '') + ';'
+          + '\n  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_ON, sn * 0.94);\n}'
+          + '\nif (uCloudShadow > 0.001) {\n  vec3 cd = normalize(vHzAt);\n  float ct = cos(uCloudTime), st = sin(uCloudTime);'
+          + '\n  vec3 cq = vec3(cd.x * ct - cd.z * st, cd.y, cd.x * st + cd.z * ct);'
+          + '\n  float shadeK = smoothstep(-0.1, 0.25, fireRag(cq * 0.42) + uCloudShadow * 0.7 - 0.55);'
+          + '\n  diffuseColor.rgb *= 1.0 - 0.3 * shadeK * min(uCloudShadow, 1.0);\n}');
     });
   }
   burning(mat.land, 'land'); burning(mat.sway, 'copies'); burning(mat.rock, 'copies'); burning(mat.built, 'baked');
@@ -469,8 +484,6 @@ function initView() {
   }).translate(0, 0, -(width - bevel * 2) / 2).rotateY(-Math.PI / 2);
   const glassTint = lin(SCENE.window), doorTint = lin(SCENE.door);
 
-  // a cloud: five puffs of geo.puff (where each sits, and its stretch), shared by the sky's clouds and the storm's
-  const CLOUD_PUFFS = [[0, 0, 0, 1.3, 0.75, 1.05], [-0.075, -0.01, 0.01, 0.95, 0.6, 0.85], [0.08, -0.012, 0.012, 1.05, 0.62, 0.9], [0.03, 0.012, -0.03, 0.9, 0.6, 0.8], [-0.03, 0.014, 0.03, 0.8, 0.55, 0.75]];
   const geo = {
     roof: join([
       shade(new T3.ExtrudeGeometry(outline([[-0.64, 0], [0.64, 0], [0, 0.72]]), { depth: 1.16, bevelEnabled: false }).translate(0, 0, -0.58), 0.84, 1.06),
@@ -820,7 +833,8 @@ function initView() {
     uSunDir: sunDir, uCam: { value: new T3.Vector3() }, uMix: { value: 0 }, uTime: seaTime, uTurn: { value: new T3.Matrix3() },
     uDayLow: { value: new T3.Color(SCENE.skyDay[0]) }, uDayHigh: { value: new T3.Color(SCENE.skyDay[1]) },
     uNightLow: { value: new T3.Color(SCENE.skyNight[0]) }, uNightHigh: { value: new T3.Color(SCENE.skyNight[1]) },
-    uDusk: { value: new T3.Color(SCENE.skyDusk) }, uStar: { value: new T3.Color(SCENE.star) }
+    uDusk: { value: new T3.Color(SCENE.skyDusk) }, uStar: { value: new T3.Color(SCENE.star) },
+    uCloud: { value: 0 }, uFlash: { value: 0 }          // the weather: how overcast (0 to 1), and a lightning strike's flash
   };
   const dome = new T3.Mesh(new T3.SphereGeometry(9, 40, 24), new T3.ShaderMaterial({
     // Drawn first, as the background: not blended, but written with its own see-through amount, so the page shows through.
@@ -828,7 +842,7 @@ function initView() {
     vertexShader: 'varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: [
       'uniform vec3 uSunDir; uniform vec3 uCam; uniform float uMix; uniform float uTime; uniform mat3 uTurn;',
-      'uniform vec3 uDayLow; uniform vec3 uDayHigh; uniform vec3 uNightLow; uniform vec3 uNightHigh; uniform vec3 uDusk; uniform vec3 uStar;',
+      'uniform vec3 uDayLow; uniform vec3 uDayHigh; uniform vec3 uNightLow; uniform vec3 uNightHigh; uniform vec3 uDusk; uniform vec3 uStar; uniform float uCloud; uniform float uFlash;',
       'varying vec3 vWorld;',
       'float hash(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }',
       'void main(){',
@@ -843,7 +857,9 @@ function initView() {
       '  float r = hash(cell);',
       '  vec3 mid = cell + 0.5 + (vec3(hash(cell + 1.7), hash(cell + 3.1), hash(cell + 5.3)) - 0.5) * 0.6;',
       '  float star = step(0.972, r) * (1.0 - smoothstep(0.06, 0.19 + (r - 0.972) * 6.0, length(sd - mid))) * (0.65 + 0.35 * sin(uTime * (1.5 + r * 40.0) + r * 400.0));',
-      '  c += uStar * star * (1.0 - day) * smoothstep(0.02, 0.2, h);',
+      '  c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * vec3(0.9, 0.93, 0.98), uCloud * 0.8);',   // overcast: the colour goes out of it
+      '  c += uStar * star * (1.0 - day) * (1.0 - uCloud) * smoothstep(0.02, 0.2, h);',
+      '  c += vec3(0.75, 0.8, 1.0) * uFlash;',
       '  gl_FragColor = vec4(c * uMix, uMix);',
       '}'
     ].join('\n')

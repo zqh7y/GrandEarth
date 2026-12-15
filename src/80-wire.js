@@ -145,6 +145,7 @@ function drawMode(on, keep) {
   if (on && (building || !view)) return;
   const was = drawingOn;
   drawingOn = on;
+  if (view) view.quiet(on);                     // no disaster starts while you draw
   stroke = null;
   dropReads();
   drawBtn.setAttribute('aria-pressed', String(on));
@@ -555,9 +556,10 @@ setGrab.addEventListener('keydown', (e) => {
 });
 
 // ---------- the idea box ----------
-// The sparkle in the top bar opens it over the foot of the screen. Type anything: it is read (readIdea) as the nearest
-// disaster the planet has, and said back in the game's words, so you see how it was taken; "stop" calms it all. The
-// chips under it start one at a tap. It works on the first screen and in a race; sent, it closes so you can watch.
+// The sparkle in the top bar opens it over the foot of the screen. Type anything: it is read (readIdea) as the weather,
+// the hour and the place nearest to it, set on the planet, and said back in the game's words, so you see how it was
+// taken. The chips under it set one at a tap. It works on the first screen and in a race; sent, it closes so you can
+// watch. (The disasters come by themselves, now and then.)
 const ideaBtn = $('#ideaBtn'), ideaBar = $('#ideaBar'), ideaText = $('#ideaText'), ideaNote = $('#ideaNote');
 const IDEA_NOTE = ideaNote.textContent;
 let ideaShut = 0;
@@ -576,22 +578,29 @@ function ideaSaid(text) {                     // the note under the field, and t
 function shutIdeas() {                         // a moment to read how it was taken, then out of the way; focus back on its button
   ideaShut = setTimeout(() => openIdeas(false, ideaBar.contains(document.activeElement)), 700);
 }
-function runIdea(id, power, said) {
-  if (!view || !view.hazard(id, power)) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
+// Sets what `r` asks for (readIdea's answer, or one chip's) and says back what was set; `lead` before it, `from` after
+function runIdea(r, lead, from) {
+  const set = { power: r.power || 1 };
+  let later = false;
+  if (view && r.weather && view.weather(r.weather.id, set.power)) set.weather = r.weather;
+  if (view && r.time) { view.hour(r.time.at); set.time = r.time; }
+  if (view && r.place) { const how = view.place(r.place.id); if (how !== 'busy') { set.place = r.place; later = how === 'later'; } }
+  if (!set.weather && !set.time && !set.place) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
+  const said = sayIdea(set);
   blip(300, 0.12);
-  ideaSaid(said);
+  ideaSaid((lead || '') + said + (later ? ' (after the race)' : '') + (from && from.toLowerCase() !== said.toLowerCase() ? ' (from “' + from.slice(0, 40) + '”)' : ''));
   shutIdeas();
 }
 ideaBtn.addEventListener('click', () => openIdeas(ideaBar.hidden, false));
 ideaBar.addEventListener('submit', (e) => {
   e.preventDefault();
   const typed = ideaText.value.trim(), r = readIdea(typed);
-  if (r.stop) { if (view) view.calm(); ideaSaid('All calm again.'); shutIdeas(); return; }
   if (r.none) { ideaNote.textContent = typed ? 'Not on the planet yet. Try one of these:' : IDEA_NOTE; ideaText.select(); return; }
-  runIdea(r.id, r.power, (r.sure ? '' : 'Closest I have: ') + r.said + (typed.toLowerCase() === r.said.toLowerCase() ? '' : ' (from “' + typed.slice(0, 40) + '”)'));
+  runIdea(r, r.sure ? '' : 'Closest I have: ', typed);
 });
 ideaBar.addEventListener('click', (e) => {
   const b = e.target.closest('[data-idea]');
-  if (b) runIdea(b.dataset.idea, 1, IDEAS.find((d) => d.id === b.dataset.idea).name);
+  const d = b && IDEAS.find((x) => x.id === b.dataset.idea);
+  if (d) runIdea({ [d.kind]: { id: d.id, name: d.name, at: d.at }, power: 1 });
 });
 ideaBar.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openIdeas(false, true); } });
