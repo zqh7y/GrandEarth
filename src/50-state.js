@@ -71,7 +71,7 @@ function setStatus(mode, text, num) {
     statusMode = mode;
     hint.classList.toggle('is-gone', mode === 'off');
     if (mode !== 'off') {            // while it fades out, it keeps the look it had
-      hint.classList.toggle('is-busy', mode === 'build' || mode === 'making');
+      hint.classList.toggle('is-busy', mode === 'build' || mode === 'making' || mode === 'place');
       hint.classList.toggle('is-plain', mode === 'race' || mode === 'draw');
     }
   }

@@ -558,9 +558,12 @@ setGrab.addEventListener('keydown', (e) => {
 // ---------- the idea box ----------
 // The sparkle in the top bar opens it over the foot of the screen. Type anything: it is read (readIdea) as the weather,
 // the hour and the place nearest to it, set on the planet, and said back in the game's words, so you see how it was
-// taken. The chips under it set one at a tap. It works on the first screen and in a race; sent, it closes so you can
-// watch. (The disasters come by themselves, now and then.)
-const ideaBtn = $('#ideaBtn'), ideaBar = $('#ideaBar'), ideaText = $('#ideaText'), ideaNote = $('#ideaNote');
+// taken. The chips under it, in three rows (weather, time, place), set one at a tap, and show which is set: tapped again,
+// a chosen one is let go (the sky clears, the day goes on, the country goes back). It works on the first screen and in a
+// race; sent, it closes so you can watch. While a place is on its way the status line counts down to it. (The disasters
+// come by themselves, now and then.)
+const ideaBtn = $('#ideaBtn'), ideaBar = $('#ideaBar'), ideaText = $('#ideaText'), ideaNote = $('#ideaNote'), ideaField = $('#ideaField');
+const ideaHour = $('#ideaHour'), ideaHourName = $('#ideaHourName');
 const IDEA_NOTE = ideaNote.textContent;
 let ideaShut = 0;
 if (!view) ideaBtn.hidden = true;
@@ -568,7 +571,7 @@ function openIdeas(on, focusBack) {
   clearTimeout(ideaShut);
   ideaBar.hidden = !on;
   ideaBtn.setAttribute('aria-expanded', String(on));
-  if (on) { ideaNote.textContent = IDEA_NOTE; ideaText.value = ''; ideaText.focus({ preventScroll: true }); }
+  if (on) { ideaNote.textContent = IDEA_NOTE; ideaText.value = ''; syncIdeas(); kickGlow(); ideaText.focus({ preventScroll: true }); }
   else { ideaText.blur(); if (focusBack) (racing ? canvas : ideaBtn).focus({ preventScroll: true }); }   // in a race the keys go back to the car
 }
 function ideaSaid(text) {                     // the note under the field, and the line at the top (read out, once)
@@ -577,6 +580,55 @@ function ideaSaid(text) {                     // the note under the field, and t
 }
 function shutIdeas() {                         // a moment to read how it was taken, then out of the way; focus back on its button
   ideaShut = setTimeout(() => openIdeas(false, ideaBar.contains(document.activeElement)), 700);
+}
+// The chips as the planet is: the one set in each row pressed (an hour with no chip of its own on a chip of its own)
+const hourName = (h) => { const d = IDEAS.find((x) => x.kind === 'time' && Math.abs(x.at - h) < 0.01); return d ? d : { id: '', name: String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0') }; };
+function syncIdeas() {
+  if (!view) return;
+  const c = view.chosen(), hour = c.hour == null ? null : hourName(c.hour), on = { weather: c.weather, time: hour && hour.id, place: c.place };
+  for (const b of ideaBar.querySelectorAll('[data-kind]')) if (b !== ideaHour) b.setAttribute('aria-pressed', String(!!on[b.dataset.kind] && b.dataset.idea === on[b.dataset.kind]));
+  const own = hour && !ideaBar.querySelector('[data-kind="time"][data-idea="' + hour.id + '"]:not(#ideaHour)');
+  ideaHour.hidden = !own;
+  if (own) { ideaHour.dataset.idea = hour.id; ideaHourName.textContent = hour.name; }
+}
+// The field's light, moved a new way: the colours turned on by a random amount, either way round
+function kickGlow(big) {
+  const k = parseFloat(getComputedStyle(ideaField).getPropertyValue('--kick')) || 0, by = (big ? 300 : 40) + Math.random() * (big ? 120 : 100);
+  ideaField.style.setProperty('--kick', (k + (Math.random() < 0.5 ? -by : by)).toFixed(1) + 'deg');
+}
+function flash(el, cls, ms) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); clearTimeout(el['t' + cls]); el['t' + cls] = setTimeout(() => el.classList.remove(cls), ms); }
+// A place on its way: the status line (and the Place chip) count down to it, so you know it is coming
+let placeAsked = false, placeTimer = 0;
+const PLACE_GOING = { ocean: 'The sea is coming in', land: 'The sea is going back', japan: 'Turning to Japan', forest: 'Turning to forest' };
+function placeTick() {
+  const st = view && placeAsked ? view.placeState() : null;
+  for (const b of ideaBar.querySelectorAll('[data-kind="place"]')) {
+    const going = !!st && b.dataset.idea === st.to;
+    b.classList.toggle('is-going', going);
+    if (going) b.style.setProperty('--k', st.k.toFixed(3));
+  }
+  if (!st) {
+    clearInterval(placeTimer); placeTimer = 0;
+    if (placeAsked) { placeAsked = false; if (statusMode === 'place') restStatus(); else if (racing && statusMode === 'making') setStatus('making', null, ''); }
+    return;
+  }
+  if (racing) { if (statusMode === 'making') setStatus('making', null, st.quarters.join('/')); return; }
+  if (['hint', 'place', 'off'].includes(statusMode)) setStatus('place', PLACE_GOING[st.to] || 'Changing the place', st.left + ' s');
+}
+function watchPlace() { placeAsked = true; if (!placeTimer) placeTimer = setInterval(placeTick, 250); placeTick(); }
+// Lets go of what a chosen chip set, and says so
+const IDEA_STOP = {
+  weather: () => (view.weatherFree(), 'Clear skies again'),
+  time: () => (view.hourFree(), 'The day goes on'),
+  place: (id) => { const how = view.placeFree(); if (how !== 'same') watchPlace(); return id === 'ocean' ? 'The sea goes back' : id === 'japan' ? 'Back to forest' : 'The country goes its own way'; }
+};
+function stopIdea(b) {
+  if (!view) return;
+  const said = IDEA_STOP[b.dataset.kind](b.dataset.idea);
+  syncIdeas();
+  blip(220, 0.12);
+  ideaSaid(said);
+  shutIdeas();
 }
 // Sets what `r` asks for (readIdea's answer, or one chip's) and says back what was set; `lead` before it, `from` after
 function runIdea(r, lead, from) {
@@ -587,20 +639,29 @@ function runIdea(r, lead, from) {
   if (view && r.place) { const how = view.place(r.place.id); if (how !== 'busy') { set.place = r.place; later = how === 'later'; } }
   if (!set.weather && !set.time && !set.place) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
   const said = sayIdea(set);
+  syncIdeas();
+  let when = '';
+  if (set.place) { watchPlace(); const st = view.placeState(); if (st && st.left) when = ' (in about ' + st.left + ' s)'; }
   blip(300, 0.12);
-  ideaSaid((lead || '') + said + (later ? ' (after the race)' : '') + (from && from.toLowerCase() !== said.toLowerCase() ? ' (from “' + from.slice(0, 40) + '”)' : ''));
+  ideaSaid((lead || '') + said + (later ? ' (after the race)' : when) + (from && from.toLowerCase() !== said.toLowerCase() ? ' (from “' + from.slice(0, 40) + '”)' : ''));
   shutIdeas();
 }
 ideaBtn.addEventListener('click', () => openIdeas(ideaBar.hidden, false));
 ideaBar.addEventListener('submit', (e) => {
   e.preventDefault();
   const typed = ideaText.value.trim(), r = readIdea(typed);
+  flash(ideaField, 'is-sent', 700); kickGlow(true);
   if (r.none) { ideaNote.textContent = typed ? 'Not on the planet yet. Try one of these:' : IDEA_NOTE; ideaText.select(); return; }
   runIdea(r, r.sure ? '' : 'Closest I have: ', typed);
 });
 ideaBar.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-idea]');
-  const d = b && IDEAS.find((x) => x.id === b.dataset.idea);
+  const b = e.target.closest('[data-kind]');
+  if (!b) return;
+  flash(b, 'is-tapped', 450);
+  if (b.getAttribute('aria-pressed') === 'true') { stopIdea(b); return; }
+  const d = IDEAS.find((x) => x.id === b.dataset.idea);
   if (d) runIdea({ [d.kind]: { id: d.id, name: d.name, at: d.at }, power: 1 });
 });
+ideaText.addEventListener('input', () => { flash(ideaField, 'is-typing', 500); kickGlow(); });
+ideaField.addEventListener('pointerdown', () => flash(ideaField, 'is-pressed', 450));
 ideaBar.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openIdeas(false, true); } });

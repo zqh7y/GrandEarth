@@ -1078,17 +1078,22 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     };
   };
   const levelOf = (sectors, p) => {              // above 0 is land
-    let sum = 0, sq = 0, rest = 1;
+    let sum = 0, land = 0, sq = 0, rest = 1;
     for (let s = 0; s < SECTORS; s++) {
       const c = centres[s], d = p[0] * c[0] + p[2] * c[2];
       if (d <= 0) continue;
-      const w = d * d;
-      rest -= w; sum += w * (sectors[s].area === 'ocean' ? -OCEAN.deep : sectors[s].noise(p, freq)); sq += w * w;
+      const w = d * d, n = sectors[s].noise(p, freq);
+      rest -= w; land += w * n; sum += w * (sectors[s].area === 'ocean' ? -OCEAN.deep : n); sq += w * w;
     }
     const wet = oceanOf(sectors, p);              // the sea sinks only the land of its own quarters (and near the poles, its share)
-    if (rest > 0.001) { sum += rest * (wet ? polar(p, freq) * (1 - wet) - OCEAN.deep * wet : polar(p, freq)); sq += rest * rest; }
-    return sum / Math.sqrt(sq) - sea + (fit ? fit(p) * (1 - wet) : 0);
+    if (rest > 0.001) { const n = polar(p, freq); land += rest * n; sum += rest * (wet ? n * (1 - wet) - OCEAN.deep * wet : n); sq += rest * rest; }
+    const lv = sum / Math.sqrt(sq) - sea + (fit ? fit(p) * (1 - wet) : 0);
+    if (!wet) return lv;
+    const high = land / Math.sqrt(sq) - sea + (fit ? fit(p) : 0);   // the land as it stood: its mountains stay up as islands
+    return lv + (high - lv) * smooth(OCEAN.isle, OCEAN.isle + OCEAN.coast, high);
   };
+  // Where a mountain stands up out of the sea, and well up its side (for what stood there to stay on it).
+  const isleOf = (st, p) => { const g = terrainOf(st, p); return !g.water && g.v > OCEAN.isle + OCEAN.coast && g.d > HW + 0.06; };
   // How Japanese the land is here, 0 to 1: the quarters' kinds, each weighed by how near its middle the place is.
   const shareOf = (sectors, p, area) => {
     let sum = 0, all = 0;
@@ -2111,8 +2116,9 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const sectors = cur.sectors.map((sec) => Object.assign({}, sec, { area: to }));
       return { st: Object.assign({}, cur, { sectors, decor, fields, herds }), map };
     },
-    // The whole planet under the sea, for the first screen: the land of every quarter sinks deep, the road keeps its shape
-    // on its own strip of land all the way round, with plants along it, and boats and dolphins fill the new sea (in steps
+    // The whole planet under the sea, for the first screen: the land of every quarter sinks deep but for its mountains, which
+    // stay as islands with what stood on them; the road keeps its shape on its own strip of land all the way round, with
+    // plants along it, and boats and dolphins fill the new sea (in steps
     // to run one a frame). Nothing changes until the result is adopted; the land as it was is kept by whoever wants it back.
     flood() {
       const was = data.st, sectors = was.sectors.map((sec) => Object.assign({}, sec, { area: 'ocean' }));
@@ -2122,6 +2128,13 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         st: made,
         steps: [
           () => features(made, made.cells.map((_, c) => c), mulberry32(mixSeed(97, data.seed))),
+          () => {
+            // what stood up on the mountains stays on the islands they make: a thing on its own, or a group (a farm, a
+            // herd's pasture) all of it there, but no village with streets (they go under with the rest)
+            const streets = new Set(was.ways.map((w) => w.g)), whole = new Map();
+            for (const d of was.decor) if (d.g) whole.set(d.g, (whole.has(d.g) ? whole.get(d.g) : true) && isleOf(made, d.p));
+            made.decor = was.decor.filter((d) => (d.g ? whole.get(d.g) && !streets.has(d.g) : isleOf(made, d.p)));
+          },
           () => { growing = grow(made, () => true, 1, mulberry32(mixSeed(98, data.seed))); },
           ...Array.from({ length: 31 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
         ]

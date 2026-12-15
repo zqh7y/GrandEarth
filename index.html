@@ -101,6 +101,30 @@
   --idle:2.6s;
   --ease-out:cubic-bezier(.2,.8,.2,1);
 
+  /* the idea box: each chip's own touch of weather, hour or country, and the many-coloured light round the field */
+  --fx-sun:#ffae2b;
+  --fx-cloud:#8f9aab;
+  --fx-rain:#4d8fe6;
+  --fx-storm:#8b78ff;
+  --fx-snow:#9fc6ee;
+  --fx-fog:#aab3c0;
+  --fx-dawn:#ff8f5a;
+  --fx-dusk:#ff6a3d;
+  --fx-night:#2a3a8c;
+  --fx-star:#ffd66b;
+  --fx-leaf:#3f9a52;
+  --fx-petal:#ff9cc4;
+  --fx-sea:#2b8ed8;
+  --glow-1:#4f8bff;
+  --glow-2:#a66bff;
+  --glow-3:#ff5fa2;
+  --glow-4:#ffb340;
+  --glow-5:#33d0ff;
+  --glow-blur:calc(var(--u) * 2);
+  --drift:2.4s;
+  --glow-turn:9s;
+  --fall:.7s;
+
   --shadow-frame:0 30px 80px rgb(var(--shade) / .10);
   --shadow-sheet:0 -12px 40px rgb(var(--shade) / .12);
   --scrim:rgb(var(--shade) / .22);
@@ -460,15 +484,122 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .idea-row{display:flex;align-items:center;gap:calc(var(--u) * 2)}
 .idea-input{
-  flex:1;min-width:0;height:var(--tap);
+  width:100%;height:var(--tap);
   padding:0 calc(var(--u) * 4);
-  border:var(--hair);border-radius:var(--pill);
+  border:0;border-radius:var(--pill);
   background:var(--paper);color:var(--ink);
   font:var(--type-input);
+  position:relative;
 }
 .idea-input::placeholder{color:var(--mute);opacity:1}
 .idea-note{margin:0;color:var(--mute);max-width:var(--measure)}   /* as a sheet's note */
+.idea-group{display:grid;gap:calc(var(--u) * 2)}
 .idea-chips{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 4) calc(var(--u) * 2)}   /* rows far enough apart that the chips' taller tap areas meet without overlapping */
+
+/* The field's light: a ring of colours round it that turns slowly, a soft glow of the same behind it. Each thing you do
+   to it moves it its own way: a pointer over it brightens it, a press pulses it, typing kicks the colours round a little
+   (a different way each time, from the page), sending flares it, and focus makes it breathe. */
+@property --spin{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --kick{syntax:'<angle>';inherits:true;initial-value:0deg}
+.idea-field{
+  --glow-lo:.35;--glow-hi:.7;
+  flex:1;min-width:0;position:relative;isolation:isolate;
+  border-radius:var(--pill);
+  transition:--kick var(--slow) var(--ease-out);
+  animation:glow-turn var(--glow-turn) linear infinite;
+}
+.idea-field::before,.idea-field::after{
+  content:"";position:absolute;inset:calc(var(--hair-w) * -2);z-index:-1;
+  border-radius:inherit;
+  background:conic-gradient(from calc(var(--spin) + var(--kick)), var(--glow-1), var(--glow-2), var(--glow-3), var(--glow-4), var(--glow-5), var(--glow-1));
+  pointer-events:none;
+}
+.idea-field::after{                                  /* the glow: the same colours, soft, round the ring */
+  inset:calc(var(--u) * -.5);
+  filter:blur(var(--glow-blur));
+  opacity:var(--glow-lo);
+  transition:opacity var(--quick) ease,filter var(--quick) ease;
+}
+.idea-field:hover::after{opacity:var(--glow-hi);filter:blur(calc(var(--glow-blur) * 1.5))}
+.idea-field:focus-within::after{opacity:var(--glow-hi);animation:glow-breathe var(--idle) ease-in-out infinite}   /* focus: brighter, breathing (and brighter alone, with motion off) */
+.idea-field.is-pressed::after{animation:glow-press var(--slow) var(--ease-out)}
+.idea-field.is-typing::after{opacity:var(--glow-hi)}
+.idea-field.is-sent::after{animation:glow-send var(--fall) var(--ease-out)}
+.idea-field.is-sent{animation-duration:calc(var(--glow-turn) / 8)}   /* the colours spin round fast as it goes */
+.idea-input:focus-visible{outline:none}
+
+/* The chips: an icon each, and a touch of what it brings, played over it when a pointer comes or it is focused, and
+   kept going, quietly, while it is the one chosen (ink, as the one action). Nothing here moves under reduced motion. */
+.idea-chip > svg{transform-origin:50% 50%}
+.idea-chip .fx{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;opacity:0;transition:opacity var(--quick) ease}
+.idea-chip .fx i{position:absolute}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped) .fx{opacity:1}
+.idea-chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.idea-chip.is-tapped .fx::after{
+  content:"";position:absolute;left:50%;top:50%;width:calc(var(--u) * 10);height:calc(var(--u) * 10);margin:calc(var(--u) * -5);
+  border-radius:50%;background:currentColor;animation:fx-tap var(--slow) var(--ease-out) forwards;
+}
+/* sunny: the sun glows behind its icon, its rays turning */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="clear"] .fx i:first-child{left:calc(var(--u) * 1);top:calc(var(--u) * 1);width:calc(var(--u) * 6);height:calc(var(--u) * 6);border-radius:50%;background:radial-gradient(var(--fx-sun), transparent 70%);animation:fx-glow var(--idle) ease-in-out infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="clear"] .ray{transform-origin:7px 7px;transform-box:view-box;animation:fx-spin var(--idle) linear infinite}
+/* cloudy: a cloud's shadow passes over, the cloud drifts */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="cloudy"] .fx i:first-child{top:15%;bottom:15%;width:45%;border-radius:var(--pill);background:radial-gradient(var(--fx-cloud), transparent 70%);animation:fx-drift calc(var(--drift) * 1.4) linear infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="cloudy"] > svg{animation:fx-sway var(--idle) ease-in-out infinite}
+/* rain: thin streaks falling through it */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="rain"] .fx i{top:0;width:var(--hair-w);height:calc(var(--u) * 2);border-radius:var(--pill);background:var(--fx-rain);animation:fx-fall var(--fall) linear infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="rain"] .fx i:nth-child(1){left:30%}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="rain"] .fx i:nth-child(2){left:58%;animation-delay:calc(var(--fall) / -3)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="rain"] .fx i:nth-child(3){left:84%;animation-delay:calc(var(--fall) / -1.5)}
+/* storm: two flashes, the icon jolted by them */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="storm"] .fx i:first-child{inset:0;background:var(--fx-storm);animation:fx-flash var(--idle) linear infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="storm"] > svg{animation:fx-jolt var(--idle) linear infinite}
+/* snow: flakes come down from the top and settle: one across the middle, two at the right falling a little way */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i{top:calc(var(--u) * 1);width:3px;height:3px;border-radius:50%;background:var(--fx-snow);animation:fx-flake var(--drift) ease-out infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i:nth-child(1){left:45%;--sway:-2px;animation-name:fx-down;animation-duration:calc(var(--drift) * 1.3)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i:nth-child(2){right:22%;animation-delay:calc(var(--drift) * -0.33)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i:nth-child(3){right:10%;top:calc(var(--u) * 1.5);--sway:-1px;animation-delay:calc(var(--drift) * -0.67)}
+/* fog: soft bands drifting across */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="fog"] .fx i{left:0;height:var(--u);width:60%;border-radius:var(--pill);background:linear-gradient(90deg, transparent, var(--fx-fog), transparent);animation:fx-drift calc(var(--drift) * 1.6) linear infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="fog"] .fx i:nth-child(1){top:30%}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="fog"] .fx i:nth-child(2){top:58%;animation-delay:calc(var(--drift) * -0.79)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="fog"] > svg{animation:fx-sway calc(var(--idle) * 1.3) ease-in-out infinite}
+/* sunrise: warm light comes up from below, the sun's arrow lifts */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="sunrise"] .fx i:first-child{inset:0;background:linear-gradient(transparent 40%, var(--fx-dawn));opacity:.35;animation:fx-rise var(--idle) var(--ease-out) infinite alternate}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="sunrise"] .arrow{animation:fx-up var(--loop) ease-in-out infinite}
+/* midday: the sun high and glowing, its rays turning */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="noon"] .fx i:first-child{left:calc(var(--u) * 1);top:0;width:calc(var(--u) * 6);height:calc(var(--u) * 5);border-radius:50%;background:radial-gradient(var(--fx-sun), transparent 70%);animation:fx-glow var(--idle) ease-in-out infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="noon"] .ray{transform-origin:7px 5.4px;transform-box:view-box;animation:fx-spin var(--idle) linear infinite}
+/* sunset: the light goes down, warm, the arrow dips */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="sunset"] .fx i:first-child{inset:0;background:linear-gradient(var(--fx-dusk), transparent 60%);opacity:.35;animation:fx-sink var(--idle) var(--ease-out) infinite alternate}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="sunset"] .arrow{animation:fx-dip var(--loop) ease-in-out infinite}
+/* night: two small stars come out, the moon rocks */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="night"] .fx i{width:3px;height:3px;border-radius:50%;background:var(--fx-star);animation:fx-twinkle var(--drift) ease-in-out infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="night"] .fx i:nth-child(1){right:22%;top:22%}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="night"] .fx i:nth-child(2){right:10%;top:58%;animation-delay:calc(var(--drift) * -0.46)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="night"] .fx i:nth-child(3){inset:0;width:auto;height:auto;border-radius:0;background:var(--fx-night);opacity:.12;animation:none}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="night"] > svg{animation:fx-rock calc(var(--idle) * 1.2) ease-in-out infinite}
+/* an hour of its own (typed): the clock's hand goes round */
+#ideaHour:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped) .hand{transform-origin:7px 7px;transform-box:view-box;animation:fx-hand calc(var(--idle) * 1.5) linear infinite}
+/* forest: the tree sways, a leaf comes down */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="forest"] > svg{transform-origin:50% 100%;animation:fx-tree var(--idle) ease-in-out infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="forest"] .fx i{top:0;width:3px;height:3px;border-radius:50% 0;background:var(--fx-leaf);animation:fx-down calc(var(--drift) * 1.2) ease-in infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="forest"] .fx i:nth-child(1){left:35%}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="forest"] .fx i:nth-child(2){left:75%;--sway:-6px;animation-delay:calc(var(--drift) * -0.54)}
+/* japan: petals drift down across it */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] .fx i{top:0;width:4px;height:3px;border-radius:50% 50% 50% 0;background:var(--fx-petal);animation:fx-down var(--drift) ease-in infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] .fx i:nth-child(1){left:25%}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] .fx i:nth-child(2){left:55%;--sway:8px;animation-delay:calc(var(--drift) * -0.38)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] .fx i:nth-child(3){left:80%;--sway:-4px;animation-delay:calc(var(--drift) * -0.71)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] > svg{animation:fx-spin calc(var(--idle) * 2) linear infinite}
+/* ocean: a wave runs along its foot, the icon rides it */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="ocean"] .fx i:first-child{left:0;right:0;bottom:0;height:calc(var(--u) * 1.5);opacity:.45;
+  background:radial-gradient(circle at 50% 100%, var(--fx-sea) 45%, transparent 50%) 0 0 / calc(var(--u) * 6) 100% repeat-x;animation:fx-wave var(--loop) linear infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="ocean"] > svg{animation:fx-ride var(--loop) ease-in-out infinite}
+/* a place on its way: how far, along the chip's foot */
+.idea-chip.is-going::before{
+  content:"";position:absolute;left:calc(var(--u) * 3);right:calc(var(--u) * 3);bottom:var(--u);height:var(--hair-w);
+  background:currentColor;opacity:.7;transform:scaleX(var(--k, 0));transform-origin:0 50%;transition:transform var(--slow) linear;
+}
 
 /* ---------- car tags ---------- */
 .tag{
@@ -641,6 +772,30 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @keyframes count-in{from{scale:var(--count-from);opacity:0}}
 @keyframes turn{to{transform:rotate(360deg)}}
 @keyframes nudge{0%,70%,100%{transform:none}85%{transform:translateX(var(--u))}}
+@keyframes fx-fall{from{transform:translateY(calc(var(--u) * -3))}to{transform:translateY(calc(var(--u) * 9))}}
+@keyframes fx-flake{0%{transform:translate(0, calc(var(--u) * -2));opacity:0}25%{opacity:1}100%{transform:translate(var(--sway, 2px), var(--u));opacity:0}}
+@keyframes fx-down{0%{transform:translate(0, calc(var(--u) * -2)) rotate(0);opacity:0}20%{opacity:1}100%{transform:translate(var(--sway, 6px), calc(var(--u) * 9)) rotate(160deg);opacity:0}}
+@keyframes fx-flash{0%,30%,48%,100%{opacity:0}34%,52%{opacity:.5}}
+@keyframes fx-jolt{0%,30%,48%,100%{transform:none}34%{transform:translate(-.5px, .5px)}52%{transform:translate(.5px, 0)}}
+@keyframes fx-drift{from{transform:translateX(-110%)}to{transform:translateX(260%)}}
+@keyframes fx-sway{0%,100%{transform:translateX(0)}50%{transform:translateX(var(--u))}}
+@keyframes fx-glow{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:.6;transform:scale(1.1)}}
+@keyframes fx-spin{to{transform:rotate(90deg)}}
+@keyframes fx-rise{from{transform:translateY(100%)}to{transform:translateY(20%)}}
+@keyframes fx-sink{from{transform:translateY(-100%)}to{transform:translateY(-20%)}}
+@keyframes fx-up{0%,100%{transform:none}50%{transform:translateY(-1.5px)}}
+@keyframes fx-dip{0%,100%{transform:none}50%{transform:translateY(1.5px)}}
+@keyframes fx-twinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:1;transform:scale(1)}}
+@keyframes fx-rock{0%,100%{transform:none}25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}
+@keyframes fx-tree{0%,100%{transform:none}25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+@keyframes fx-wave{from{background-position-x:0}to{background-position-x:calc(var(--u) * 6)}}
+@keyframes fx-ride{0%,100%{transform:none}50%{transform:translateX(1px) translateY(-.5px)}}
+@keyframes fx-hand{to{transform:rotate(360deg)}}
+@keyframes fx-tap{from{opacity:.5;transform:scale(.6)}to{opacity:0;transform:scale(1.4)}}
+@keyframes glow-turn{to{--spin:360deg}}
+@keyframes glow-breathe{0%,100%{opacity:var(--glow-lo)}50%{opacity:var(--glow-hi)}}
+@keyframes glow-press{from{transform:scale(.97);opacity:.95}to{transform:scale(1.04);opacity:var(--glow-lo)}}
+@keyframes glow-send{0%{opacity:1;transform:scale(1)}40%{opacity:1;transform:scale(1.08)}100%{opacity:var(--glow-lo);transform:scale(1)}}
 @keyframes trace{0%{stroke-dashoffset:1;opacity:0}12%{opacity:var(--dim)}70%{stroke-dashoffset:0;opacity:var(--dim)}100%{stroke-dashoffset:0;opacity:0}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none !important;transition:none !important}
@@ -714,27 +869,47 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     </section>
   </main>
 
-  <!-- The idea box: type a weather, a time or a place (or anything near one) and the planet takes it on, read back in the game's words -->
+  <!-- The idea box: type a weather, a time or a place (or anything near one) and the planet takes it on, read back in the
+       game's words. Under it, one of each to tap; a chosen one, tapped again, lets it go -->
   <form class="idea-bar glass" id="ideaBar" autocomplete="off" hidden>
     <div class="idea-row">
-      <label class="sr-only" for="ideaText">Your idea</label>
-      <input class="idea-input" id="ideaText" type="text" maxlength="80" enterkeyhint="go" spellcheck="false" placeholder="Type any idea…" aria-describedby="ideaNote">
+      <div class="idea-field" id="ideaField">
+        <label class="sr-only" for="ideaText">Your idea</label>
+        <input class="idea-input" id="ideaText" type="text" maxlength="80" enterkeyhint="go" spellcheck="false" placeholder="Type any idea…" aria-describedby="ideaNote">
+      </div>
       <button class="icon-btn" id="ideaGo" type="submit" aria-label="Make it happen">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11"/><path d="M11 6l4 4-4 4"/></svg>
       </button>
     </div>
-    <p class="idea-note" id="ideaNote">Anything goes: it is read as the nearest of these.</p>
-    <div class="idea-chips" role="group" aria-label="Weather, time and place">
-      <button class="chip-btn is-text" type="button" data-idea="clear">Sunny</button>
-      <button class="chip-btn is-text" type="button" data-idea="rain">Rain</button>
-      <button class="chip-btn is-text" type="button" data-idea="snow">Snow</button>
-      <button class="chip-btn is-text" type="button" data-idea="storm">Storm</button>
-      <button class="chip-btn is-text" type="button" data-idea="fog">Fog</button>
-      <button class="chip-btn is-text" type="button" data-idea="sunset">Sunset</button>
-      <button class="chip-btn is-text" type="button" data-idea="night">Night</button>
-      <button class="chip-btn is-text" type="button" data-idea="forest">Forest</button>
-      <button class="chip-btn is-text" type="button" data-idea="japan">Japan</button>
-      <button class="chip-btn is-text" type="button" data-idea="ocean">Ocean</button>
+    <p class="idea-note" id="ideaNote">Anything goes: it is read as the nearest of these. Tap a chosen one again to stop it.</p>
+    <div class="idea-group">
+      <p class="eyebrow" id="idea-weather">Weather</p>
+      <div class="idea-chips" role="group" aria-labelledby="idea-weather">
+        <button class="chip-btn idea-chip" type="button" data-kind="weather" data-idea="clear" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="2.4"/><path class="ray" d="M7 1.3v1.2M7 11.5v1.2M1.3 7h1.2M11.5 7h1.2M3 3l.85.85M10.15 10.15L11 11M3 11l.85-.85M10.15 3.85L11 3"/></svg>Sunny</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="weather" data-idea="cloudy" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.3 11h5.8a2.5 2.5 0 0 0 .3-5A3.5 3.5 0 0 0 3.8 6.6 2.2 2.2 0 0 0 4.3 11z"/></svg>Cloudy</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="weather" data-idea="rain" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.4 8h5.3a2.2 2.2 0 0 0 .2-4.4A3 3 0 0 0 4.2 4.3a1.9 1.9 0 0 0 .2 3.7z"/><path d="M5.1 10l-.6 1.7M7.5 10l-.6 1.7M9.9 10l-.6 1.7"/></svg>Rain</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="weather" data-idea="storm" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.4 7.8h5.3a2.2 2.2 0 0 0 .2-4.4A3 3 0 0 0 4.2 4.1a1.9 1.9 0 0 0 .2 3.7z"/><path d="M7.7 8.4L6.3 10.6h1.8l-1.2 2.1"/></svg>Storm</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="weather" data-idea="snow" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 1.5v11M2.2 4.25l9.6 5.5M2.2 9.75l9.6-5.5"/><path d="M5.7 2.3L7 3.5l1.3-1.2M5.7 11.7L7 10.5l1.3 1.2"/></svg>Snow</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="weather" data-idea="fog" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h8M4 7h8M2 9.5h8"/></svg>Fog</button>
+      </div>
+    </div>
+    <div class="idea-group">
+      <p class="eyebrow" id="idea-time">Time</p>
+      <div class="idea-chips" role="group" aria-labelledby="idea-time">
+        <button class="chip-btn idea-chip" type="button" data-kind="time" data-idea="sunrise" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 11h11"/><path d="M4.2 11a2.8 2.8 0 0 1 5.6 0"/><path class="arrow" d="M7 6.3V1.8M5.5 3.3L7 1.8l1.5 1.5"/></svg>Sunrise</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="time" data-idea="noon" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="5.4" r="2.2"/><path d="M1.5 11.5h11"/><path class="ray" d="M7 1.2v.9M3.1 5.4h-.9M11.8 5.4h-.9M4.2 2.6l.6.6M9.8 2.6l-.6.6"/></svg>Midday</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="time" data-idea="sunset" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 11h11"/><path d="M4.2 11a2.8 2.8 0 0 1 5.6 0"/><path class="arrow" d="M7 1.8v4.5M5.5 4.8L7 6.3l1.5-1.5"/></svg>Sunset</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="time" data-idea="night" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.6 8.7A4.8 4.8 0 1 1 5.3 2.4a3.8 3.8 0 0 0 6.3 6.3z"/></svg>Night</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="time" data-idea="" id="ideaHour" aria-pressed="true" hidden><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="5.2"/><path class="hand" d="M7 4.1V7l2 1.3"/></svg><span id="ideaHourName">Evening</span></button>
+      </div>
+    </div>
+    <div class="idea-group">
+      <p class="eyebrow" id="idea-place">Place</p>
+      <div class="idea-chips" role="group" aria-labelledby="idea-place">
+        <button class="chip-btn idea-chip" type="button" data-kind="place" data-idea="forest" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 1.5L3.7 6.1h2L3.1 9.7h7.8L8.3 6.1h2z"/><path d="M7 9.7v2.8"/></svg>Forest</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="place" data-idea="japan" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.2c1 0 1.7.9 1.5 1.9.8-.6 2-.3 2.3.7.3.9-.3 1.9-1.2 2 .8.5.9 1.7.1 2.3-.8.6-1.9.3-2.3-.5-.3.9-1.4 1.4-2.2.9-.9-.5-1-1.6-.4-2.3-1 0-1.7-1-1.4-1.9.3-1 1.5-1.3 2.3-.7C5.3 3.1 6 2.2 7 2.2z"/><circle cx="7" cy="6.9" r=".8"/></svg>Japan</button>
+        <button class="chip-btn idea-chip" type="button" data-kind="place" data-idea="ocean" aria-pressed="false"><span class="fx" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 5.5c1.4-1.3 2.4-1.3 3.7 0s2.4 1.3 3.7 0 2.4-1.3 3.6 0"/><path d="M1.5 9c1.4-1.3 2.4-1.3 3.7 0s2.4 1.3 3.7 0 2.4-1.3 3.6 0"/></svg>Ocean</button>
+      </div>
     </div>
   </form>
 
@@ -879,7 +1054,9 @@ const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
 // On the first screen the whole planet goes under: a tsunami `high` (scene units) rolls across it in `secs` seconds, its
 // front `ahead` steep and `behind` long (along the front's direction); the land round the road's strip sinks over `sink`
 // of the way behind it. The sea stays `stay` seconds, then draws back the same way with a lower wave (`back` of the height).
-const OCEAN = { deep: 0.62, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, sink: 0.07, stay: 60, back: 0.4 };
+// The mountains stay up out of it as islands, as high as they were, with what stood on them: land that stood past `isle`
+// (the land's own level, where its peaks begin at 0.2) comes up through the sea, all of it past `isle` + `coast`.
+const OCEAN = { deep: 0.62, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, sink: 0.07, stay: 60, back: 0.4, isle: 0.2, coast: 0.12 };
 
 // Disasters, called up from the idea box. Each runs `secs` (times its power's share, `power` 0.6 small to 1.6 huge) and
 // takes itself away. Angles over the ball in radians; sizes and heights in scene units; knocks as a share of the road's
@@ -911,13 +1088,17 @@ const HAZARD = {
 const HZ_TIMELINE = { first: 40, gap: [70, 130], kinds: ['volcano', 'fire', 'tornado'], regrow: 45, grow: 2.5 };
 // The weather, set from the idea box. Each kind: cloud `cover` (0 to 1, the shadows on the land), `rain` and `snow` (how many of
 // the drops), `fog`, lightning (`bolts`) and how far the light `dim`s; the planet eases to it over about `ease` seconds.
-// drops: how many rain drops (snow flakes) there are at most; `menu` and `race`: the patch they fall over round the view
-// (`spread`, across, 1 the planet's size), from `top` above the sea, rain `fall`ing that fast (a second) in streaks
-// `len` long and `wide`, snow `slow`ly, flakes `flake` across, swaying `sway`. Snow settles on the land over `settle`
-// seconds and melts over `melt`. Fog lies `fogTop` deep over the sea, `fogDense` thick. A strike comes every `bolt`
-// seconds in a storm. (The clouds themselves are not shown: their shadows drift over the land, as thick as the cover.)
+// Rain and snow are drops fixed to the planet, so they turn with it when you spin it: `all` of them over the whole
+// planet, as seen from the first screen; `near` ones, thicker, round your car in a race, in a box `box` across that goes
+// along with you (each drop stays where it falls; the box only picks which are drawn). Each set: how many drops; their
+// fall from `top` over the ground, rain `fall`ing that fast (a second) in streaks `len` long, `wide` and at least `px`
+// screen pixels across; snow `slow`ly, flakes `flake` across, at least `flakePx` pixels, swaying `sway`, `flakes` of
+// the drops at most; the wind leans the fall by `wind`. Fog `fogDense` thick; lightning strikes within `spread` of
+// where you look (1 the planet's size), from `strike` over the ground. Snow settles on the land over `settle` seconds
+// and melts over `melt`. Fog lies `fogTop` deep over the sea. A strike comes every `bolt` seconds in a storm. (The
+// clouds themselves are not shown: their shadows drift over the land, as thick as the cover.)
 const WEATHER = {
-  ease: 3, drops: 14000, settle: 22, melt: 16, fogTop: 0.08, bolt: [2.2, 6],
+  ease: 3, settle: 22, melt: 16, fogTop: 0.08, bolt: [2.2, 6],
   kinds: {
     clear: { cover: 0, rain: 0, snow: 0, fog: 0, bolts: 0, dim: 1 },
     cloudy: { cover: 0.8, rain: 0, snow: 0, fog: 0, bolts: 0, dim: 0.8 },
@@ -926,8 +1107,8 @@ const WEATHER = {
     snow: { cover: 0.85, rain: 0, snow: 0.7, fog: 0.12, bolts: 0, dim: 0.85 },
     fog: { cover: 0.3, rain: 0, snow: 0, fog: 1, bolts: 0, dim: 0.85 }
   },
-  menu: { spread: 1.35, top: 0.27, fall: 0.8, len: 0.06, wide: 0.0042, slow: 0.07, flake: 0.0065, sway: 0.008, fogDense: 4.5 },
-  race: { spread: 0.6, top: 1.0, fall: 1.7, len: 0.06, wide: 0.0016, slow: 0.13, flake: 0.004, sway: 0.006, fogDense: 3 }
+  all: { n: 16000, top: 0.16, fall: 0.5, len: 0.07, wide: 0.003, px: 1.1, slow: 0.045, flake: 0.008, flakePx: 2.2, flakes: 0.55, sway: 0.008, wind: 0.7, fogDense: 4.5, spread: 1.35, strike: 0.27 },
+  near: { n: 9000, box: 1.6, top: 0.7, fall: 1.6, len: 0.07, wide: 0.0018, px: 1, slow: 0.12, flake: 0.0045, flakePx: 1.8, flakes: 1, sway: 0.008, wind: 0.25, fogDense: 3, spread: 0.6, strike: 1.0 }
 };
 // The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
@@ -950,7 +1131,7 @@ const MORPH = { first: 30, every: 75, secs: 36, width: 0.09, ragged: 0.5, puff: 
 // lights stand out.
 const AFTER_DARK = {
   dim: 0.5,
-  kerb: { every: 12, pool: 0.11, bead: 0.022 },
+  kerb: { every: 34, out: 0.017, step: 0.012, size: 2.6, pool: 0.12, bead: 0.024 },   // the road's lamps: every so many samples, this far out past its edge (and no more off its height), drawn this big
   house: 4,
   bugs: { swarms: 90, each: [8, 14], wide: 0.022, high: [0.012, 0.06], size: 0.04, roam: 0.012 },
   lanterns: { n: 130, high: [0.004, 0.03], size: 0.05, rise: 0.011, top: 0.36, afloat: 130, float: 0.04 },
@@ -2365,17 +2546,22 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     };
   };
   const levelOf = (sectors, p) => {              // above 0 is land
-    let sum = 0, sq = 0, rest = 1;
+    let sum = 0, land = 0, sq = 0, rest = 1;
     for (let s = 0; s < SECTORS; s++) {
       const c = centres[s], d = p[0] * c[0] + p[2] * c[2];
       if (d <= 0) continue;
-      const w = d * d;
-      rest -= w; sum += w * (sectors[s].area === 'ocean' ? -OCEAN.deep : sectors[s].noise(p, freq)); sq += w * w;
+      const w = d * d, n = sectors[s].noise(p, freq);
+      rest -= w; land += w * n; sum += w * (sectors[s].area === 'ocean' ? -OCEAN.deep : n); sq += w * w;
     }
     const wet = oceanOf(sectors, p);              // the sea sinks only the land of its own quarters (and near the poles, its share)
-    if (rest > 0.001) { sum += rest * (wet ? polar(p, freq) * (1 - wet) - OCEAN.deep * wet : polar(p, freq)); sq += rest * rest; }
-    return sum / Math.sqrt(sq) - sea + (fit ? fit(p) * (1 - wet) : 0);
+    if (rest > 0.001) { const n = polar(p, freq); land += rest * n; sum += rest * (wet ? n * (1 - wet) - OCEAN.deep * wet : n); sq += rest * rest; }
+    const lv = sum / Math.sqrt(sq) - sea + (fit ? fit(p) * (1 - wet) : 0);
+    if (!wet) return lv;
+    const high = land / Math.sqrt(sq) - sea + (fit ? fit(p) : 0);   // the land as it stood: its mountains stay up as islands
+    return lv + (high - lv) * smooth(OCEAN.isle, OCEAN.isle + OCEAN.coast, high);
   };
+  // Where a mountain stands up out of the sea, and well up its side (for what stood there to stay on it).
+  const isleOf = (st, p) => { const g = terrainOf(st, p); return !g.water && g.v > OCEAN.isle + OCEAN.coast && g.d > HW + 0.06; };
   // How Japanese the land is here, 0 to 1: the quarters' kinds, each weighed by how near its middle the place is.
   const shareOf = (sectors, p, area) => {
     let sum = 0, all = 0;
@@ -3398,8 +3584,9 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const sectors = cur.sectors.map((sec) => Object.assign({}, sec, { area: to }));
       return { st: Object.assign({}, cur, { sectors, decor, fields, herds }), map };
     },
-    // The whole planet under the sea, for the first screen: the land of every quarter sinks deep, the road keeps its shape
-    // on its own strip of land all the way round, with plants along it, and boats and dolphins fill the new sea (in steps
+    // The whole planet under the sea, for the first screen: the land of every quarter sinks deep but for its mountains, which
+    // stay as islands with what stood on them; the road keeps its shape on its own strip of land all the way round, with
+    // plants along it, and boats and dolphins fill the new sea (in steps
     // to run one a frame). Nothing changes until the result is adopted; the land as it was is kept by whoever wants it back.
     flood() {
       const was = data.st, sectors = was.sectors.map((sec) => Object.assign({}, sec, { area: 'ocean' }));
@@ -3409,6 +3596,13 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         st: made,
         steps: [
           () => features(made, made.cells.map((_, c) => c), mulberry32(mixSeed(97, data.seed))),
+          () => {
+            // what stood up on the mountains stays on the islands they make: a thing on its own, or a group (a farm, a
+            // herd's pasture) all of it there, but no village with streets (they go under with the rest)
+            const streets = new Set(was.ways.map((w) => w.g)), whole = new Map();
+            for (const d of was.decor) if (d.g) whole.set(d.g, (whole.has(d.g) ? whole.get(d.g) : true) && isleOf(made, d.p));
+            made.decor = was.decor.filter((d) => (d.g ? whole.get(d.g) && !streets.has(d.g) : isleOf(made, d.p)));
+          },
           () => { growing = grow(made, () => true, 1, mulberry32(mixSeed(98, data.seed))); },
           ...Array.from({ length: 31 }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
         ]
@@ -3496,7 +3690,7 @@ function setStatus(mode, text, num) {
     statusMode = mode;
     hint.classList.toggle('is-gone', mode === 'off');
     if (mode !== 'off') {            // while it fades out, it keeps the look it had
-      hint.classList.toggle('is-busy', mode === 'build' || mode === 'making');
+      hint.classList.toggle('is-busy', mode === 'build' || mode === 'making' || mode === 'place');
       hint.classList.toggle('is-plain', mode === 'race' || mode === 'draw');
     }
   }
@@ -4201,8 +4395,8 @@ function initView() {
           : 'vec2 fh = fireHere(vHzAt);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), fh.x * 0.9);\ntotalEmissiveRadiance += vec3(1.0, 0.4, 0.1) * fh.y * 1.3;')
           // snow: it settles first in drifts, then over all that faces up (the land above the sea only)
           + '\nif (uSnowCover > 0.001) {\n  float drift = fireRag(normalize(vHzAt) * 1.4) * 0.45 + uSnowCover * 1.25 - 0.5;'
-          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(0.2, 0.6, vSnowUp) * smoothstep(-0.12, 0.12, drift)' + (where === 'land' ? ' * smoothstep(' + (R + SEA + 0.001).toFixed(4) + ', ' + (R + SEA + 0.006).toFixed(4) + ', length(vHzAt))' : '') + ';'
-          + '\n  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_ON, sn * 0.94);\n}'
+          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(' + (where === 'copies' ? '0.12, 0.32' : '0.2, 0.6') + ', vSnowUp) * smoothstep(-0.12, 0.12, drift)' + (where === 'land' ? ' * smoothstep(' + (R + SEA + 0.001).toFixed(4) + ', ' + (R + SEA + 0.006).toFixed(4) + ', length(vHzAt))' : '') + ';'
+          + '\n  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_ON, sn * ' + (where === 'copies' ? '1.0' : '0.94') + ');\n}'
           + '\nif (uCloudShadow > 0.001) {\n  vec3 cd = normalize(vHzAt);\n  float ct = cos(uCloudTime), st = sin(uCloudTime);'
           + '\n  vec3 cq = vec3(cd.x * ct - cd.z * st, cd.y, cd.x * st + cd.z * ct);'
           + '\n  float shadeK = smoothstep(-0.1, 0.25, fireRag(cq * 0.42) + uCloudShadow * 0.7 - 0.55);'
@@ -4210,6 +4404,28 @@ function initView() {
     });
   }
   burning(mat.land, 'land'); burning(mat.sway, 'copies'); burning(mat.rock, 'copies'); burning(mat.built, 'baked');
+  // The same weather (snow settling on what faces up, the clouds' shadows) on the rest of what is laid in the planet's
+  // own frame: the roofs over tunnels, canyon walls, fields and paving.
+  const RAG = 'float wxRag(vec3 d) { return sin(d.x * 41.0 + 2.0 * sin(d.y * 29.0)) * sin(d.y * 37.0 + 2.0 * sin(d.z * 23.0)) * sin(d.z * 43.0 + 2.0 * sin(d.x * 31.0)) + 0.35 * sin(dot(d, vec3(91.0, 57.0, 73.0))); }';
+  function weathered(material) {
+    return chain(material, 'weather', (sh) => {
+      Object.assign(sh.uniforms, weatherU);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWxAt;\nvarying float vSnowUp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxAt = position;\nvSnowUp = dot(normalize(objectNormal), normalize(position));');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWxAt;\n' + SNOW_K + '\n' + RAG)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>'
+          + '\nif (uSnowCover > 0.001) {\n  float drift = wxRag(normalize(vWxAt) * 1.4) * 0.45 + uSnowCover * 1.25 - 0.5;'
+          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(0.25, 0.6, vSnowUp) * smoothstep(-0.12, 0.12, drift);'
+          + '\n  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_ON, sn * 0.94);\n}'
+          + '\nif (uCloudShadow > 0.001) {\n  vec3 cd = normalize(vWxAt);\n  float ct = cos(uCloudTime), st = sin(uCloudTime);'
+          + '\n  vec3 cq = vec3(cd.x * ct - cd.z * st, cd.y, cd.x * st + cd.z * ct);'
+          + '\n  float shadeK = smoothstep(-0.1, 0.25, wxRag(cq * 0.42) + uCloudShadow * 0.7 - 0.55);'
+          + '\n  diffuseColor.rgb *= 1.0 - 0.3 * shadeK * min(uCloudShadow, 1.0);\n}');
+    });
+  }
+  weathered(mat.canyon);
   // The flood on the land: the ground goes from where it was to where it is now as the front passes (heights and shading).
   mat.land.defaultAttributeValues = Object.assign({}, mat.land.defaultAttributeValues, { aWas: [0, 0, 0], aWasN: [0, 0, 0] });
   chain(mat.land, 'flood', (sh) => {
@@ -4251,6 +4467,7 @@ function initView() {
             'float liftK = floodDone(position), liftBy = uLiftSide > 0.5 ? 1.0 - liftK : (uLiftSide < -0.5 && uFloodOn > 0.5 ? liftK : 0.0);',
             'transformed -= normalize(position) * ' + f4(OCEAN_LIFT) + ' * liftBy;'].join('\n'));
       });
+      material.needsUpdate = true;               // one drawn already (the streets) is built again with it, or it would never go down
     }
     material.userData.lift.value = side;
     return material;
@@ -4301,9 +4518,7 @@ function initView() {
     ]),
     puff: new T3.IcosahedronGeometry(0.06, 2),
     ball: new T3.SphereGeometry(1, 24, 16),
-    post: new T3.CylinderGeometry(0.009, 0.009, 0.12, 8).translate(0, 0.06, 0),
-    beam: new T3.BoxGeometry((HW * R + 0.02) * 2 + 0.024, 0.028, 0.016).translate(0, 0.132, 0),
-    band: new T3.BoxGeometry((HW * R + 0.02) * 2 - 0.012, 0.01, 0.019).translate(0, 0.112, 0),
+    stripe: new T3.BoxGeometry(HW * R * 2 - 0.004, 0.0016, 0.012).translate(0, 0.0042, 0),   // a checkpoint: a line across the road
     head: new T3.SphereGeometry(0.02, 14, 10),
     hull: slab([[-0.03, 0.013], [-0.022, 0], [0.02, 0], [0.036, 0.013]], 0.022, 0.003),
     sail: (() => {                                // a mainsail swung a little off the hull's line, and a jib
@@ -5170,7 +5385,7 @@ function initView() {
       }
       roofG.setAttribute('aField', new T3.BufferAttribute(field, 4));
       roofG.setAttribute('aArea', new T3.BufferAttribute(area, 1));
-      const roofMat = lit(std(SCENE.base, { roughness: 0.9, transparent: true }), false), faceMat = mat.portal.clone();
+      const roofMat = weathered(lit(std(SCENE.base, { roughness: 0.9, transparent: true }), false)), faceMat = mat.portal.clone();
       faceMat.transparent = true;
       const roof = shadowed(new T3.Mesh(roofG, roofMat));
       const tube = shadowed(new T3.Mesh(own(sweep(st, a, n, (j, i) => arch(TUBE.wi, TUBE.hi, 1)().map(([x, y]) => [x, y + st.E[i]]))), mat.tunnel), false, true);   // left to right: the walls face in
@@ -5410,7 +5625,7 @@ function initView() {
 
   /* what turns, glows, flickers and smokes on the buildings */
   let works = null;                            // the group of it all, remade with the buildings
-  const turning = [], beacons = [], fires = [], sprays = [], smokers = [], beams = [];
+  const turning = [], beacons = [], fires = [], sprays = [], smokers = [], beams = [], held = [];   // held: a lighthouse's or a castle's own parts
   let poolMesh = null, beaconMesh = null, fireMesh = null, sprayMesh = null, gondolas = null;
   const poolMat = new T3.ShaderMaterial({
     uniforms: { uSunDir: sunDir, uPool: { value: col(SCENE.lampLight) } },
@@ -5432,10 +5647,11 @@ function initView() {
   // the sun has set, added on as light is, and never wider on the screen than uMost.
   const floatMat = new T3.ShaderMaterial({
     uniforms: { uSunDir: sunDir, uTime: seaTime, uScale: { value: 1 }, uMost: { value: 28 },
-      uRise: { value: AFTER_DARK.lanterns.rise / AFTER_DARK.lanterns.top }, uTop: { value: AFTER_DARK.lanterns.top }, uRoam: { value: AFTER_DARK.bugs.roam } },
+      uRise: { value: AFTER_DARK.lanterns.rise / AFTER_DARK.lanterns.top }, uTop: { value: AFTER_DARK.lanterns.top }, uRoam: { value: AFTER_DARK.bugs.roam },
+      uMorph: morphAt, uSink: { value: 0 } },
     vertexShader: [
       'attribute vec3 aColor; attribute float aSize; attribute float aPhase; attribute float aKind;',
-      'uniform vec3 uSunDir; uniform float uTime; uniform float uScale; uniform float uMost; uniform float uRise; uniform float uTop; uniform float uRoam;',
+      'uniform vec3 uSunDir; uniform float uTime; uniform float uScale; uniform float uMost; uniform float uRise; uniform float uTop; uniform float uRoam; uniform vec4 uMorph; uniform float uSink;',
       'varying vec3 vColor; varying float vOn;',
       'void main(){',
       '  vec3 up = normalize(position), p = position;',
@@ -5452,6 +5668,7 @@ function initView() {
       '    p += (t * sin(a * 0.11) + s * cos(a * 0.13)) * uRoam * 1.5 + up * sin(a * 1.3) * 0.0015;',
       '    on = 0.8 + 0.2 * sin(a * 5.0);',
       '  }',
+      '  if (uSink > 0.5 && aKind < 2.5) on *= 1.0 - smoothstep(0.0, 1.0, (uMorph.w - dot(up, uMorph.xyz)) / ' + f4(MORPH.width) + ');',   // the land's lights go out under the sea as it comes in
       '  vec4 w = modelMatrix * vec4(p, 1.0);',
       '  float night = smoothstep(0.06, -0.2, dot(normalize(w.xyz), uSunDir));',
       '  vColor = aColor; vOn = on * night;',
@@ -5497,10 +5714,11 @@ function initView() {
   function makeWorks(data) {
     if (works) { world.remove(works); [poolMesh, beaconMesh, fireMesh, sprayMesh, gondolas].concat(turning.map((t) => t.mesh)).forEach((m) => m && m.dispose()); }
     works = new T3.Group();
-    turning.length = beacons.length = fires.length = sprays.length = smokers.length = beams.length = 0;
+    turning.length = beacons.length = fires.length = sprays.length = smokers.length = beams.length = held.length = 0;
     const rotors = { millRotor: [], turbineRotor: [], ferrisWheel: [] }, pools = [], hangs = [];
-    const hub = (d, x, y, z, speed) => ({ base: frameOf(d, 0, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, y, z)), speed, a0: d.o * TAU, o: d.o });
-    const pool = (d, x, z, size) => pools.push({ m: frameOf(d, 0.0016, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, 0, z)).multiply(new T3.Matrix4().makeScale(size, 1, size)), o: d.o });
+    const hub = (d, x, y, z, speed) => ({ base: frameOf(d, 0, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, y, z)), speed, a0: d.o * TAU, o: d.o, d });
+    const pool = (d, x, z, size) => pools.push({ m: frameOf(d, 0.0016, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, 0, z)).multiply(new T3.Matrix4().makeScale(size, 1, size)), o: d.o, d });
+    const beacon = (d, x, y, z) => beacons.push(Object.assign(spotOf(d, x, y, z), { d }));
     for (const d of data.decor) {
       switch (d.type) {
         case 'house': smokers.push({ at: v3(d.p).multiplyScalar(R + d.e + d.hh + d.w * 0.5), p: d.p, d, every: LIFE.smoke.house.every, size: LIFE.smoke.house.size, last: -Math.random() * LIFE.smoke.house.every });
@@ -5508,29 +5726,29 @@ function initView() {
           break;
         case 'jhouse': if (d.lit) pool(d, 0, 0, Math.max(d.w, d.d) * AFTER_DARK.house); break;
         case 'mill': rotors.millRotor.push(hub(d, 0, 0.078, 0.014, 1.4 + d.o * 1.2)); break;
-        case 'turbine': rotors.turbineRotor.push(hub(d, 0, 0.0795, 0.0046, (d.spin || 1) * 2.2)); beacons.push(spotOf(d, 0, 0.0828, -0.002)); break;
+        case 'turbine': rotors.turbineRotor.push(hub(d, 0, 0.0795, 0.0046, (d.spin || 1) * 2.2)); beacon(d, 0, 0.0828, -0.002); break;
         case 'ferris': { const h = hub(d, 0, 0.051, 0, 0.18); rotors.ferrisWheel.push(h); hangs.push(h); break; }
-        case 'radioMast': beacons.push(spotOf(d, 0, 0.1055, 0)); break;
+        case 'radioMast': beacon(d, 0, 0.1055, 0); break;
         case 'lamp': pool(d, 0, 0.0062, 0.045); break;
         case 'lantern': pool(d, 0, 0, 0.03); break;
         case 'volcano': smokers.push({ at: spotOf(d, 0, 0.072, 0), p: d.p, every: LIFE.smoke.volcano.every, size: LIFE.smoke.volcano.size, last: 0, heavy: true }); break;
         case 'station': pool(d, 0, 0.006, 0.075); break;
         case 'factory': smokers.push({ at: spotOf(d, 0.022, 0.074, -0.012), p: d.p, d, every: LIFE.smoke.factory.every, size: LIFE.smoke.factory.size, last: 0, heavy: true }); break;
-        case 'campfire': fires.push({ m: frameOf(d, 0.001, new T3.Matrix4()), o: d.o }); smokers.push({ at: spotOf(d, 0, 0.012, 0), p: d.p, every: LIFE.smoke.camp.every, size: LIFE.smoke.camp.size, last: 0 }); pool(d, 0, 0, 0.05); break;
+        case 'campfire': fires.push({ m: frameOf(d, 0.001, new T3.Matrix4()), o: d.o, d }); smokers.push({ at: spotOf(d, 0, 0.012, 0), p: d.p, every: LIFE.smoke.camp.every, size: LIFE.smoke.camp.size, last: 0 }); pool(d, 0, 0, 0.05); break;
         case 'fountain': sprays.push({ m: frameOf(d, 0, new T3.Matrix4()), o: d.o, d }); break;
         case 'lighthouse': {
           const b = new T3.Mesh(lightBeam, beamMatL), holder = new T3.Group();
           holder.applyMatrix4(frameOf(d, 0, new T3.Matrix4()));
           b.position.y = 0.068; b.renderOrder = 3; b.frustumCulled = false;
           holder.add(b); works.add(holder);
-          beams.push({ obj: b, speed: 0.9 + d.o * 0.3 });
+          beams.push({ obj: b, speed: 0.9 + d.o * 0.3 }); held.push({ obj: holder, d });
           break;
         }
         case 'castle': {
           const holder = new T3.Group(), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
           holder.applyMatrix4(frameOf(d, 0, new T3.Matrix4()));
           pole.position.set(0, 0.06, -0.004); flag.position.set(0, 0.096, -0.004); flag.scale.setScalar(0.6);
-          holder.add(pole, flag); works.add(holder);
+          holder.add(pole, flag); works.add(holder); held.push({ obj: holder, d });
           break;
         }
       }
@@ -5563,7 +5781,7 @@ function initView() {
       return mesh;
     };
     poolMesh = many(geo.pool, poolMat, pools, (it) => it.m);
-    if (poolMesh) poolMesh.renderOrder = 2;
+    if (poolMesh) { poolMesh.renderOrder = 2; poolMesh.userData.items = pools; }
     beaconMesh = many(geo.beacon, mat.beacon, beacons, (p) => m4.makeTranslation(p.x, p.y, p.z));
     fireMesh = many(geo.fire, mat.fire, fires, (it) => it.m);
     sprayMesh = many(geo.spray, mat.spray, sprays, (it) => it.m);
@@ -5572,12 +5790,12 @@ function initView() {
 
   /* streets and their pavements, and the fields: laid on the land as drawn */
   let paving = null, farmland = null;
-  const pavingMat = std(SCENE.base, { vertexColors: true, roughness: 0.92, side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const fieldMat = morphing(chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
+  const pavingMat = weathered(std(SCENE.base, { vertexColors: true, roughness: 0.92, side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const fieldMat = morphing(weathered(chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRow;\nvarying vec2 vRow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRow = aRow;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRow;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.8 + 0.2 * smoothstep(-0.35, 0.35, sin(vRow.x * 6.2832))) * mix(0.78, 1.0, smoothstep(0.0, 0.07, vRow.y));');
-  }), true, false);
+  })), true, false);
   // A street's way through the village, sampled: each point's place along it, and its heading.
   const wayFrames = (w) => {
     const n = w.pts.length, arc = [0], fw = [];
@@ -5875,7 +6093,7 @@ function initView() {
         a.f = turnTo3(a.p, a.f);
         const hop = h.kind === 'rabbit' ? Math.abs(Math.sin(a.step * 0.5)) * 0.005 * a.gait : Math.abs(Math.cos(a.step)) * 0.0006 * a.gait;
         basisQuat(a.p, a.f, mq);
-        mesh.setMatrixAt(hd.at + k, m4.compose(wk3.set(a.p[0], a.p[1], a.p[2]).multiplyScalar(R + a.h - 0.0006 + hop), mq, s3.setScalar(size * grownTo(h.o))));
+        mesh.setMatrixAt(hd.at + k, m4.compose(wk3.set(a.p[0], a.p[1], a.p[2]).multiplyScalar(R + a.h - 0.0006 + hop), mq, s3.setScalar(Math.max(1e-4, size * grownTo(h.o) * drowned(a.p)))));
         gait.setX(hd.at + k, h.kind === 'rabbit' ? 0 : a.gait * (a.run ? 1 : 0.7));
         step.setX(hd.at + k, a.step);
       });
@@ -5897,7 +6115,7 @@ function initView() {
         const p = norm(lerp(line.pts[i], line.pts[i + 1], x)), hh = line.hs[i] + (line.hs[i + 1] - line.hs[i]) * x;
         const f = turnTo3(p, scale(sub(line.pts[i + 1], line.pts[i]), back ? -1 : 1));
         basisQuat(p, f, mq);
-        folk.setMatrixAt(wk.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(R + hh + Math.abs(Math.sin(run / LIFE.walker.stride)) * LIFE.walker.bob), mq, s3.setScalar(grownTo(pr.phase % 1))));
+        folk.setMatrixAt(wk.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(R + hh + Math.abs(Math.sin(run / LIFE.walker.stride)) * LIFE.walker.bob), mq, s3.setScalar(Math.max(1e-4, grownTo(pr.phase % 1) * drowned(p)))));
         gait.setX(wk.i, 1); step.setX(wk.i, run / LIFE.walker.stride);
       }
       folk.instanceMatrix.needsUpdate = gait.needsUpdate = step.needsUpdate = true;
@@ -5983,7 +6201,7 @@ function initView() {
     const t = seaTime.value;
     for (const tn of turning) {
       tn.items.forEach((it, i) => {
-        const k = grownTo(it.o);
+        const k = grownTo(it.o) * morphLeft(it.d);   // a mill's sails go down with the mill
         tn.mesh.setMatrixAt(i, m4.copy(it.base).multiply(spin.makeRotationZ(it.a0 + t * it.speed)).scale(gs.setScalar(k)));
       });
       tn.mesh.instanceMatrix.needsUpdate = true;
@@ -5994,7 +6212,7 @@ function initView() {
           const a = h.a0 + t * h.speed + k * TAU / 8;
           hang.set(Math.cos(a) * 0.042, Math.sin(a) * 0.042, 0).applyMatrix4(h.base);
           h.base.decompose(gp, gq, gs);
-          gondolas.setMatrixAt(w * 8 + k, m4.compose(hang, gq, gs.multiplyScalar(grownTo(h.o))));
+          gondolas.setMatrixAt(w * 8 + k, m4.compose(hang, gq, gs.multiplyScalar(Math.max(1e-4, grownTo(h.o) * morphLeft(h.d)))));
         }
       });
       gondolas.instanceMatrix.needsUpdate = true;
@@ -6002,7 +6220,7 @@ function initView() {
     blink += dt;
     mat.beacon.color.copy(col(SCENE.beacon)).multiplyScalar(blink % 1.4 < 0.35 ? 1.4 : 0.18);
     if (fireMesh) {
-      fires.forEach((f, i) => fireMesh.setMatrixAt(i, m4.copy(f.m).scale(gs.set(0.9 + Math.random() * 0.25, (0.75 + Math.random() * 0.5) * grownTo(f.o), 0.9 + Math.random() * 0.25))));
+      fires.forEach((f, i) => fireMesh.setMatrixAt(i, m4.copy(f.m).scale(gs.set(0.9 + Math.random() * 0.25, (0.75 + Math.random() * 0.5) * Math.max(1e-4, grownTo(f.o) * morphLeft(f.d)), 0.9 + Math.random() * 0.25))));
       fireMesh.instanceMatrix.needsUpdate = true;
       mat.fire.opacity = 0.75 + Math.random() * 0.25;
     }
@@ -6011,6 +6229,11 @@ function initView() {
       sprayMesh.instanceMatrix.needsUpdate = true;
     }
     for (const bm of beams) bm.obj.rotation.y = t * bm.speed;
+    if (morph && morph.sweep) {                  // what does not move goes too, as the front passes it
+      if (beaconMesh) { beacons.forEach((b, i) => beaconMesh.setMatrixAt(i, m4.makeTranslation(b.x, b.y, b.z).scale(gs.setScalar(Math.max(1e-4, morphLeft(b.d)))))); beaconMesh.instanceMatrix.needsUpdate = true; }
+      if (poolMesh) { poolMesh.userData.items.forEach((it, i) => poolMesh.setMatrixAt(i, m4.copy(it.m).scale(gs.setScalar(Math.max(1e-4, morphLeft(it.d)))))); poolMesh.instanceMatrix.needsUpdate = true; }
+      for (const hl of held) hl.obj.scale.setScalar(Math.max(1e-4, morphLeft(hl.d)));
+    }
     if (dt > 0 && !build) for (const sm of smokers) {
       if (t - sm.last < sm.every || !(sm.p[0] * camG.x + sm.p[1] * camG.y + sm.p[2] * camG.z > 0) || morphLeft(sm.d) < 0.5) continue;
       sm.last = t + Math.random() * sm.every * 0.3;
@@ -6095,24 +6318,48 @@ function initView() {
     if (gate) { basisQuat(data.P[0], data.T[0], gate.quaternion); gate.position.copy(v3(data.P[0])).multiplyScalar(R); }
   }
 
-  // After dark, the road's own lights: one set in the kerb on both sides every few samples (none in a tunnel), each with
-  // its pool on the road. In the road's order, two to a sample, so they come in with the road as it is laid.
+  // The road's own lamps: a post beside the road every so often, on one side and then the other (none in a tunnel, on a
+  // bridge, or where the ground beside the road is not at the road's own height), its arm out over the edge. After dark
+  // each lights a pool on the road under it. In the road's order, so they come in with the road as it is laid.
   let kerbLit = null;
+  const lampHead = new T3.Vector3(), lampUp = new T3.Vector3(0, 1, 0), lampArm = new T3.Quaternion(), lampSteel = col('#8d939c');
   function kerbLights(data) {
-    if (kerbLit) { unhang(kerbLit.pools, true); unhang(kerbLit.beads); }
-    const K = AFTER_DARK.kerb, hw = HW + 0.008, at = [], list = [], c = col(AFTER_DARK.colours.bead);
-    for (let i = K.every >> 1; i < M; i += K.every) if (!(data.tun[i] > 0.5)) at.push(i);
-    const pools = new T3.InstancedMesh(geo.pool, poolMat, Math.max(1, at.length * 2));
-    at.forEach((i, j) => [1, -1].forEach((side, k) => {
-      const q = norm(add(data.P[i], scale(data.B[i], side * hw))), rr = R + 0.003 + data.E[i];
-      pools.setMatrixAt(j * 2 + k, m4.compose(foot3.set(q[0], q[1], q[2]).multiplyScalar(rr + 0.0012), basisQuat(q, data.T[i], q3), s3.set(K.pool, 1, K.pool)));
-      list.push({ at: scale(q, rr + 0.005), c, size: K.bead, phase: 0, kind: 0 });
-    }));
-    pools.count = at.length * 2;
-    pools.frustumCulled = false; pools.renderOrder = 2;
+    if (kerbLit) { unhang(kerbLit.pools, true); unhang(kerbLit.beads); unhang(kerbLit.posts, true); }
+    const K = AFTER_DARK.kerb, c = col(AFTER_DARK.colours.bead), at = [], spots = [];
+    let side = 1;
+    for (let i = K.every >> 1; i < M; i += K.every) {
+      side = -side;
+      if (data.tun[i] > 0.5) continue;
+      const foot = norm(add(data.P[i], scale(data.B[i], side * (HW + K.out))));
+      const g = ground ? groundAt(foot) : data.E[i];
+      if (g < SEA + 0.002 || Math.abs(g - data.E[i]) > K.step) continue;
+      at.push(i); spots.push([foot, g]);
+    }
+    const n = Math.max(1, at.length), list = [];
+    const pools = new T3.InstancedMesh(geo.pool, poolMat, n), posts = shadowed(new T3.InstancedMesh(geo.lamp, mat.scenery, n), true, false);
+    at.forEach((i, j) => {
+      const [foot, g] = spots[j], P = data.P[i];
+      // the arm (the model's +Z) turned to reach in over the road: whichever quarter turn brings its head nearer the middle
+      let best = null;
+      for (const turn of [Math.PI / 2, -Math.PI / 2]) {
+        basisQuat(foot, data.T[i], q3).multiply(lampArm.setFromAxisAngle(lampUp, turn));
+        m4.compose(foot3.set(foot[0], foot[1], foot[2]).multiplyScalar(R + g), q3, s3.setScalar(K.size));
+        lampHead.set(0, 0.0278, 0.0062).applyMatrix4(m4);
+        const d = lampHead.clone().normalize().distanceTo(v3(P));
+        if (!best || d < best.d) best = { d, m: m4.clone(), head: lampHead.toArray() };
+      }
+      posts.setMatrixAt(j, best.m);
+      posts.setColorAt(j, lampSteel);
+      const q = norm(best.head), rr = R + 0.003 + data.E[i];   // its pool, on the road under the lamp
+      pools.setMatrixAt(j, m4.compose(foot3.set(q[0], q[1], q[2]).multiplyScalar(rr + 0.0012), basisQuat(q, data.T[i], q3), s3.set(K.pool, 1, K.pool)));
+      list.push({ at: best.head, c, size: K.bead, phase: 0, kind: 0 });
+    });
+    for (const m of [pools, posts]) m.count = at.length;
+    if (posts.instanceColor) posts.instanceColor.needsUpdate = true;
+    pools.frustumCulled = posts.frustumCulled = false; pools.renderOrder = 2;
     const beads = floats(list);
-    world.add(pools, beads);
-    kerbLit = { pools, beads, at };
+    world.add(posts, pools, beads);
+    kerbLit = { pools, beads, posts, at };
   }
 
   function buildWorld(data) {
@@ -6128,15 +6375,7 @@ function initView() {
     mat.flag.color.copy(col(b.roof[1]));
     SAND.c = rgb(b.sand);
 
-    gate = new T3.Group();
-    [1, -1].forEach((side) => {
-      const post = shadowed(new T3.Mesh(geo.post, mat.gate)), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
-      post.position.x = pole.position.x = flag.position.x = side * (HW * R + 0.02);
-      pole.position.y = 0.146; flag.position.y = 0.177;
-      flag.rotation.y = Math.PI / 2;           // streaming back down the road
-      gate.add(post, pole, flag);
-    });
-    gate.add(shadowed(new T3.Mesh(geo.beam, mat.gate)));
+    gate = new T3.Group();                      // the start and finish: only its line, painted on the road (no arch over it)
     g.add(gate);
     road = null;
     layRoad(data);
@@ -6242,7 +6481,7 @@ function initView() {
     if (kerbLit) {
       let k = 0;
       while (k < kerbLit.at.length && kerbLit.at[k] < segs) k++;
-      kerbLit.pools.count = k * 2; kerbLit.beads.geometry.setDrawRange(0, k * 2);
+      kerbLit.pools.count = kerbLit.posts.count = k; kerbLit.beads.geometry.setDrawRange(0, k);
     }
     for (const cl of cells) for (const br of cl.bridges) br.objs.forEach((o) => { o.visible = segs >= M || segs > br.at + 4; });
   }
@@ -6314,7 +6553,7 @@ function initView() {
       life = works = null;
       cells.forEach((cl) => { if (cl.tunnel) cl.tunnel.mats.forEach((m) => m.dispose()); });
     }
-    if (data !== cur) { areaT = 0; wx.held = false; wx.raceArea = null; wx.placeWant = null; }   // a new planet goes its own way again
+    if (data !== cur) { areaT = 0; wx.held = false; wx.heldPlace = null; wx.raceArea = null; wx.placeWant = null; }   // a new planet goes its own way again
     cur = data;
     job = null; queue.length = 0;
     world = buildWorld(data);
@@ -6812,6 +7051,11 @@ function initView() {
     const g = clamp(morphPastAt(d.p), 0, 1);
     return 1 - g * g * (3 - 2 * g);
   }
+  function drowned(p) {                         // the same for what walks about, when the sea comes in over it
+    if (!morph || !morph.sweep || !morph.flood || !morph.toOcean) return 1;
+    const g = clamp(morphPastAt(p), 0, 1);
+    return 1 - g * g * (3 - 2 * g);
+  }
   const morphDir = new T3.Vector3();
   // The first screen's round of changes: the sea comes in over everything and, a minute later, goes back; later the
   // country turns to Japan, and then back to the forest.
@@ -6876,10 +7120,13 @@ function initView() {
   function floodStart(toOcean) {
     const plan = toOcean ? cur.flood() : null, st = toOcean ? plan.st : landKept, n = BALL.verts.length;
     if (toOcean) landKept = cur.st;
-    const was = new Set(cur.decor.concat(cur.fields)), comes = () => 2;
+    // what is there on both sides (the islands' things) stays as it is; the rest goes down, or comes up
+    const was = new Set(cur.decor.concat(cur.fields));
+    let both = null;
+    const stays = (d) => (both || (both = new Set(st.decor.concat(st.fields).filter((x) => was.has(x))))).has(d), comes = (d) => (stays(d) ? 3 : 2);
     const next = Object.create(cur);                 // the planet as it will be, for making its things
     for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
-    const m = morph = { flood: true, toOcean, st, goes: (d) => was.has(d), steps: plan ? plan.steps.slice() : [], old: null, sweep: false, puffs: [], at: 0, pal: SPRAY, secs: OCEAN.secs, cells: [], gm: null };
+    const m = morph = { flood: true, toOcean, st, goes: (d) => was.has(d) && !stays(d), steps: plan ? plan.steps.slice() : [], old: null, sweep: false, puffs: [], at: 0, pal: SPRAY, secs: OCEAN.secs, cells: [], gm: null };
     m.steps.push(() => {
       markOld(m);
       m.steps.unshift(() => makePlants(next, comes), ...builtSteps(next, 4, comes), () => layFields(next, comes));
@@ -6907,8 +7154,9 @@ function initView() {
       const rise = new Float32Array(M);
       for (let i = 0; i < M; i++) rise[i] = st.E[i] - cur.E[i];
       roadRise = rise; layRoad(next); roadRise = null;
-      if (kerbLit) kerbLit.pools.visible = kerbLit.beads.visible = false;
+      if (kerbLit) kerbLit.pools.visible = kerbLit.beads.visible = kerbLit.posts.visible = false;
       if (!toOcean) layPaving(next);              // the streets go down with the land, or come up with it
+      floatMat.uniforms.uSink.value = toOcean ? 1 : 0;
       lifting(pavingMat, toOcean ? -1 : 1);
       cells.forEach((cl) => liftCell(cl, -1));
     });
@@ -6917,7 +7165,7 @@ function initView() {
       m.oldE = cur.E; m.liveE = Float32Array.from(cur.E); cur.E = m.liveE;
       floodHigh.value = OCEAN.high * (toOcean ? 1 : OCEAN.back);
       const dir = morphAt.value;
-      m.puffs = cur.decor.concat(cur.fields).filter((d) => bigThing(d)).map((d) => [d.p[0] * dir.x + d.p[1] * dir.y + d.p[2] * dir.z, d]).sort((a, b) => a[0] - b[0]);
+      m.puffs = cur.decor.concat(cur.fields).filter((d) => m.goes(d) && bigThing(d)).map((d) => [d.p[0] * dir.x + d.p[1] * dir.y + d.p[2] * dir.z, d]).sort((a, b) => a[0] - b[0]);
       m.sweep = true;
     });
   }
@@ -6978,7 +7226,9 @@ function initView() {
     for (const mesh of [m.old.built, m.old.farmland]) if (mesh) { world.remove(mesh); drop(mesh.geometry); }
     for (const a of sets.map((set) => set.mesh.geometry.attributes.aSide).concat([built, farmland].filter(Boolean).map((mesh) => mesh.geometry.attributes.aSide))) { a.array.fill(0); a.needsUpdate = true; }
     morphAt.value.w = -9;
+    floatMat.uniforms.uSink.value = 0;
     if (m.flood) {                             // the sea in (or gone): the new road's things stay as they are, the ground done
+      if (kerbLit) kerbLit.pools.visible = kerbLit.beads.visible = kerbLit.posts.visible = true;   // the road's lamps, put out while it moved, back
       cells.forEach(dropCell);
       cells = m.cells;
       cells.forEach((cl) => liftCell(cl, 0));
@@ -7005,7 +7255,7 @@ function initView() {
   function morphDrop() {                       // another planet: the change goes with the old one
     morph = null;
     morphAt.value.w = -9;
-    floodOn.value = 0; floodHigh.value = 0; roadRise = null; landKept = null;
+    floodOn.value = 0; floodHigh.value = 0; roadRise = null; landKept = null; floatMat.uniforms.uSink.value = 0;
     morphWait = morphEvery || MORPH.first;
   }
 
@@ -7767,19 +8017,13 @@ function initView() {
   })();
   globe.add(skids.mesh);
 
-  /* checkpoint gates over the road, one at each quarter; in the race they count, on the first screen they rest */
+  /* checkpoints, one at each quarter: a glowing line across the road (nothing stands over it); in the race they count,
+     on the first screen they are not shown */
   const gates = [];
   function placeGates(on) {
     if (!gates.length) for (let k = 0; k < SECTORS; k++) {
       const gg = new T3.Group();
-      [1, -1].forEach((side) => {
-        const post = shadowed(new T3.Mesh(geo.post, mat.gate)), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
-        post.position.x = pole.position.x = flag.position.x = side * (HW * R + 0.02);
-        pole.position.y = 0.146; flag.position.y = 0.177;
-        flag.rotation.y = Math.PI / 2;
-        gg.add(post, pole, flag);
-      });
-      gg.add(shadowed(new T3.Mesh(geo.beam, mat.gate)), new T3.Mesh(geo.band, mat.pad));
+      gg.add(new T3.Mesh(geo.stripe, mat.pad));
       globe.add(gg);
       gates.push(gg);
     }
@@ -8948,8 +9192,8 @@ function initView() {
      the land (weatherU), a shell of fog over the land that thickens the further you look through it, and in a storm,
      lightning with its flash and thunder. The hour is reached with the sun hurrying round to it; the place (forest,
      Japan, the open sea) with the change the first screen makes anyway, and kept until you ask for another. */
-  const wx = { kind: 'clear', power: 1, want: Object.assign({}, WEATHER.kinds.clear), now: Object.assign({}, WEATHER.kinds.clear), time: 0, flash: 0, boltT: 2, bolts: [], thunder: [], clock: null, held: false, raceArea: null, placeWant: null, quiet: false };
-  const wxC = new T3.Vector3(0, 1, 0), wxE1 = new T3.Vector3(1, 0, 0), wxE2 = new T3.Vector3(0, 0, 1), wxF = new T3.Vector3(), wxS = new T3.Vector3(), wxV = new T3.Vector3(), wxQ = new T3.Quaternion();
+  const wx = { kind: 'clear', power: 1, want: Object.assign({}, WEATHER.kinds.clear), now: Object.assign({}, WEATHER.kinds.clear), time: 0, flash: 0, boltT: 2, bolts: [], thunder: [], clock: null, hold: null, picked: false, held: false, heldPlace: null, raceArea: null, placeWant: null, quiet: false };
+  const wxC = new T3.Vector3(0, 1, 0), wxE1 = new T3.Vector3(1, 0, 0), wxE2 = new T3.Vector3(0, 0, 1), wxF = new T3.Vector3(), wxV = new T3.Vector3(), wxQ = new T3.Quaternion();
   const flashLight = new T3.AmbientLight(0xdfe8ff, 0);               // a strike lights up everything for a moment
   scene.add(flashLight);
   function wxSet(kind, power = 1) {
@@ -8961,52 +9205,80 @@ function initView() {
     if (k.bolts) wx.boltT = 1.2;
     return true;
   }
-  // rain and snow: each drop a little quad the vertex shader places, falling over and over through the patch in view
-  function wxDropsGeo(n) {
-    const g = new T3.BufferGeometry(), seed = new Float32Array(n * 16), corner = new Float32Array(n * 8), idx = n * 4 < 65536 ? new Uint16Array(n * 6) : new Uint32Array(n * 6);
+  // Rain and snow: each drop a little quad the vertex shader places, in the planet's own frame (the drops are hung on
+  // the globe, so they turn with it): `all` over the whole planet, each falling to the ground under it; `near`, in a box
+  // round your car that goes with you, each drop fixed where it falls until the box leaves it behind. A streak is drawn
+  // between where the drop is and a little up its path, at least a few pixels wide on the screen, so a thin one never
+  // shimmers away; a flake is a soft round spot.
+  function wxDropsGeo(n, near) {
+    const g = new T3.BufferGeometry(), drop = new Float32Array(n * 16), seed = new Float32Array(n * 8), corner = new Float32Array(n * 8), idx = new Uint16Array(n * 6);
     for (let i = 0; i < n; i++) {
-      let u, v;
-      do { u = Math.random() * 2 - 1; v = Math.random() * 2 - 1; } while (u * u + v * v > 1);
-      const ph = Math.random(), s = Math.random();
-      for (let k = 0; k < 4; k++) { seed.set([u, v, ph, s], (i * 4 + k) * 4); corner.set([k & 1 ? 1 : -1, k >> 1], (i * 4 + k) * 2); }
+      let a, b, c;
+      if (near) { a = Math.random(); b = Math.random(); c = Math.random(); } else {   // near: anywhere in the box; all: anywhere round the planet
+        const z = Math.random() * 2 - 1, ph = Math.random() * TAU, rr = Math.sqrt(1 - z * z);
+        a = rr * Math.cos(ph); b = z; c = rr * Math.sin(ph);
+      }
+      const ph = Math.random(), amt = Math.random();
+      for (let k = 0; k < 4; k++) { drop.set([a, b, c, ph], (i * 4 + k) * 4); seed.set([amt, R + SEA], (i * 4 + k) * 2); corner.set([k & 1 ? 1 : -1, k >> 1], (i * 4 + k) * 2); }
       idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
     }
     g.setAttribute('position', new T3.BufferAttribute(new Float32Array(n * 12), 3));   // placed by the shader
-    g.setAttribute('aDrop', new T3.BufferAttribute(seed, 4));
+    g.setAttribute('aDrop', new T3.BufferAttribute(drop, 4));
+    g.setAttribute('aSeed', new T3.BufferAttribute(seed, 2));   // which of them show (by how many are asked for), and the ground under each
     g.setAttribute('aCorner', new T3.BufferAttribute(corner, 2));
     g.setIndex(new T3.BufferAttribute(idx, 1));
     return g;
   }
-  const wxShared = { uC: { value: wxC }, uE1: { value: wxE1 }, uE2: { value: wxE2 }, uSlant: { value: wxS }, uR: { value: R + SEA } };
-  function wxDropsMat(snow, hex) {
+  const wxRes = new T3.Vector2(), wxBoxC = new T3.Vector3(), WX_AXIS = new T3.Vector3(0.3, 1, 0.2).normalize();   // the wind blows round this axis of the planet
+  function wxDropsMat(snow, near, hex) {
     return new T3.ShaderMaterial({
-      defines: snow ? { SNOW: 1 } : {},
-      uniforms: Object.assign({ uTime: { value: 0 }, uSpread: { value: 1 }, uTop: { value: 0.3 }, uFall: { value: 1 }, uLen: { value: 0.04 }, uWide: { value: 0.003 }, uAmt: { value: 0 }, uSway: { value: 0 }, uColor: { value: col(hex) }, uAlpha: { value: 0.6 } }, wxShared),
-      transparent: true, depthWrite: false, side: T3.DoubleSide,   // a streak may face either way
+      defines: Object.assign(snow ? { SNOW: 1 } : {}, near ? { NEAR: 1 } : {}),
+      uniforms: { uTime: { value: 0 }, uTop: { value: 0.2 }, uFall: { value: 1 }, uLen: { value: 0.05 }, uWide: { value: 0.003 }, uPx: { value: 1 }, uSway: { value: 0 }, uWind: { value: 0 }, uAmt: { value: 0 },
+        uColor: { value: col(hex) }, uAlpha: { value: 0.6 }, uRes: { value: wxRes }, uAxis: { value: WX_AXIS }, uBoxC: { value: wxBoxC }, uBox: { value: 1 }, uLift: { value: R }, uBottom: { value: R } },
+      transparent: true, depthWrite: false, side: T3.DoubleSide,   // a streak's corners may come round either way
       vertexShader: [
-        'attribute vec4 aDrop; attribute vec2 aCorner;',
-        'uniform vec3 uC; uniform vec3 uE1; uniform vec3 uE2; uniform vec3 uSlant;',
-        'uniform float uTime; uniform float uR; uniform float uSpread; uniform float uTop; uniform float uFall; uniform float uLen; uniform float uWide; uniform float uAmt; uniform float uSway;',
+        'attribute vec4 aDrop; attribute vec2 aSeed; attribute vec2 aCorner;',
+        'uniform float uTime; uniform float uTop; uniform float uFall; uniform float uLen; uniform float uWide; uniform float uPx; uniform float uSway; uniform float uWind; uniform float uAmt;',
+        'uniform vec2 uRes; uniform vec3 uAxis; uniform vec3 uBoxC; uniform float uBox; uniform float uLift; uniform float uBottom;',
         'varying vec2 vUv; varying float vFade;',
         'void main() {',
-        '  float on = step(aDrop.w, uAmt);',
-        '  vec3 dir = normalize(uC + (aDrop.x * uE1 + aDrop.y * uE2) * uSpread);',
-        '  float k = fract(aDrop.z - uTime * uFall / uTop), h = uTop * k;',
-        '  vec3 base = dir * (uR + h) + uSlant * h;',
-        '#ifdef SNOW',
-        '  base += (uE1 * sin(uTime * 1.3 + aDrop.w * 40.0) + uE2 * cos(uTime * 1.1 + aDrop.z * 30.0)) * uSway;',
-        '  vec3 view = normalize(base - cameraPosition), side = cross(view, dir);',
-        '  side /= max(length(side), 1e-4);',
-        '  vec3 up = normalize(cross(side, view));',
-        '  vec3 p = base + (side * aCorner.x + up * (aCorner.y * 2.0 - 1.0)) * uWide;',
+        '  vUv = aCorner; vFade = 0.0;',
+        '  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);',                       // not drawn, unless placed below
+        '  if (aSeed.x > uAmt) return;',
+        '#ifdef NEAR',
+        '  vec3 q = uBoxC + (fract(aDrop.xyz - uBoxC / uBox) - 0.5) * uBox, dir = normalize(q), off = q - uBoxC;',   // fixed to the planet; the box round you picks it
+        '  off -= dir * dot(off, dir);',
+        '  float edge = 1.0 - smoothstep(0.3, 0.48, length(off) / uBox), lo = uBottom, hi = uLift + uTop;',
         '#else',
-        '  vec3 axis = normalize(dir + uSlant), view = normalize(base - cameraPosition), side = cross(axis, view);',
-        '  side /= max(length(side), 1e-4);',
-        '  vec3 p = base + axis * (aCorner.y * uLen) + side * (aCorner.x * uWide);',
+        '  vec3 dir = aDrop.xyz;',
+        '  float edge = 1.0, lo = aSeed.y, hi = aSeed.y + uTop;',
         '#endif',
-        '  vUv = aCorner;',
-        '  vFade = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.75, 1.0, k)) * (1.0 - smoothstep(0.75, 1.0, length(aDrop.xy)));',   // in from the clouds, soft at the patch edge
-        '  gl_Position = projectionMatrix * viewMatrix * vec4(p * on, 1.0);',
+        '  float k = fract(aDrop.w - uTime * uFall / (hi - lo)), h = (hi - lo) * k;',   // k: 1 up top, 0 on the ground
+        '  vec3 wind = cross(uAxis, dir) * uWind, base = dir * (lo + h) + wind * h;',
+        '#ifdef SNOW',
+        '  vec3 e1 = normalize(cross(dir, abs(dir.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(dir, e1);',
+        '  base += (e1 * sin(uTime * 1.3 + aSeed.x * 40.0) + e2 * cos(uTime * 1.1 + aDrop.w * 30.0)) * uSway;',
+        '#endif',
+        '  vec4 c0 = projectionMatrix * modelViewMatrix * vec4(base, 1.0);',
+        '  if (c0.w < 0.03) return;',
+        '  float scl = projectionMatrix[1][1] * uRes.y * 0.5 / c0.w;',      // screen pixels to a unit, there
+        '  vec2 toPx = 2.0 / uRes;',
+        '#ifdef SNOW',
+        '  float s = clamp(uWide * scl, uPx, uPx * 3.0) * 0.5;',
+        '  gl_Position = c0;',
+        '  gl_Position.xy += vec2(aCorner.x, aCorner.y * 2.0 - 1.0) * s * toPx * c0.w;',
+        '#else',
+        '  vec3 axis = normalize(dir + wind);',
+        '  vec4 c1 = projectionMatrix * modelViewMatrix * vec4(base + axis * uLen, 1.0);',
+        '  if (c1.w < 0.03) return;',
+        '  vec2 d = (c1.xy / c1.w - c0.xy / c0.w) / toPx;',
+        '  float L = length(d), w = clamp(uWide * scl, uPx, uPx * 5.0) * 0.5;',
+        '  vec2 dn = L > 0.01 ? d / L : vec2(0.0, 1.0), nrm = vec2(-dn.y, dn.x);',
+        '  vec4 c = aCorner.y > 0.5 ? c1 : c0;',
+        '  gl_Position = c;',
+        '  gl_Position.xy += (nrm * aCorner.x + dn * (aCorner.y * 2.0 - 1.0)) * w * toPx * c.w;',
+        '#endif',
+        '  vFade = smoothstep(0.0, 0.06, k) * (1.0 - smoothstep(0.75, 1.0, k)) * edge * smoothstep(0.03, 0.15, c0.w);',   // in from above, out on the ground, soft at the box's edge and right by the lens
         '}'
       ].join('\n'),
       fragmentShader: [
@@ -9016,19 +9288,33 @@ function initView() {
         '#ifdef SNOW',
         '  float a = 1.0 - smoothstep(0.3, 1.0, length(vec2(vUv.x, vUv.y * 2.0 - 1.0)));',
         '#else',
-        '  float a = (1.0 - abs(vUv.x)) * (1.0 - 0.65 * vUv.y);',   // a streak, brightest at its foot
+        '  float a = (1.0 - vUv.x * vUv.x) * mix(1.0, 0.3, vUv.y);',   // a streak, brightest at its foot
         '#endif',
-        '  gl_FragColor = vec4(uColor, a * uAlpha * vFade);',
+        '  a *= uAlpha * vFade;',
+        '  if (a < 0.004) discard;',
+        '  gl_FragColor = vec4(uColor, a);',
         '}'
       ].join('\n')
     });
   }
-  let wxRain = null, wxSnow = null, wxFog = null;
+  const WX_RAIN = '#a9bdd2';                    // blue-grey: a streak shows over the bright land as well as the sea
+  let wxRain = null, wxSnow = null, wxRainNear = null, wxSnowNear = null, wxFog = null, wxGroundOf = null, wxGroundAt = 0, wxGroundAfter = false;
   function wxMakeDrops() {
-    const g = wxDropsGeo(WEATHER.drops);
-    wxRain = new T3.Mesh(g, wxDropsMat(false, '#dbe7f4'));
-    wxSnow = new T3.Mesh(g, wxDropsMat(true, '#ffffff'));
-    for (const m of [wxRain, wxSnow]) { m.frustumCulled = false; m.renderOrder = 6; m.visible = false; scene.add(m); }
+    const all = wxDropsGeo(WEATHER.all.n, false), near = wxDropsGeo(WEATHER.near.n, true);
+    wxRain = new T3.Mesh(all, wxDropsMat(false, false, WX_RAIN));
+    wxSnow = new T3.Mesh(all, wxDropsMat(true, false, '#ffffff'));
+    wxRainNear = new T3.Mesh(near, wxDropsMat(false, true, WX_RAIN));
+    wxSnowNear = new T3.Mesh(near, wxDropsMat(true, true, '#ffffff'));
+    for (const m of [wxRain, wxSnow, wxRainNear, wxSnowNear]) { m.frustumCulled = false; m.renderOrder = 6; m.visible = false; globe.add(m); }
+  }
+  // the ground under each of the drops over the whole planet, where they end (again when the land has changed)
+  function wxGround() {
+    const a = wxRain.geometry.attributes.aDrop.array, s = wxRain.geometry.attributes.aSeed;
+    for (let i = 0, n = WEATHER.all.n; i < n; i++) {
+      const j = i * 16, gr = R + Math.max(groundAt([a[j], a[j + 1], a[j + 2]]), SEA) - 0.001;
+      for (let k = 0; k < 4; k++) s.array[i * 8 + k * 2 + 1] = gr;
+    }
+    s.needsUpdate = true;
   }
   // fog: a shell over the land; how much it hides is how far the look goes through it, to the ground or out again
   function wxMakeFog() {
@@ -9070,12 +9356,12 @@ function initView() {
     return g;
   }
   function wxBolt(down) {
-    const P = (key) => WEATHER.menu[key] + (WEATHER.race[key] - WEATHER.menu[key]) * down;
+    const P = (key) => WEATHER.all[key] + (WEATHER.near[key] - WEATHER.all[key]) * down;
     const reach = P('spread') * 0.6;
     const dir = wxC.clone().addScaledVector(wxE1, hzRand(-1, 1) * reach).addScaledVector(wxE2, hzRand(-0.6, 1) * reach).normalize();
     wxV.copy(dir).applyQuaternion(wxQ.copy(globe.quaternion).invert());
     if (wxV.dot(hzS.copy(camera.position).normalize().applyQuaternion(wxQ)) < 0.15) return;   // only on the side you see
-    const ground = R + Math.max(groundAt([wxV.x, wxV.y, wxV.z]), SEA), top = R + P('top') * 1.1, n = 16, step = (top - ground) / n;
+    const ground = R + Math.max(groundAt([wxV.x, wxV.y, wxV.z]), SEA), top = R + P('strike'), n = 16, step = (top - ground) / n;
     const walk = (from, r0, count, lean, wig) => {
       const pts = [], o1 = from.clone();
       let a = 0, b = 0;
@@ -9101,17 +9387,21 @@ function initView() {
     wx.flash = 1;
     wx.thunder.push(0.25 + Math.random() * 1.1);
   }
-  // the hour: the sun hurries round (forward) to it, where you look
+  // the hour: the sun hurries round (forward) to it, where you look, and then keeps it there (wherever you look, as
+  // the planet turns) till it is let go
   function wxHour(h) {
     const at = hourOf(skyAt, sunL).hour, d = ((h - at) % 24 + 24) % 24;
+    wx.hold = h;
     if (d < 0.1 || d > 23.9) return 'same';
     wx.clock = { h, by: d * Math.PI / 12, done: 0, t: 0, secs: reduceMotion.matches ? 0 : 1.2 + 2.4 * d / 24 };
     return 'now';
   }
+  function wxHourFree() { wx.hold = null; return 'now'; }
   // the place: in a race, the country the AI grows next (a road you drew keeps its own till the race is over); on the
   // first screen, the sea comes in or goes back, or the country turns, as it does by itself (which it then no longer does)
   function wxPlace(kind) {
     if (!['forest', 'japan', 'ocean'].includes(kind) || !cur) return 'busy';
+    if (mode === 'race' || !(bareShow || build || !cur.decor)) wx.heldPlace = kind;
     if (mode === 'race') {
       wx.held = true;
       if (cur.drawn) { wx.placeWant = kind; return 'later'; }
@@ -9123,7 +9413,22 @@ function initView() {
     if (morph) { wx.placeWant = kind; return 'soon'; }
     return wxGo(kind);
   }
+  // the place let go: the country goes its own way again, starting back from the one asked for (the sea goes back, Japan
+  // turns back to forest); on the first screen the round of changes picks up after its usual wait
+  function wxPlaceFree() {
+    const was = wx.heldPlace;
+    wx.held = false; wx.heldPlace = null; wx.placeWant = null;
+    if (!cur) return 'busy';
+    if (mode === 'race') { wx.raceArea = null; return 'now'; }
+    if (bareShow || build || !cur.decor) return 'busy';
+    morphWait = Math.max(morphWait, MORPH.every);
+    const back = was === 'ocean' ? 'land' : was === 'japan' ? 'forest' : null;
+    if (!back) return 'same';
+    if (morph) { wx.placeWant = back; return 'soon'; }       // what is on its way comes, then goes back
+    return wxGo(back);
+  }
   function wxGo(kind) {
+    if (kind === 'land') { if (seaNow() && landKept && landKept.P === cur.st.P) { floodStart(false); return 'now'; } return 'same'; }
     const sea = seaNow();
     if (kind === 'ocean') { if (sea) return 'same'; floodStart(true); return 'now'; }
     if (sea) {
@@ -9135,6 +9440,26 @@ function initView() {
     if ((kind === 'japan') === japan) return 'same';
     restyleStart(kind);
     return 'now';
+  }
+  // How far the change of place has got: where it is going, the share done (0 to 1), and about how many seconds are left
+  // (on the first screen; in a race, the AI's quarters done). Null when nothing is changing.
+  const PLACE_TO = { ocean: 'ocean', land: 'land', japan: 'japan', forest: 'forest' };
+  function wxPlaceState() {
+    if (!cur) return null;
+    if (mode === 'race') {
+      const want = wx.raceArea || wx.placeWant;
+      if (!want) return null;
+      const n = cur.sectors.filter((sec) => sec.area === want).length;
+      return n >= SECTORS ? null : { to: want, k: n / SECTORS, quarters: [n, SECTORS], left: null };
+    }
+    const after = wx.placeWant ? (wx.placeWant === 'land' ? OCEAN.secs : MORPH.secs) : 0;
+    if (morph) {
+      const secs = morph.secs || MORPH.secs, w = morphAt.value.w;
+      const k = morph.sweep ? clamp((w - morphSpan[0]) / (morphSpan[1] - morphSpan[0]), 0, 1) : 0;
+      const to = morph.flood ? (morph.toOcean ? 'ocean' : 'land') : morph.to;
+      return { to: wx.placeWant || PLACE_TO[to], k, left: Math.ceil((1 - k) * secs + (morph.sweep ? 0 : morph.steps.length / 60) + after) };
+    }
+    return wx.placeWant ? { to: wx.placeWant, k: 0, left: Math.ceil(after) } : null;
   }
   function wxFrame(dt, calm, down) {
     const k = calm ? 1 : 1 - Math.exp(-dt * 1.6 / WEATHER.ease), now = wx.now, want = wx.want;
@@ -9150,39 +9475,45 @@ function initView() {
       c.by = c.done + left + (((seen - left) % TAU) + TAU + Math.PI) % TAU - Math.PI;
       heav.th += c.by * e - c.done; c.done = c.by * e;
       if (e >= 1) wx.clock = null;
+    } else if (wx.hold != null) {               // the hour held: the sun eased back to it as time goes on or you look elsewhere
+      const off = (wx.hold - hourOf(skyAt, sunL).hour) * Math.PI / 12;
+      heav.th += ((((off % TAU) + TAU + Math.PI) % TAU) - Math.PI) * (calm ? 1 : 1 - Math.exp(-dt * 2.5));
     }
     if (wx.placeWant && mode !== 'race' && !morph && !bareShow && !build && cur && cur.decor) { const p = wx.placeWant; wx.placeWant = null; wxGo(p); }
-    // where the view looks: the patch the weather falls over, a little ahead of you in a race
+    // where the view looks (a little ahead of you in a race): where lightning strikes
     wxC.copy(focusW);
     wxF.set(0, 0, -1).applyQuaternion(camera.quaternion);
     wxF.addScaledVector(wxC, -wxF.dot(wxC));
     if (wxF.lengthSq() > 1e-6) { wxF.normalize(); wxC.addScaledVector(wxF, 0.3 * down).normalize(); } else wxF.set(0, 0, 0);
     wxE1.crossVectors(wxC, Math.abs(wxC.y) < 0.9 ? AY : AX).normalize(); wxE2.crossVectors(wxC, wxE1);
-    // the drops slant: on the first screen down and across the picture, blown by the wind (seen from above, rain falling
-    // straight would show as dots); in a race toward you, as you drive into it
-    wxV.set(0.4, -1, 0).applyQuaternion(camera.quaternion);
-    wxV.addScaledVector(wxC, -wxV.dot(wxC)).normalize();
-    wxS.copy(wxV).multiplyScalar(1.3 * (1 - down)).addScaledVector(wxF, 0.35 * down);
-    const P = (key) => WEATHER.menu[key] + (WEATHER.race[key] - WEATHER.menu[key]) * down;
     const lit = clamp(hemi.intensity / hemiDay, 0, 1), shade = 0.3 + 0.7 * smooth(0.1, 0.8, lit);
     if (!calm) wx.time += dt;
     if (now.rain > 0.004 || now.snow > 0.004) {
       if (!wxRain) wxMakeDrops();
-      for (const [m, amt, snow] of [[wxRain, now.rain, false], [wxSnow, now.snow, true]]) {
-        m.visible = amt > 0.004;
+      if (ground && wxGroundOf !== ground) { wxGround(); wxGroundOf = ground; }   // a new planet
+      else if (ground && morph) { if ((wxGroundAt -= dt) <= 0) { wxGround(); wxGroundAt = 1; wxGroundAfter = true; } }   // the land changing: now and then
+      else if (ground && wxGroundAfter) { wxGround(); wxGroundAfter = false; }   // and once when it is done
+      renderer.getDrawingBufferSize(wxRes);
+      const far = 1 - smooth(0.15, 0.7, down), close = smooth(0.3, 0.85, down);   // the whole planet's from afar, the box's close up
+      wxBoxC.copy(wxC).applyQuaternion(wxQ.copy(globe.quaternion).invert());
+      const lift = R + (ground ? Math.max(groundAt([wxBoxC.x, wxBoxC.y, wxBoxC.z]), SEA) : SEA);
+      wxBoxC.multiplyScalar(lift);
+      for (const [m, amt, snow, S, k] of [[wxRain, now.rain, false, WEATHER.all, far], [wxSnow, now.snow, true, WEATHER.all, far], [wxRainNear, now.rain, false, WEATHER.near, close], [wxSnowNear, now.snow, true, WEATHER.near, close]]) {
+        m.visible = amt > 0.004 && k > 0.01;
         if (!m.visible) continue;
         const u = m.material.uniforms;
-        u.uTime.value = wx.time; u.uSpread.value = P('spread'); u.uTop.value = P('top');
-        u.uFall.value = snow ? P('slow') : P('fall'); u.uLen.value = P('len'); u.uWide.value = snow ? P('flake') : P('wide'); u.uSway.value = P('sway');
-        u.uAmt.value = Math.min(1, amt);
-        u.uAlpha.value = (snow ? 0.95 : 0.62 + 0.2 * Math.max(0, amt - 1)) * shade;
+        u.uTime.value = wx.time; u.uTop.value = S.top; u.uFall.value = snow ? S.slow : S.fall; u.uLen.value = S.len;
+        u.uWide.value = snow ? S.flake : S.wide; u.uPx.value = (snow ? S.flakePx : S.px) * DPR; u.uSway.value = S.sway; u.uWind.value = S.wind * (snow ? 0.4 : 1);
+        u.uAmt.value = Math.min(1, amt * (snow ? S.flakes : 1));
+        u.uAlpha.value = (snow ? 0.95 : 0.55 + 0.2 * Math.max(0, amt - 1)) * shade * k;
+        if (S === WEATHER.near) { u.uBox.value = S.box; u.uLift.value = lift; u.uBottom.value = R + SEA - 0.03; }
       }
-    } else if (wxRain) wxRain.visible = wxSnow.visible = false;
+    } else if (wxRain) wxRain.visible = wxSnow.visible = wxRainNear.visible = wxSnowNear.visible = false;
     if (now.fog > 0.003) {
       if (!wxFog) wxMakeFog();
       const u = wxFog.material.uniforms;
       wxFog.visible = true;
-      u.uAmt.value = Math.min(1, now.fog); u.uDense.value = P('fogDense') * Math.max(1, now.fog);
+      u.uAmt.value = Math.min(1, now.fog); u.uDense.value = (WEATHER.all.fogDense + (WEATHER.near.fogDense - WEATHER.all.fogDense) * down) * Math.max(1, now.fog);
       u.uColor.value.set('#2b3345').lerp(hzC.set('#e9edf1'), smooth(0.12, 0.75, lit));
     } else if (wxFog) wxFog.visible = false;
     weatherU.uCloudShadow.value = now.cover;        // the clouds' shadows drift over the land
@@ -9351,14 +9682,19 @@ function initView() {
     build(data, hooks) { focus = null; bareShow = false; zoomGoal = Math.min(zoomGoal, ZOOM.rest); showDrawn(data); build = { phase: 'out', t: 0, step: -1, next: data, hooks }; },
     race(hooks, flying) { hzClear(); startRace(hooks, flying); },
     hazard(kind, power) { return hzStart(kind, power); },   // a disaster (HAZARD), near your car: they come on their own timeline; this is for tests
-    weather(kind, power) { return wxSet(kind, power); },     // the idea box: the weather (WEATHER), the hour on the planet's clock where you look, the place
+    weather(kind, power) { const ok = wxSet(kind, power); if (ok) wx.picked = true; return ok; },   // the idea box: the weather (WEATHER), the hour on the planet's clock where you look, the place
+    weatherFree() { wx.picked = false; return wxSet('clear'); },   // the weather let go: clear skies
     hour(h) { return wxHour(h); },
+    hourFree() { return wxHourFree(); },                      // the hour let go: the day goes on
     place(kind) { return wxPlace(kind); },
+    placeFree() { return wxPlaceFree(); },                    // the place let go: back the way it came, then its own round
+    placeState() { return wxPlaceState(); },
+    chosen() { return { weather: wx.picked ? wx.kind : null, hour: wx.hold, place: wx.heldPlace }; },   // what the idea box has set and holds
     quiet(on) { wx.quiet = !!on; },                          // while you draw, no disaster starts
     weatherState() {                                         // for tests
       const r = (x) => +x.toFixed(2);
       return { kind: wx.kind, power: wx.power, now: Object.fromEntries(Object.entries(wx.now).map(([k, v]) => [k, r(v)])), snow: r(weatherU.uSnowCover.value), bolts: wx.bolts.length, flash: r(wx.flash),
-        clock: !!wx.clock, hour: r(hourOf(skyAt, sunL).hour), held: wx.held, raceArea: wx.raceArea, placeWant: wx.placeWant, next: r(hzNext), regrow: hz.regrow.length,
+        clock: !!wx.clock, hour: r(hourOf(skyAt, sunL).hour), hold: wx.hold, held: wx.held, heldPlace: wx.heldPlace, raceArea: wx.raceArea, placeWant: wx.placeWant, next: r(hzNext), regrow: hz.regrow.length,
         drops: wxRain ? { rain: wxRain.visible, snow: wxSnow.visible } : null, fog: !!(wxFog && wxFog.visible), shade: r(weatherU.uCloudShadow.value) };
     },
     weatherSkip() { Object.assign(wx.now, wx.want); weatherU.uSnowCover.value = Math.min(1, wx.want.snow * 1.4); },   // for tests: the weather there at once
@@ -9409,7 +9745,7 @@ function initView() {
     peek() {                                   // for tests
       return { zoom, near, closeOn, yaw, tilt: tiltNow, raceZoom, rpx: Rpx, fly: !!fly, tun: cur.tun[pl.i], deck: cur.E[pl.i], tally: rs.tally, phase: rs.phase, clock: rs.clock, left: rs.left, gates: rs.gates, lap: pl.lap, u: pl.u, lat: pl.lat, v: pl.v, beta: pl.beta, held: pl.held, steer: pl.car.s, drift: pl.car.drift, drifting: pl.drifting, off: pl.off, down: pl.down, charge: pl.charge, dist: pl.dist,
         gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), slips: rivals.map((r) => +r.slip.toFixed(2)), rv: rivals.map((r) => [+r.lat.toFixed(3), +r.v.toFixed(3), r.down > 0 ? 1 : 0, r.lap * M + r.u]), px: [aiCar, playerCar, globe].map((o) => { o.getWorldPosition(wp).project(camera); return [Math.round((wp.x + 1) * W / 2), Math.round((1 - wp.y) * H / 2)]; }), duo: [car.car.ang, car.me ? car.me.car.ang : 0].map((x) => +x.toFixed(2)), me: pl.lap * M + pl.u,
-        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, quality: qLevel, dpr: DPR, sun: sunL.toArray(), lights: { kerb: kerbLit ? kerbLit.at.length * 2 : 0, floats: nightFloats ? Array.from(nightFloats.geometry.getAttribute('aKind').array).reduce((n, k) => (n[k] = (n[k] || 0) + 1, n), {}) : {} }, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, quality: qLevel, dpr: DPR, sun: sunL.toArray(), lights: { kerb: kerbLit ? kerbLit.at.length : 0, floats: nightFloats ? Array.from(nightFloats.geometry.getAttribute('aKind').array).reduce((n, k) => (n[k] = (n[k] || 0) + 1, n), {}) : {} }, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
     }
   };
 }
@@ -9974,9 +10310,12 @@ setGrab.addEventListener('keydown', (e) => {
 // ---------- the idea box ----------
 // The sparkle in the top bar opens it over the foot of the screen. Type anything: it is read (readIdea) as the weather,
 // the hour and the place nearest to it, set on the planet, and said back in the game's words, so you see how it was
-// taken. The chips under it set one at a tap. It works on the first screen and in a race; sent, it closes so you can
-// watch. (The disasters come by themselves, now and then.)
-const ideaBtn = $('#ideaBtn'), ideaBar = $('#ideaBar'), ideaText = $('#ideaText'), ideaNote = $('#ideaNote');
+// taken. The chips under it, in three rows (weather, time, place), set one at a tap, and show which is set: tapped again,
+// a chosen one is let go (the sky clears, the day goes on, the country goes back). It works on the first screen and in a
+// race; sent, it closes so you can watch. While a place is on its way the status line counts down to it. (The disasters
+// come by themselves, now and then.)
+const ideaBtn = $('#ideaBtn'), ideaBar = $('#ideaBar'), ideaText = $('#ideaText'), ideaNote = $('#ideaNote'), ideaField = $('#ideaField');
+const ideaHour = $('#ideaHour'), ideaHourName = $('#ideaHourName');
 const IDEA_NOTE = ideaNote.textContent;
 let ideaShut = 0;
 if (!view) ideaBtn.hidden = true;
@@ -9984,7 +10323,7 @@ function openIdeas(on, focusBack) {
   clearTimeout(ideaShut);
   ideaBar.hidden = !on;
   ideaBtn.setAttribute('aria-expanded', String(on));
-  if (on) { ideaNote.textContent = IDEA_NOTE; ideaText.value = ''; ideaText.focus({ preventScroll: true }); }
+  if (on) { ideaNote.textContent = IDEA_NOTE; ideaText.value = ''; syncIdeas(); kickGlow(); ideaText.focus({ preventScroll: true }); }
   else { ideaText.blur(); if (focusBack) (racing ? canvas : ideaBtn).focus({ preventScroll: true }); }   // in a race the keys go back to the car
 }
 function ideaSaid(text) {                     // the note under the field, and the line at the top (read out, once)
@@ -9993,6 +10332,55 @@ function ideaSaid(text) {                     // the note under the field, and t
 }
 function shutIdeas() {                         // a moment to read how it was taken, then out of the way; focus back on its button
   ideaShut = setTimeout(() => openIdeas(false, ideaBar.contains(document.activeElement)), 700);
+}
+// The chips as the planet is: the one set in each row pressed (an hour with no chip of its own on a chip of its own)
+const hourName = (h) => { const d = IDEAS.find((x) => x.kind === 'time' && Math.abs(x.at - h) < 0.01); return d ? d : { id: '', name: String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0') }; };
+function syncIdeas() {
+  if (!view) return;
+  const c = view.chosen(), hour = c.hour == null ? null : hourName(c.hour), on = { weather: c.weather, time: hour && hour.id, place: c.place };
+  for (const b of ideaBar.querySelectorAll('[data-kind]')) if (b !== ideaHour) b.setAttribute('aria-pressed', String(!!on[b.dataset.kind] && b.dataset.idea === on[b.dataset.kind]));
+  const own = hour && !ideaBar.querySelector('[data-kind="time"][data-idea="' + hour.id + '"]:not(#ideaHour)');
+  ideaHour.hidden = !own;
+  if (own) { ideaHour.dataset.idea = hour.id; ideaHourName.textContent = hour.name; }
+}
+// The field's light, moved a new way: the colours turned on by a random amount, either way round
+function kickGlow(big) {
+  const k = parseFloat(getComputedStyle(ideaField).getPropertyValue('--kick')) || 0, by = (big ? 300 : 40) + Math.random() * (big ? 120 : 100);
+  ideaField.style.setProperty('--kick', (k + (Math.random() < 0.5 ? -by : by)).toFixed(1) + 'deg');
+}
+function flash(el, cls, ms) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); clearTimeout(el['t' + cls]); el['t' + cls] = setTimeout(() => el.classList.remove(cls), ms); }
+// A place on its way: the status line (and the Place chip) count down to it, so you know it is coming
+let placeAsked = false, placeTimer = 0;
+const PLACE_GOING = { ocean: 'The sea is coming in', land: 'The sea is going back', japan: 'Turning to Japan', forest: 'Turning to forest' };
+function placeTick() {
+  const st = view && placeAsked ? view.placeState() : null;
+  for (const b of ideaBar.querySelectorAll('[data-kind="place"]')) {
+    const going = !!st && b.dataset.idea === st.to;
+    b.classList.toggle('is-going', going);
+    if (going) b.style.setProperty('--k', st.k.toFixed(3));
+  }
+  if (!st) {
+    clearInterval(placeTimer); placeTimer = 0;
+    if (placeAsked) { placeAsked = false; if (statusMode === 'place') restStatus(); else if (racing && statusMode === 'making') setStatus('making', null, ''); }
+    return;
+  }
+  if (racing) { if (statusMode === 'making') setStatus('making', null, st.quarters.join('/')); return; }
+  if (['hint', 'place', 'off'].includes(statusMode)) setStatus('place', PLACE_GOING[st.to] || 'Changing the place', st.left + ' s');
+}
+function watchPlace() { placeAsked = true; if (!placeTimer) placeTimer = setInterval(placeTick, 250); placeTick(); }
+// Lets go of what a chosen chip set, and says so
+const IDEA_STOP = {
+  weather: () => (view.weatherFree(), 'Clear skies again'),
+  time: () => (view.hourFree(), 'The day goes on'),
+  place: (id) => { const how = view.placeFree(); if (how !== 'same') watchPlace(); return id === 'ocean' ? 'The sea goes back' : id === 'japan' ? 'Back to forest' : 'The country goes its own way'; }
+};
+function stopIdea(b) {
+  if (!view) return;
+  const said = IDEA_STOP[b.dataset.kind](b.dataset.idea);
+  syncIdeas();
+  blip(220, 0.12);
+  ideaSaid(said);
+  shutIdeas();
 }
 // Sets what `r` asks for (readIdea's answer, or one chip's) and says back what was set; `lead` before it, `from` after
 function runIdea(r, lead, from) {
@@ -10003,22 +10391,31 @@ function runIdea(r, lead, from) {
   if (view && r.place) { const how = view.place(r.place.id); if (how !== 'busy') { set.place = r.place; later = how === 'later'; } }
   if (!set.weather && !set.time && !set.place) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
   const said = sayIdea(set);
+  syncIdeas();
+  let when = '';
+  if (set.place) { watchPlace(); const st = view.placeState(); if (st && st.left) when = ' (in about ' + st.left + ' s)'; }
   blip(300, 0.12);
-  ideaSaid((lead || '') + said + (later ? ' (after the race)' : '') + (from && from.toLowerCase() !== said.toLowerCase() ? ' (from “' + from.slice(0, 40) + '”)' : ''));
+  ideaSaid((lead || '') + said + (later ? ' (after the race)' : when) + (from && from.toLowerCase() !== said.toLowerCase() ? ' (from “' + from.slice(0, 40) + '”)' : ''));
   shutIdeas();
 }
 ideaBtn.addEventListener('click', () => openIdeas(ideaBar.hidden, false));
 ideaBar.addEventListener('submit', (e) => {
   e.preventDefault();
   const typed = ideaText.value.trim(), r = readIdea(typed);
+  flash(ideaField, 'is-sent', 700); kickGlow(true);
   if (r.none) { ideaNote.textContent = typed ? 'Not on the planet yet. Try one of these:' : IDEA_NOTE; ideaText.select(); return; }
   runIdea(r, r.sure ? '' : 'Closest I have: ', typed);
 });
 ideaBar.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-idea]');
-  const d = b && IDEAS.find((x) => x.id === b.dataset.idea);
+  const b = e.target.closest('[data-kind]');
+  if (!b) return;
+  flash(b, 'is-tapped', 450);
+  if (b.getAttribute('aria-pressed') === 'true') { stopIdea(b); return; }
+  const d = IDEAS.find((x) => x.id === b.dataset.idea);
   if (d) runIdea({ [d.kind]: { id: d.id, name: d.name, at: d.at }, power: 1 });
 });
+ideaText.addEventListener('input', () => { flash(ideaField, 'is-typing', 500); kickGlow(); });
+ideaField.addEventListener('pointerdown', () => flash(ideaField, 'is-pressed', 450));
 ideaBar.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openIdeas(false, true); } });
 /* ---------- the run: endless road beside this planet's AI drivers, against the clock ---------- */
 const pauseBtn = $('#pause'), hud = $('#hud'), countEl = $('#count');

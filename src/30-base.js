@@ -58,7 +58,9 @@ const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
 // On the first screen the whole planet goes under: a tsunami `high` (scene units) rolls across it in `secs` seconds, its
 // front `ahead` steep and `behind` long (along the front's direction); the land round the road's strip sinks over `sink`
 // of the way behind it. The sea stays `stay` seconds, then draws back the same way with a lower wave (`back` of the height).
-const OCEAN = { deep: 0.62, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, sink: 0.07, stay: 60, back: 0.4 };
+// The mountains stay up out of it as islands, as high as they were, with what stood on them: land that stood past `isle`
+// (the land's own level, where its peaks begin at 0.2) comes up through the sea, all of it past `isle` + `coast`.
+const OCEAN = { deep: 0.62, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, sink: 0.07, stay: 60, back: 0.4, isle: 0.2, coast: 0.12 };
 
 // Disasters, called up from the idea box. Each runs `secs` (times its power's share, `power` 0.6 small to 1.6 huge) and
 // takes itself away. Angles over the ball in radians; sizes and heights in scene units; knocks as a share of the road's
@@ -90,13 +92,17 @@ const HAZARD = {
 const HZ_TIMELINE = { first: 40, gap: [70, 130], kinds: ['volcano', 'fire', 'tornado'], regrow: 45, grow: 2.5 };
 // The weather, set from the idea box. Each kind: cloud `cover` (0 to 1, the shadows on the land), `rain` and `snow` (how many of
 // the drops), `fog`, lightning (`bolts`) and how far the light `dim`s; the planet eases to it over about `ease` seconds.
-// drops: how many rain drops (snow flakes) there are at most; `menu` and `race`: the patch they fall over round the view
-// (`spread`, across, 1 the planet's size), from `top` above the sea, rain `fall`ing that fast (a second) in streaks
-// `len` long and `wide`, snow `slow`ly, flakes `flake` across, swaying `sway`. Snow settles on the land over `settle`
-// seconds and melts over `melt`. Fog lies `fogTop` deep over the sea, `fogDense` thick. A strike comes every `bolt`
-// seconds in a storm. (The clouds themselves are not shown: their shadows drift over the land, as thick as the cover.)
+// Rain and snow are drops fixed to the planet, so they turn with it when you spin it: `all` of them over the whole
+// planet, as seen from the first screen; `near` ones, thicker, round your car in a race, in a box `box` across that goes
+// along with you (each drop stays where it falls; the box only picks which are drawn). Each set: how many drops; their
+// fall from `top` over the ground, rain `fall`ing that fast (a second) in streaks `len` long, `wide` and at least `px`
+// screen pixels across; snow `slow`ly, flakes `flake` across, at least `flakePx` pixels, swaying `sway`, `flakes` of
+// the drops at most; the wind leans the fall by `wind`. Fog `fogDense` thick; lightning strikes within `spread` of
+// where you look (1 the planet's size), from `strike` over the ground. Snow settles on the land over `settle` seconds
+// and melts over `melt`. Fog lies `fogTop` deep over the sea. A strike comes every `bolt` seconds in a storm. (The
+// clouds themselves are not shown: their shadows drift over the land, as thick as the cover.)
 const WEATHER = {
-  ease: 3, drops: 14000, settle: 22, melt: 16, fogTop: 0.08, bolt: [2.2, 6],
+  ease: 3, settle: 22, melt: 16, fogTop: 0.08, bolt: [2.2, 6],
   kinds: {
     clear: { cover: 0, rain: 0, snow: 0, fog: 0, bolts: 0, dim: 1 },
     cloudy: { cover: 0.8, rain: 0, snow: 0, fog: 0, bolts: 0, dim: 0.8 },
@@ -105,8 +111,8 @@ const WEATHER = {
     snow: { cover: 0.85, rain: 0, snow: 0.7, fog: 0.12, bolts: 0, dim: 0.85 },
     fog: { cover: 0.3, rain: 0, snow: 0, fog: 1, bolts: 0, dim: 0.85 }
   },
-  menu: { spread: 1.35, top: 0.27, fall: 0.8, len: 0.06, wide: 0.0042, slow: 0.07, flake: 0.0065, sway: 0.008, fogDense: 4.5 },
-  race: { spread: 0.6, top: 1.0, fall: 1.7, len: 0.06, wide: 0.0016, slow: 0.13, flake: 0.004, sway: 0.006, fogDense: 3 }
+  all: { n: 16000, top: 0.16, fall: 0.5, len: 0.07, wide: 0.003, px: 1.1, slow: 0.045, flake: 0.008, flakePx: 2.2, flakes: 0.55, sway: 0.008, wind: 0.7, fogDense: 4.5, spread: 1.35, strike: 0.27 },
+  near: { n: 9000, box: 1.6, top: 0.7, fall: 1.6, len: 0.07, wide: 0.0018, px: 1, slow: 0.12, flake: 0.0045, flakePx: 1.8, flakes: 1, sway: 0.008, wind: 0.25, fogDense: 3, spread: 0.6, strike: 1.0 }
 };
 // The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
@@ -129,7 +135,7 @@ const MORPH = { first: 30, every: 75, secs: 36, width: 0.09, ragged: 0.5, puff: 
 // lights stand out.
 const AFTER_DARK = {
   dim: 0.5,
-  kerb: { every: 12, pool: 0.11, bead: 0.022 },
+  kerb: { every: 34, out: 0.017, step: 0.012, size: 2.6, pool: 0.12, bead: 0.024 },   // the road's lamps: every so many samples, this far out past its edge (and no more off its height), drawn this big
   house: 4,
   bugs: { swarms: 90, each: [8, 14], wide: 0.022, high: [0.012, 0.06], size: 0.04, roam: 0.012 },
   lanterns: { n: 130, high: [0.004, 0.03], size: 0.05, rise: 0.011, top: 0.36, afloat: 130, float: 0.04 },

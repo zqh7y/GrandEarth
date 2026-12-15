@@ -259,7 +259,7 @@
       }
       roofG.setAttribute('aField', new T3.BufferAttribute(field, 4));
       roofG.setAttribute('aArea', new T3.BufferAttribute(area, 1));
-      const roofMat = lit(std(SCENE.base, { roughness: 0.9, transparent: true }), false), faceMat = mat.portal.clone();
+      const roofMat = weathered(lit(std(SCENE.base, { roughness: 0.9, transparent: true }), false)), faceMat = mat.portal.clone();
       faceMat.transparent = true;
       const roof = shadowed(new T3.Mesh(roofG, roofMat));
       const tube = shadowed(new T3.Mesh(own(sweep(st, a, n, (j, i) => arch(TUBE.wi, TUBE.hi, 1)().map(([x, y]) => [x, y + st.E[i]]))), mat.tunnel), false, true);   // left to right: the walls face in
@@ -499,7 +499,7 @@
 
   /* what turns, glows, flickers and smokes on the buildings */
   let works = null;                            // the group of it all, remade with the buildings
-  const turning = [], beacons = [], fires = [], sprays = [], smokers = [], beams = [];
+  const turning = [], beacons = [], fires = [], sprays = [], smokers = [], beams = [], held = [];   // held: a lighthouse's or a castle's own parts
   let poolMesh = null, beaconMesh = null, fireMesh = null, sprayMesh = null, gondolas = null;
   const poolMat = new T3.ShaderMaterial({
     uniforms: { uSunDir: sunDir, uPool: { value: col(SCENE.lampLight) } },
@@ -521,10 +521,11 @@
   // the sun has set, added on as light is, and never wider on the screen than uMost.
   const floatMat = new T3.ShaderMaterial({
     uniforms: { uSunDir: sunDir, uTime: seaTime, uScale: { value: 1 }, uMost: { value: 28 },
-      uRise: { value: AFTER_DARK.lanterns.rise / AFTER_DARK.lanterns.top }, uTop: { value: AFTER_DARK.lanterns.top }, uRoam: { value: AFTER_DARK.bugs.roam } },
+      uRise: { value: AFTER_DARK.lanterns.rise / AFTER_DARK.lanterns.top }, uTop: { value: AFTER_DARK.lanterns.top }, uRoam: { value: AFTER_DARK.bugs.roam },
+      uMorph: morphAt, uSink: { value: 0 } },
     vertexShader: [
       'attribute vec3 aColor; attribute float aSize; attribute float aPhase; attribute float aKind;',
-      'uniform vec3 uSunDir; uniform float uTime; uniform float uScale; uniform float uMost; uniform float uRise; uniform float uTop; uniform float uRoam;',
+      'uniform vec3 uSunDir; uniform float uTime; uniform float uScale; uniform float uMost; uniform float uRise; uniform float uTop; uniform float uRoam; uniform vec4 uMorph; uniform float uSink;',
       'varying vec3 vColor; varying float vOn;',
       'void main(){',
       '  vec3 up = normalize(position), p = position;',
@@ -541,6 +542,7 @@
       '    p += (t * sin(a * 0.11) + s * cos(a * 0.13)) * uRoam * 1.5 + up * sin(a * 1.3) * 0.0015;',
       '    on = 0.8 + 0.2 * sin(a * 5.0);',
       '  }',
+      '  if (uSink > 0.5 && aKind < 2.5) on *= 1.0 - smoothstep(0.0, 1.0, (uMorph.w - dot(up, uMorph.xyz)) / ' + f4(MORPH.width) + ');',   // the land's lights go out under the sea as it comes in
       '  vec4 w = modelMatrix * vec4(p, 1.0);',
       '  float night = smoothstep(0.06, -0.2, dot(normalize(w.xyz), uSunDir));',
       '  vColor = aColor; vOn = on * night;',
@@ -586,10 +588,11 @@
   function makeWorks(data) {
     if (works) { world.remove(works); [poolMesh, beaconMesh, fireMesh, sprayMesh, gondolas].concat(turning.map((t) => t.mesh)).forEach((m) => m && m.dispose()); }
     works = new T3.Group();
-    turning.length = beacons.length = fires.length = sprays.length = smokers.length = beams.length = 0;
+    turning.length = beacons.length = fires.length = sprays.length = smokers.length = beams.length = held.length = 0;
     const rotors = { millRotor: [], turbineRotor: [], ferrisWheel: [] }, pools = [], hangs = [];
-    const hub = (d, x, y, z, speed) => ({ base: frameOf(d, 0, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, y, z)), speed, a0: d.o * TAU, o: d.o });
-    const pool = (d, x, z, size) => pools.push({ m: frameOf(d, 0.0016, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, 0, z)).multiply(new T3.Matrix4().makeScale(size, 1, size)), o: d.o });
+    const hub = (d, x, y, z, speed) => ({ base: frameOf(d, 0, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, y, z)), speed, a0: d.o * TAU, o: d.o, d });
+    const pool = (d, x, z, size) => pools.push({ m: frameOf(d, 0.0016, new T3.Matrix4()).multiply(new T3.Matrix4().makeTranslation(x, 0, z)).multiply(new T3.Matrix4().makeScale(size, 1, size)), o: d.o, d });
+    const beacon = (d, x, y, z) => beacons.push(Object.assign(spotOf(d, x, y, z), { d }));
     for (const d of data.decor) {
       switch (d.type) {
         case 'house': smokers.push({ at: v3(d.p).multiplyScalar(R + d.e + d.hh + d.w * 0.5), p: d.p, d, every: LIFE.smoke.house.every, size: LIFE.smoke.house.size, last: -Math.random() * LIFE.smoke.house.every });
@@ -597,29 +600,29 @@
           break;
         case 'jhouse': if (d.lit) pool(d, 0, 0, Math.max(d.w, d.d) * AFTER_DARK.house); break;
         case 'mill': rotors.millRotor.push(hub(d, 0, 0.078, 0.014, 1.4 + d.o * 1.2)); break;
-        case 'turbine': rotors.turbineRotor.push(hub(d, 0, 0.0795, 0.0046, (d.spin || 1) * 2.2)); beacons.push(spotOf(d, 0, 0.0828, -0.002)); break;
+        case 'turbine': rotors.turbineRotor.push(hub(d, 0, 0.0795, 0.0046, (d.spin || 1) * 2.2)); beacon(d, 0, 0.0828, -0.002); break;
         case 'ferris': { const h = hub(d, 0, 0.051, 0, 0.18); rotors.ferrisWheel.push(h); hangs.push(h); break; }
-        case 'radioMast': beacons.push(spotOf(d, 0, 0.1055, 0)); break;
+        case 'radioMast': beacon(d, 0, 0.1055, 0); break;
         case 'lamp': pool(d, 0, 0.0062, 0.045); break;
         case 'lantern': pool(d, 0, 0, 0.03); break;
         case 'volcano': smokers.push({ at: spotOf(d, 0, 0.072, 0), p: d.p, every: LIFE.smoke.volcano.every, size: LIFE.smoke.volcano.size, last: 0, heavy: true }); break;
         case 'station': pool(d, 0, 0.006, 0.075); break;
         case 'factory': smokers.push({ at: spotOf(d, 0.022, 0.074, -0.012), p: d.p, d, every: LIFE.smoke.factory.every, size: LIFE.smoke.factory.size, last: 0, heavy: true }); break;
-        case 'campfire': fires.push({ m: frameOf(d, 0.001, new T3.Matrix4()), o: d.o }); smokers.push({ at: spotOf(d, 0, 0.012, 0), p: d.p, every: LIFE.smoke.camp.every, size: LIFE.smoke.camp.size, last: 0 }); pool(d, 0, 0, 0.05); break;
+        case 'campfire': fires.push({ m: frameOf(d, 0.001, new T3.Matrix4()), o: d.o, d }); smokers.push({ at: spotOf(d, 0, 0.012, 0), p: d.p, every: LIFE.smoke.camp.every, size: LIFE.smoke.camp.size, last: 0 }); pool(d, 0, 0, 0.05); break;
         case 'fountain': sprays.push({ m: frameOf(d, 0, new T3.Matrix4()), o: d.o, d }); break;
         case 'lighthouse': {
           const b = new T3.Mesh(lightBeam, beamMatL), holder = new T3.Group();
           holder.applyMatrix4(frameOf(d, 0, new T3.Matrix4()));
           b.position.y = 0.068; b.renderOrder = 3; b.frustumCulled = false;
           holder.add(b); works.add(holder);
-          beams.push({ obj: b, speed: 0.9 + d.o * 0.3 });
+          beams.push({ obj: b, speed: 0.9 + d.o * 0.3 }); held.push({ obj: holder, d });
           break;
         }
         case 'castle': {
           const holder = new T3.Group(), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
           holder.applyMatrix4(frameOf(d, 0, new T3.Matrix4()));
           pole.position.set(0, 0.06, -0.004); flag.position.set(0, 0.096, -0.004); flag.scale.setScalar(0.6);
-          holder.add(pole, flag); works.add(holder);
+          holder.add(pole, flag); works.add(holder); held.push({ obj: holder, d });
           break;
         }
       }
@@ -652,7 +655,7 @@
       return mesh;
     };
     poolMesh = many(geo.pool, poolMat, pools, (it) => it.m);
-    if (poolMesh) poolMesh.renderOrder = 2;
+    if (poolMesh) { poolMesh.renderOrder = 2; poolMesh.userData.items = pools; }
     beaconMesh = many(geo.beacon, mat.beacon, beacons, (p) => m4.makeTranslation(p.x, p.y, p.z));
     fireMesh = many(geo.fire, mat.fire, fires, (it) => it.m);
     sprayMesh = many(geo.spray, mat.spray, sprays, (it) => it.m);
@@ -661,12 +664,12 @@
 
   /* streets and their pavements, and the fields: laid on the land as drawn */
   let paving = null, farmland = null;
-  const pavingMat = std(SCENE.base, { vertexColors: true, roughness: 0.92, side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const fieldMat = morphing(chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
+  const pavingMat = weathered(std(SCENE.base, { vertexColors: true, roughness: 0.92, side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const fieldMat = morphing(weathered(chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRow;\nvarying vec2 vRow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRow = aRow;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRow;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.8 + 0.2 * smoothstep(-0.35, 0.35, sin(vRow.x * 6.2832))) * mix(0.78, 1.0, smoothstep(0.0, 0.07, vRow.y));');
-  }), true, false);
+  })), true, false);
   // A street's way through the village, sampled: each point's place along it, and its heading.
   const wayFrames = (w) => {
     const n = w.pts.length, arc = [0], fw = [];
@@ -964,7 +967,7 @@
         a.f = turnTo3(a.p, a.f);
         const hop = h.kind === 'rabbit' ? Math.abs(Math.sin(a.step * 0.5)) * 0.005 * a.gait : Math.abs(Math.cos(a.step)) * 0.0006 * a.gait;
         basisQuat(a.p, a.f, mq);
-        mesh.setMatrixAt(hd.at + k, m4.compose(wk3.set(a.p[0], a.p[1], a.p[2]).multiplyScalar(R + a.h - 0.0006 + hop), mq, s3.setScalar(size * grownTo(h.o))));
+        mesh.setMatrixAt(hd.at + k, m4.compose(wk3.set(a.p[0], a.p[1], a.p[2]).multiplyScalar(R + a.h - 0.0006 + hop), mq, s3.setScalar(Math.max(1e-4, size * grownTo(h.o) * drowned(a.p)))));
         gait.setX(hd.at + k, h.kind === 'rabbit' ? 0 : a.gait * (a.run ? 1 : 0.7));
         step.setX(hd.at + k, a.step);
       });
@@ -986,7 +989,7 @@
         const p = norm(lerp(line.pts[i], line.pts[i + 1], x)), hh = line.hs[i] + (line.hs[i + 1] - line.hs[i]) * x;
         const f = turnTo3(p, scale(sub(line.pts[i + 1], line.pts[i]), back ? -1 : 1));
         basisQuat(p, f, mq);
-        folk.setMatrixAt(wk.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(R + hh + Math.abs(Math.sin(run / LIFE.walker.stride)) * LIFE.walker.bob), mq, s3.setScalar(grownTo(pr.phase % 1))));
+        folk.setMatrixAt(wk.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(R + hh + Math.abs(Math.sin(run / LIFE.walker.stride)) * LIFE.walker.bob), mq, s3.setScalar(Math.max(1e-4, grownTo(pr.phase % 1) * drowned(p)))));
         gait.setX(wk.i, 1); step.setX(wk.i, run / LIFE.walker.stride);
       }
       folk.instanceMatrix.needsUpdate = gait.needsUpdate = step.needsUpdate = true;
@@ -1072,7 +1075,7 @@
     const t = seaTime.value;
     for (const tn of turning) {
       tn.items.forEach((it, i) => {
-        const k = grownTo(it.o);
+        const k = grownTo(it.o) * morphLeft(it.d);   // a mill's sails go down with the mill
         tn.mesh.setMatrixAt(i, m4.copy(it.base).multiply(spin.makeRotationZ(it.a0 + t * it.speed)).scale(gs.setScalar(k)));
       });
       tn.mesh.instanceMatrix.needsUpdate = true;
@@ -1083,7 +1086,7 @@
           const a = h.a0 + t * h.speed + k * TAU / 8;
           hang.set(Math.cos(a) * 0.042, Math.sin(a) * 0.042, 0).applyMatrix4(h.base);
           h.base.decompose(gp, gq, gs);
-          gondolas.setMatrixAt(w * 8 + k, m4.compose(hang, gq, gs.multiplyScalar(grownTo(h.o))));
+          gondolas.setMatrixAt(w * 8 + k, m4.compose(hang, gq, gs.multiplyScalar(Math.max(1e-4, grownTo(h.o) * morphLeft(h.d)))));
         }
       });
       gondolas.instanceMatrix.needsUpdate = true;
@@ -1091,7 +1094,7 @@
     blink += dt;
     mat.beacon.color.copy(col(SCENE.beacon)).multiplyScalar(blink % 1.4 < 0.35 ? 1.4 : 0.18);
     if (fireMesh) {
-      fires.forEach((f, i) => fireMesh.setMatrixAt(i, m4.copy(f.m).scale(gs.set(0.9 + Math.random() * 0.25, (0.75 + Math.random() * 0.5) * grownTo(f.o), 0.9 + Math.random() * 0.25))));
+      fires.forEach((f, i) => fireMesh.setMatrixAt(i, m4.copy(f.m).scale(gs.set(0.9 + Math.random() * 0.25, (0.75 + Math.random() * 0.5) * Math.max(1e-4, grownTo(f.o) * morphLeft(f.d)), 0.9 + Math.random() * 0.25))));
       fireMesh.instanceMatrix.needsUpdate = true;
       mat.fire.opacity = 0.75 + Math.random() * 0.25;
     }
@@ -1100,6 +1103,11 @@
       sprayMesh.instanceMatrix.needsUpdate = true;
     }
     for (const bm of beams) bm.obj.rotation.y = t * bm.speed;
+    if (morph && morph.sweep) {                  // what does not move goes too, as the front passes it
+      if (beaconMesh) { beacons.forEach((b, i) => beaconMesh.setMatrixAt(i, m4.makeTranslation(b.x, b.y, b.z).scale(gs.setScalar(Math.max(1e-4, morphLeft(b.d)))))); beaconMesh.instanceMatrix.needsUpdate = true; }
+      if (poolMesh) { poolMesh.userData.items.forEach((it, i) => poolMesh.setMatrixAt(i, m4.copy(it.m).scale(gs.setScalar(Math.max(1e-4, morphLeft(it.d)))))); poolMesh.instanceMatrix.needsUpdate = true; }
+      for (const hl of held) hl.obj.scale.setScalar(Math.max(1e-4, morphLeft(hl.d)));
+    }
     if (dt > 0 && !build) for (const sm of smokers) {
       if (t - sm.last < sm.every || !(sm.p[0] * camG.x + sm.p[1] * camG.y + sm.p[2] * camG.z > 0) || morphLeft(sm.d) < 0.5) continue;
       sm.last = t + Math.random() * sm.every * 0.3;
@@ -1184,24 +1192,48 @@
     if (gate) { basisQuat(data.P[0], data.T[0], gate.quaternion); gate.position.copy(v3(data.P[0])).multiplyScalar(R); }
   }
 
-  // After dark, the road's own lights: one set in the kerb on both sides every few samples (none in a tunnel), each with
-  // its pool on the road. In the road's order, two to a sample, so they come in with the road as it is laid.
+  // The road's own lamps: a post beside the road every so often, on one side and then the other (none in a tunnel, on a
+  // bridge, or where the ground beside the road is not at the road's own height), its arm out over the edge. After dark
+  // each lights a pool on the road under it. In the road's order, so they come in with the road as it is laid.
   let kerbLit = null;
+  const lampHead = new T3.Vector3(), lampUp = new T3.Vector3(0, 1, 0), lampArm = new T3.Quaternion(), lampSteel = col('#8d939c');
   function kerbLights(data) {
-    if (kerbLit) { unhang(kerbLit.pools, true); unhang(kerbLit.beads); }
-    const K = AFTER_DARK.kerb, hw = HW + 0.008, at = [], list = [], c = col(AFTER_DARK.colours.bead);
-    for (let i = K.every >> 1; i < M; i += K.every) if (!(data.tun[i] > 0.5)) at.push(i);
-    const pools = new T3.InstancedMesh(geo.pool, poolMat, Math.max(1, at.length * 2));
-    at.forEach((i, j) => [1, -1].forEach((side, k) => {
-      const q = norm(add(data.P[i], scale(data.B[i], side * hw))), rr = R + 0.003 + data.E[i];
-      pools.setMatrixAt(j * 2 + k, m4.compose(foot3.set(q[0], q[1], q[2]).multiplyScalar(rr + 0.0012), basisQuat(q, data.T[i], q3), s3.set(K.pool, 1, K.pool)));
-      list.push({ at: scale(q, rr + 0.005), c, size: K.bead, phase: 0, kind: 0 });
-    }));
-    pools.count = at.length * 2;
-    pools.frustumCulled = false; pools.renderOrder = 2;
+    if (kerbLit) { unhang(kerbLit.pools, true); unhang(kerbLit.beads); unhang(kerbLit.posts, true); }
+    const K = AFTER_DARK.kerb, c = col(AFTER_DARK.colours.bead), at = [], spots = [];
+    let side = 1;
+    for (let i = K.every >> 1; i < M; i += K.every) {
+      side = -side;
+      if (data.tun[i] > 0.5) continue;
+      const foot = norm(add(data.P[i], scale(data.B[i], side * (HW + K.out))));
+      const g = ground ? groundAt(foot) : data.E[i];
+      if (g < SEA + 0.002 || Math.abs(g - data.E[i]) > K.step) continue;
+      at.push(i); spots.push([foot, g]);
+    }
+    const n = Math.max(1, at.length), list = [];
+    const pools = new T3.InstancedMesh(geo.pool, poolMat, n), posts = shadowed(new T3.InstancedMesh(geo.lamp, mat.scenery, n), true, false);
+    at.forEach((i, j) => {
+      const [foot, g] = spots[j], P = data.P[i];
+      // the arm (the model's +Z) turned to reach in over the road: whichever quarter turn brings its head nearer the middle
+      let best = null;
+      for (const turn of [Math.PI / 2, -Math.PI / 2]) {
+        basisQuat(foot, data.T[i], q3).multiply(lampArm.setFromAxisAngle(lampUp, turn));
+        m4.compose(foot3.set(foot[0], foot[1], foot[2]).multiplyScalar(R + g), q3, s3.setScalar(K.size));
+        lampHead.set(0, 0.0278, 0.0062).applyMatrix4(m4);
+        const d = lampHead.clone().normalize().distanceTo(v3(P));
+        if (!best || d < best.d) best = { d, m: m4.clone(), head: lampHead.toArray() };
+      }
+      posts.setMatrixAt(j, best.m);
+      posts.setColorAt(j, lampSteel);
+      const q = norm(best.head), rr = R + 0.003 + data.E[i];   // its pool, on the road under the lamp
+      pools.setMatrixAt(j, m4.compose(foot3.set(q[0], q[1], q[2]).multiplyScalar(rr + 0.0012), basisQuat(q, data.T[i], q3), s3.set(K.pool, 1, K.pool)));
+      list.push({ at: best.head, c, size: K.bead, phase: 0, kind: 0 });
+    });
+    for (const m of [pools, posts]) m.count = at.length;
+    if (posts.instanceColor) posts.instanceColor.needsUpdate = true;
+    pools.frustumCulled = posts.frustumCulled = false; pools.renderOrder = 2;
     const beads = floats(list);
-    world.add(pools, beads);
-    kerbLit = { pools, beads, at };
+    world.add(posts, pools, beads);
+    kerbLit = { pools, beads, posts, at };
   }
 
   function buildWorld(data) {
@@ -1217,15 +1249,7 @@
     mat.flag.color.copy(col(b.roof[1]));
     SAND.c = rgb(b.sand);
 
-    gate = new T3.Group();
-    [1, -1].forEach((side) => {
-      const post = shadowed(new T3.Mesh(geo.post, mat.gate)), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
-      post.position.x = pole.position.x = flag.position.x = side * (HW * R + 0.02);
-      pole.position.y = 0.146; flag.position.y = 0.177;
-      flag.rotation.y = Math.PI / 2;           // streaming back down the road
-      gate.add(post, pole, flag);
-    });
-    gate.add(shadowed(new T3.Mesh(geo.beam, mat.gate)));
+    gate = new T3.Group();                      // the start and finish: only its line, painted on the road (no arch over it)
     g.add(gate);
     road = null;
     layRoad(data);
@@ -1331,7 +1355,7 @@
     if (kerbLit) {
       let k = 0;
       while (k < kerbLit.at.length && kerbLit.at[k] < segs) k++;
-      kerbLit.pools.count = k * 2; kerbLit.beads.geometry.setDrawRange(0, k * 2);
+      kerbLit.pools.count = kerbLit.posts.count = k; kerbLit.beads.geometry.setDrawRange(0, k);
     }
     for (const cl of cells) for (const br of cl.bridges) br.objs.forEach((o) => { o.visible = segs >= M || segs > br.at + 4; });
   }
@@ -1403,7 +1427,7 @@
       life = works = null;
       cells.forEach((cl) => { if (cl.tunnel) cl.tunnel.mats.forEach((m) => m.dispose()); });
     }
-    if (data !== cur) { areaT = 0; wx.held = false; wx.raceArea = null; wx.placeWant = null; }   // a new planet goes its own way again
+    if (data !== cur) { areaT = 0; wx.held = false; wx.heldPlace = null; wx.raceArea = null; wx.placeWant = null; }   // a new planet goes its own way again
     cur = data;
     job = null; queue.length = 0;
     world = buildWorld(data);
@@ -1901,6 +1925,11 @@
     const g = clamp(morphPastAt(d.p), 0, 1);
     return 1 - g * g * (3 - 2 * g);
   }
+  function drowned(p) {                         // the same for what walks about, when the sea comes in over it
+    if (!morph || !morph.sweep || !morph.flood || !morph.toOcean) return 1;
+    const g = clamp(morphPastAt(p), 0, 1);
+    return 1 - g * g * (3 - 2 * g);
+  }
   const morphDir = new T3.Vector3();
   // The first screen's round of changes: the sea comes in over everything and, a minute later, goes back; later the
   // country turns to Japan, and then back to the forest.
@@ -1965,10 +1994,13 @@
   function floodStart(toOcean) {
     const plan = toOcean ? cur.flood() : null, st = toOcean ? plan.st : landKept, n = BALL.verts.length;
     if (toOcean) landKept = cur.st;
-    const was = new Set(cur.decor.concat(cur.fields)), comes = () => 2;
+    // what is there on both sides (the islands' things) stays as it is; the rest goes down, or comes up
+    const was = new Set(cur.decor.concat(cur.fields));
+    let both = null;
+    const stays = (d) => (both || (both = new Set(st.decor.concat(st.fields).filter((x) => was.has(x))))).has(d), comes = (d) => (stays(d) ? 3 : 2);
     const next = Object.create(cur);                 // the planet as it will be, for making its things
     for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
-    const m = morph = { flood: true, toOcean, st, goes: (d) => was.has(d), steps: plan ? plan.steps.slice() : [], old: null, sweep: false, puffs: [], at: 0, pal: SPRAY, secs: OCEAN.secs, cells: [], gm: null };
+    const m = morph = { flood: true, toOcean, st, goes: (d) => was.has(d) && !stays(d), steps: plan ? plan.steps.slice() : [], old: null, sweep: false, puffs: [], at: 0, pal: SPRAY, secs: OCEAN.secs, cells: [], gm: null };
     m.steps.push(() => {
       markOld(m);
       m.steps.unshift(() => makePlants(next, comes), ...builtSteps(next, 4, comes), () => layFields(next, comes));
@@ -1996,8 +2028,9 @@
       const rise = new Float32Array(M);
       for (let i = 0; i < M; i++) rise[i] = st.E[i] - cur.E[i];
       roadRise = rise; layRoad(next); roadRise = null;
-      if (kerbLit) kerbLit.pools.visible = kerbLit.beads.visible = false;
+      if (kerbLit) kerbLit.pools.visible = kerbLit.beads.visible = kerbLit.posts.visible = false;
       if (!toOcean) layPaving(next);              // the streets go down with the land, or come up with it
+      floatMat.uniforms.uSink.value = toOcean ? 1 : 0;
       lifting(pavingMat, toOcean ? -1 : 1);
       cells.forEach((cl) => liftCell(cl, -1));
     });
@@ -2006,7 +2039,7 @@
       m.oldE = cur.E; m.liveE = Float32Array.from(cur.E); cur.E = m.liveE;
       floodHigh.value = OCEAN.high * (toOcean ? 1 : OCEAN.back);
       const dir = morphAt.value;
-      m.puffs = cur.decor.concat(cur.fields).filter((d) => bigThing(d)).map((d) => [d.p[0] * dir.x + d.p[1] * dir.y + d.p[2] * dir.z, d]).sort((a, b) => a[0] - b[0]);
+      m.puffs = cur.decor.concat(cur.fields).filter((d) => m.goes(d) && bigThing(d)).map((d) => [d.p[0] * dir.x + d.p[1] * dir.y + d.p[2] * dir.z, d]).sort((a, b) => a[0] - b[0]);
       m.sweep = true;
     });
   }
@@ -2067,7 +2100,9 @@
     for (const mesh of [m.old.built, m.old.farmland]) if (mesh) { world.remove(mesh); drop(mesh.geometry); }
     for (const a of sets.map((set) => set.mesh.geometry.attributes.aSide).concat([built, farmland].filter(Boolean).map((mesh) => mesh.geometry.attributes.aSide))) { a.array.fill(0); a.needsUpdate = true; }
     morphAt.value.w = -9;
+    floatMat.uniforms.uSink.value = 0;
     if (m.flood) {                             // the sea in (or gone): the new road's things stay as they are, the ground done
+      if (kerbLit) kerbLit.pools.visible = kerbLit.beads.visible = kerbLit.posts.visible = true;   // the road's lamps, put out while it moved, back
       cells.forEach(dropCell);
       cells = m.cells;
       cells.forEach((cl) => liftCell(cl, 0));
@@ -2094,7 +2129,7 @@
   function morphDrop() {                       // another planet: the change goes with the old one
     morph = null;
     morphAt.value.w = -9;
-    floodOn.value = 0; floodHigh.value = 0; roadRise = null; landKept = null;
+    floodOn.value = 0; floodHigh.value = 0; roadRise = null; landKept = null; floatMat.uniforms.uSink.value = 0;
     morphWait = morphEvery || MORPH.first;
   }
 
@@ -2856,19 +2891,13 @@
   })();
   globe.add(skids.mesh);
 
-  /* checkpoint gates over the road, one at each quarter; in the race they count, on the first screen they rest */
+  /* checkpoints, one at each quarter: a glowing line across the road (nothing stands over it); in the race they count,
+     on the first screen they are not shown */
   const gates = [];
   function placeGates(on) {
     if (!gates.length) for (let k = 0; k < SECTORS; k++) {
       const gg = new T3.Group();
-      [1, -1].forEach((side) => {
-        const post = shadowed(new T3.Mesh(geo.post, mat.gate)), pole = new T3.Mesh(geo.pole, mat.gate), flag = new T3.Mesh(geo.flag, mat.flag);
-        post.position.x = pole.position.x = flag.position.x = side * (HW * R + 0.02);
-        pole.position.y = 0.146; flag.position.y = 0.177;
-        flag.rotation.y = Math.PI / 2;
-        gg.add(post, pole, flag);
-      });
-      gg.add(shadowed(new T3.Mesh(geo.beam, mat.gate)), new T3.Mesh(geo.band, mat.pad));
+      gg.add(new T3.Mesh(geo.stripe, mat.pad));
       globe.add(gg);
       gates.push(gg);
     }
@@ -4037,8 +4066,8 @@
      the land (weatherU), a shell of fog over the land that thickens the further you look through it, and in a storm,
      lightning with its flash and thunder. The hour is reached with the sun hurrying round to it; the place (forest,
      Japan, the open sea) with the change the first screen makes anyway, and kept until you ask for another. */
-  const wx = { kind: 'clear', power: 1, want: Object.assign({}, WEATHER.kinds.clear), now: Object.assign({}, WEATHER.kinds.clear), time: 0, flash: 0, boltT: 2, bolts: [], thunder: [], clock: null, held: false, raceArea: null, placeWant: null, quiet: false };
-  const wxC = new T3.Vector3(0, 1, 0), wxE1 = new T3.Vector3(1, 0, 0), wxE2 = new T3.Vector3(0, 0, 1), wxF = new T3.Vector3(), wxS = new T3.Vector3(), wxV = new T3.Vector3(), wxQ = new T3.Quaternion();
+  const wx = { kind: 'clear', power: 1, want: Object.assign({}, WEATHER.kinds.clear), now: Object.assign({}, WEATHER.kinds.clear), time: 0, flash: 0, boltT: 2, bolts: [], thunder: [], clock: null, hold: null, picked: false, held: false, heldPlace: null, raceArea: null, placeWant: null, quiet: false };
+  const wxC = new T3.Vector3(0, 1, 0), wxE1 = new T3.Vector3(1, 0, 0), wxE2 = new T3.Vector3(0, 0, 1), wxF = new T3.Vector3(), wxV = new T3.Vector3(), wxQ = new T3.Quaternion();
   const flashLight = new T3.AmbientLight(0xdfe8ff, 0);               // a strike lights up everything for a moment
   scene.add(flashLight);
   function wxSet(kind, power = 1) {
@@ -4050,52 +4079,80 @@
     if (k.bolts) wx.boltT = 1.2;
     return true;
   }
-  // rain and snow: each drop a little quad the vertex shader places, falling over and over through the patch in view
-  function wxDropsGeo(n) {
-    const g = new T3.BufferGeometry(), seed = new Float32Array(n * 16), corner = new Float32Array(n * 8), idx = n * 4 < 65536 ? new Uint16Array(n * 6) : new Uint32Array(n * 6);
+  // Rain and snow: each drop a little quad the vertex shader places, in the planet's own frame (the drops are hung on
+  // the globe, so they turn with it): `all` over the whole planet, each falling to the ground under it; `near`, in a box
+  // round your car that goes with you, each drop fixed where it falls until the box leaves it behind. A streak is drawn
+  // between where the drop is and a little up its path, at least a few pixels wide on the screen, so a thin one never
+  // shimmers away; a flake is a soft round spot.
+  function wxDropsGeo(n, near) {
+    const g = new T3.BufferGeometry(), drop = new Float32Array(n * 16), seed = new Float32Array(n * 8), corner = new Float32Array(n * 8), idx = new Uint16Array(n * 6);
     for (let i = 0; i < n; i++) {
-      let u, v;
-      do { u = Math.random() * 2 - 1; v = Math.random() * 2 - 1; } while (u * u + v * v > 1);
-      const ph = Math.random(), s = Math.random();
-      for (let k = 0; k < 4; k++) { seed.set([u, v, ph, s], (i * 4 + k) * 4); corner.set([k & 1 ? 1 : -1, k >> 1], (i * 4 + k) * 2); }
+      let a, b, c;
+      if (near) { a = Math.random(); b = Math.random(); c = Math.random(); } else {   // near: anywhere in the box; all: anywhere round the planet
+        const z = Math.random() * 2 - 1, ph = Math.random() * TAU, rr = Math.sqrt(1 - z * z);
+        a = rr * Math.cos(ph); b = z; c = rr * Math.sin(ph);
+      }
+      const ph = Math.random(), amt = Math.random();
+      for (let k = 0; k < 4; k++) { drop.set([a, b, c, ph], (i * 4 + k) * 4); seed.set([amt, R + SEA], (i * 4 + k) * 2); corner.set([k & 1 ? 1 : -1, k >> 1], (i * 4 + k) * 2); }
       idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
     }
     g.setAttribute('position', new T3.BufferAttribute(new Float32Array(n * 12), 3));   // placed by the shader
-    g.setAttribute('aDrop', new T3.BufferAttribute(seed, 4));
+    g.setAttribute('aDrop', new T3.BufferAttribute(drop, 4));
+    g.setAttribute('aSeed', new T3.BufferAttribute(seed, 2));   // which of them show (by how many are asked for), and the ground under each
     g.setAttribute('aCorner', new T3.BufferAttribute(corner, 2));
     g.setIndex(new T3.BufferAttribute(idx, 1));
     return g;
   }
-  const wxShared = { uC: { value: wxC }, uE1: { value: wxE1 }, uE2: { value: wxE2 }, uSlant: { value: wxS }, uR: { value: R + SEA } };
-  function wxDropsMat(snow, hex) {
+  const wxRes = new T3.Vector2(), wxBoxC = new T3.Vector3(), WX_AXIS = new T3.Vector3(0.3, 1, 0.2).normalize();   // the wind blows round this axis of the planet
+  function wxDropsMat(snow, near, hex) {
     return new T3.ShaderMaterial({
-      defines: snow ? { SNOW: 1 } : {},
-      uniforms: Object.assign({ uTime: { value: 0 }, uSpread: { value: 1 }, uTop: { value: 0.3 }, uFall: { value: 1 }, uLen: { value: 0.04 }, uWide: { value: 0.003 }, uAmt: { value: 0 }, uSway: { value: 0 }, uColor: { value: col(hex) }, uAlpha: { value: 0.6 } }, wxShared),
-      transparent: true, depthWrite: false, side: T3.DoubleSide,   // a streak may face either way
+      defines: Object.assign(snow ? { SNOW: 1 } : {}, near ? { NEAR: 1 } : {}),
+      uniforms: { uTime: { value: 0 }, uTop: { value: 0.2 }, uFall: { value: 1 }, uLen: { value: 0.05 }, uWide: { value: 0.003 }, uPx: { value: 1 }, uSway: { value: 0 }, uWind: { value: 0 }, uAmt: { value: 0 },
+        uColor: { value: col(hex) }, uAlpha: { value: 0.6 }, uRes: { value: wxRes }, uAxis: { value: WX_AXIS }, uBoxC: { value: wxBoxC }, uBox: { value: 1 }, uLift: { value: R }, uBottom: { value: R } },
+      transparent: true, depthWrite: false, side: T3.DoubleSide,   // a streak's corners may come round either way
       vertexShader: [
-        'attribute vec4 aDrop; attribute vec2 aCorner;',
-        'uniform vec3 uC; uniform vec3 uE1; uniform vec3 uE2; uniform vec3 uSlant;',
-        'uniform float uTime; uniform float uR; uniform float uSpread; uniform float uTop; uniform float uFall; uniform float uLen; uniform float uWide; uniform float uAmt; uniform float uSway;',
+        'attribute vec4 aDrop; attribute vec2 aSeed; attribute vec2 aCorner;',
+        'uniform float uTime; uniform float uTop; uniform float uFall; uniform float uLen; uniform float uWide; uniform float uPx; uniform float uSway; uniform float uWind; uniform float uAmt;',
+        'uniform vec2 uRes; uniform vec3 uAxis; uniform vec3 uBoxC; uniform float uBox; uniform float uLift; uniform float uBottom;',
         'varying vec2 vUv; varying float vFade;',
         'void main() {',
-        '  float on = step(aDrop.w, uAmt);',
-        '  vec3 dir = normalize(uC + (aDrop.x * uE1 + aDrop.y * uE2) * uSpread);',
-        '  float k = fract(aDrop.z - uTime * uFall / uTop), h = uTop * k;',
-        '  vec3 base = dir * (uR + h) + uSlant * h;',
-        '#ifdef SNOW',
-        '  base += (uE1 * sin(uTime * 1.3 + aDrop.w * 40.0) + uE2 * cos(uTime * 1.1 + aDrop.z * 30.0)) * uSway;',
-        '  vec3 view = normalize(base - cameraPosition), side = cross(view, dir);',
-        '  side /= max(length(side), 1e-4);',
-        '  vec3 up = normalize(cross(side, view));',
-        '  vec3 p = base + (side * aCorner.x + up * (aCorner.y * 2.0 - 1.0)) * uWide;',
+        '  vUv = aCorner; vFade = 0.0;',
+        '  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);',                       // not drawn, unless placed below
+        '  if (aSeed.x > uAmt) return;',
+        '#ifdef NEAR',
+        '  vec3 q = uBoxC + (fract(aDrop.xyz - uBoxC / uBox) - 0.5) * uBox, dir = normalize(q), off = q - uBoxC;',   // fixed to the planet; the box round you picks it
+        '  off -= dir * dot(off, dir);',
+        '  float edge = 1.0 - smoothstep(0.3, 0.48, length(off) / uBox), lo = uBottom, hi = uLift + uTop;',
         '#else',
-        '  vec3 axis = normalize(dir + uSlant), view = normalize(base - cameraPosition), side = cross(axis, view);',
-        '  side /= max(length(side), 1e-4);',
-        '  vec3 p = base + axis * (aCorner.y * uLen) + side * (aCorner.x * uWide);',
+        '  vec3 dir = aDrop.xyz;',
+        '  float edge = 1.0, lo = aSeed.y, hi = aSeed.y + uTop;',
         '#endif',
-        '  vUv = aCorner;',
-        '  vFade = smoothstep(0.0, 0.04, k) * (1.0 - smoothstep(0.75, 1.0, k)) * (1.0 - smoothstep(0.75, 1.0, length(aDrop.xy)));',   // in from the clouds, soft at the patch edge
-        '  gl_Position = projectionMatrix * viewMatrix * vec4(p * on, 1.0);',
+        '  float k = fract(aDrop.w - uTime * uFall / (hi - lo)), h = (hi - lo) * k;',   // k: 1 up top, 0 on the ground
+        '  vec3 wind = cross(uAxis, dir) * uWind, base = dir * (lo + h) + wind * h;',
+        '#ifdef SNOW',
+        '  vec3 e1 = normalize(cross(dir, abs(dir.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(dir, e1);',
+        '  base += (e1 * sin(uTime * 1.3 + aSeed.x * 40.0) + e2 * cos(uTime * 1.1 + aDrop.w * 30.0)) * uSway;',
+        '#endif',
+        '  vec4 c0 = projectionMatrix * modelViewMatrix * vec4(base, 1.0);',
+        '  if (c0.w < 0.03) return;',
+        '  float scl = projectionMatrix[1][1] * uRes.y * 0.5 / c0.w;',      // screen pixels to a unit, there
+        '  vec2 toPx = 2.0 / uRes;',
+        '#ifdef SNOW',
+        '  float s = clamp(uWide * scl, uPx, uPx * 3.0) * 0.5;',
+        '  gl_Position = c0;',
+        '  gl_Position.xy += vec2(aCorner.x, aCorner.y * 2.0 - 1.0) * s * toPx * c0.w;',
+        '#else',
+        '  vec3 axis = normalize(dir + wind);',
+        '  vec4 c1 = projectionMatrix * modelViewMatrix * vec4(base + axis * uLen, 1.0);',
+        '  if (c1.w < 0.03) return;',
+        '  vec2 d = (c1.xy / c1.w - c0.xy / c0.w) / toPx;',
+        '  float L = length(d), w = clamp(uWide * scl, uPx, uPx * 5.0) * 0.5;',
+        '  vec2 dn = L > 0.01 ? d / L : vec2(0.0, 1.0), nrm = vec2(-dn.y, dn.x);',
+        '  vec4 c = aCorner.y > 0.5 ? c1 : c0;',
+        '  gl_Position = c;',
+        '  gl_Position.xy += (nrm * aCorner.x + dn * (aCorner.y * 2.0 - 1.0)) * w * toPx * c.w;',
+        '#endif',
+        '  vFade = smoothstep(0.0, 0.06, k) * (1.0 - smoothstep(0.75, 1.0, k)) * edge * smoothstep(0.03, 0.15, c0.w);',   // in from above, out on the ground, soft at the box's edge and right by the lens
         '}'
       ].join('\n'),
       fragmentShader: [
@@ -4105,19 +4162,33 @@
         '#ifdef SNOW',
         '  float a = 1.0 - smoothstep(0.3, 1.0, length(vec2(vUv.x, vUv.y * 2.0 - 1.0)));',
         '#else',
-        '  float a = (1.0 - abs(vUv.x)) * (1.0 - 0.65 * vUv.y);',   // a streak, brightest at its foot
+        '  float a = (1.0 - vUv.x * vUv.x) * mix(1.0, 0.3, vUv.y);',   // a streak, brightest at its foot
         '#endif',
-        '  gl_FragColor = vec4(uColor, a * uAlpha * vFade);',
+        '  a *= uAlpha * vFade;',
+        '  if (a < 0.004) discard;',
+        '  gl_FragColor = vec4(uColor, a);',
         '}'
       ].join('\n')
     });
   }
-  let wxRain = null, wxSnow = null, wxFog = null;
+  const WX_RAIN = '#a9bdd2';                    // blue-grey: a streak shows over the bright land as well as the sea
+  let wxRain = null, wxSnow = null, wxRainNear = null, wxSnowNear = null, wxFog = null, wxGroundOf = null, wxGroundAt = 0, wxGroundAfter = false;
   function wxMakeDrops() {
-    const g = wxDropsGeo(WEATHER.drops);
-    wxRain = new T3.Mesh(g, wxDropsMat(false, '#dbe7f4'));
-    wxSnow = new T3.Mesh(g, wxDropsMat(true, '#ffffff'));
-    for (const m of [wxRain, wxSnow]) { m.frustumCulled = false; m.renderOrder = 6; m.visible = false; scene.add(m); }
+    const all = wxDropsGeo(WEATHER.all.n, false), near = wxDropsGeo(WEATHER.near.n, true);
+    wxRain = new T3.Mesh(all, wxDropsMat(false, false, WX_RAIN));
+    wxSnow = new T3.Mesh(all, wxDropsMat(true, false, '#ffffff'));
+    wxRainNear = new T3.Mesh(near, wxDropsMat(false, true, WX_RAIN));
+    wxSnowNear = new T3.Mesh(near, wxDropsMat(true, true, '#ffffff'));
+    for (const m of [wxRain, wxSnow, wxRainNear, wxSnowNear]) { m.frustumCulled = false; m.renderOrder = 6; m.visible = false; globe.add(m); }
+  }
+  // the ground under each of the drops over the whole planet, where they end (again when the land has changed)
+  function wxGround() {
+    const a = wxRain.geometry.attributes.aDrop.array, s = wxRain.geometry.attributes.aSeed;
+    for (let i = 0, n = WEATHER.all.n; i < n; i++) {
+      const j = i * 16, gr = R + Math.max(groundAt([a[j], a[j + 1], a[j + 2]]), SEA) - 0.001;
+      for (let k = 0; k < 4; k++) s.array[i * 8 + k * 2 + 1] = gr;
+    }
+    s.needsUpdate = true;
   }
   // fog: a shell over the land; how much it hides is how far the look goes through it, to the ground or out again
   function wxMakeFog() {
@@ -4159,12 +4230,12 @@
     return g;
   }
   function wxBolt(down) {
-    const P = (key) => WEATHER.menu[key] + (WEATHER.race[key] - WEATHER.menu[key]) * down;
+    const P = (key) => WEATHER.all[key] + (WEATHER.near[key] - WEATHER.all[key]) * down;
     const reach = P('spread') * 0.6;
     const dir = wxC.clone().addScaledVector(wxE1, hzRand(-1, 1) * reach).addScaledVector(wxE2, hzRand(-0.6, 1) * reach).normalize();
     wxV.copy(dir).applyQuaternion(wxQ.copy(globe.quaternion).invert());
     if (wxV.dot(hzS.copy(camera.position).normalize().applyQuaternion(wxQ)) < 0.15) return;   // only on the side you see
-    const ground = R + Math.max(groundAt([wxV.x, wxV.y, wxV.z]), SEA), top = R + P('top') * 1.1, n = 16, step = (top - ground) / n;
+    const ground = R + Math.max(groundAt([wxV.x, wxV.y, wxV.z]), SEA), top = R + P('strike'), n = 16, step = (top - ground) / n;
     const walk = (from, r0, count, lean, wig) => {
       const pts = [], o1 = from.clone();
       let a = 0, b = 0;
@@ -4190,17 +4261,21 @@
     wx.flash = 1;
     wx.thunder.push(0.25 + Math.random() * 1.1);
   }
-  // the hour: the sun hurries round (forward) to it, where you look
+  // the hour: the sun hurries round (forward) to it, where you look, and then keeps it there (wherever you look, as
+  // the planet turns) till it is let go
   function wxHour(h) {
     const at = hourOf(skyAt, sunL).hour, d = ((h - at) % 24 + 24) % 24;
+    wx.hold = h;
     if (d < 0.1 || d > 23.9) return 'same';
     wx.clock = { h, by: d * Math.PI / 12, done: 0, t: 0, secs: reduceMotion.matches ? 0 : 1.2 + 2.4 * d / 24 };
     return 'now';
   }
+  function wxHourFree() { wx.hold = null; return 'now'; }
   // the place: in a race, the country the AI grows next (a road you drew keeps its own till the race is over); on the
   // first screen, the sea comes in or goes back, or the country turns, as it does by itself (which it then no longer does)
   function wxPlace(kind) {
     if (!['forest', 'japan', 'ocean'].includes(kind) || !cur) return 'busy';
+    if (mode === 'race' || !(bareShow || build || !cur.decor)) wx.heldPlace = kind;
     if (mode === 'race') {
       wx.held = true;
       if (cur.drawn) { wx.placeWant = kind; return 'later'; }
@@ -4212,7 +4287,22 @@
     if (morph) { wx.placeWant = kind; return 'soon'; }
     return wxGo(kind);
   }
+  // the place let go: the country goes its own way again, starting back from the one asked for (the sea goes back, Japan
+  // turns back to forest); on the first screen the round of changes picks up after its usual wait
+  function wxPlaceFree() {
+    const was = wx.heldPlace;
+    wx.held = false; wx.heldPlace = null; wx.placeWant = null;
+    if (!cur) return 'busy';
+    if (mode === 'race') { wx.raceArea = null; return 'now'; }
+    if (bareShow || build || !cur.decor) return 'busy';
+    morphWait = Math.max(morphWait, MORPH.every);
+    const back = was === 'ocean' ? 'land' : was === 'japan' ? 'forest' : null;
+    if (!back) return 'same';
+    if (morph) { wx.placeWant = back; return 'soon'; }       // what is on its way comes, then goes back
+    return wxGo(back);
+  }
   function wxGo(kind) {
+    if (kind === 'land') { if (seaNow() && landKept && landKept.P === cur.st.P) { floodStart(false); return 'now'; } return 'same'; }
     const sea = seaNow();
     if (kind === 'ocean') { if (sea) return 'same'; floodStart(true); return 'now'; }
     if (sea) {
@@ -4224,6 +4314,26 @@
     if ((kind === 'japan') === japan) return 'same';
     restyleStart(kind);
     return 'now';
+  }
+  // How far the change of place has got: where it is going, the share done (0 to 1), and about how many seconds are left
+  // (on the first screen; in a race, the AI's quarters done). Null when nothing is changing.
+  const PLACE_TO = { ocean: 'ocean', land: 'land', japan: 'japan', forest: 'forest' };
+  function wxPlaceState() {
+    if (!cur) return null;
+    if (mode === 'race') {
+      const want = wx.raceArea || wx.placeWant;
+      if (!want) return null;
+      const n = cur.sectors.filter((sec) => sec.area === want).length;
+      return n >= SECTORS ? null : { to: want, k: n / SECTORS, quarters: [n, SECTORS], left: null };
+    }
+    const after = wx.placeWant ? (wx.placeWant === 'land' ? OCEAN.secs : MORPH.secs) : 0;
+    if (morph) {
+      const secs = morph.secs || MORPH.secs, w = morphAt.value.w;
+      const k = morph.sweep ? clamp((w - morphSpan[0]) / (morphSpan[1] - morphSpan[0]), 0, 1) : 0;
+      const to = morph.flood ? (morph.toOcean ? 'ocean' : 'land') : morph.to;
+      return { to: wx.placeWant || PLACE_TO[to], k, left: Math.ceil((1 - k) * secs + (morph.sweep ? 0 : morph.steps.length / 60) + after) };
+    }
+    return wx.placeWant ? { to: wx.placeWant, k: 0, left: Math.ceil(after) } : null;
   }
   function wxFrame(dt, calm, down) {
     const k = calm ? 1 : 1 - Math.exp(-dt * 1.6 / WEATHER.ease), now = wx.now, want = wx.want;
@@ -4239,39 +4349,45 @@
       c.by = c.done + left + (((seen - left) % TAU) + TAU + Math.PI) % TAU - Math.PI;
       heav.th += c.by * e - c.done; c.done = c.by * e;
       if (e >= 1) wx.clock = null;
+    } else if (wx.hold != null) {               // the hour held: the sun eased back to it as time goes on or you look elsewhere
+      const off = (wx.hold - hourOf(skyAt, sunL).hour) * Math.PI / 12;
+      heav.th += ((((off % TAU) + TAU + Math.PI) % TAU) - Math.PI) * (calm ? 1 : 1 - Math.exp(-dt * 2.5));
     }
     if (wx.placeWant && mode !== 'race' && !morph && !bareShow && !build && cur && cur.decor) { const p = wx.placeWant; wx.placeWant = null; wxGo(p); }
-    // where the view looks: the patch the weather falls over, a little ahead of you in a race
+    // where the view looks (a little ahead of you in a race): where lightning strikes
     wxC.copy(focusW);
     wxF.set(0, 0, -1).applyQuaternion(camera.quaternion);
     wxF.addScaledVector(wxC, -wxF.dot(wxC));
     if (wxF.lengthSq() > 1e-6) { wxF.normalize(); wxC.addScaledVector(wxF, 0.3 * down).normalize(); } else wxF.set(0, 0, 0);
     wxE1.crossVectors(wxC, Math.abs(wxC.y) < 0.9 ? AY : AX).normalize(); wxE2.crossVectors(wxC, wxE1);
-    // the drops slant: on the first screen down and across the picture, blown by the wind (seen from above, rain falling
-    // straight would show as dots); in a race toward you, as you drive into it
-    wxV.set(0.4, -1, 0).applyQuaternion(camera.quaternion);
-    wxV.addScaledVector(wxC, -wxV.dot(wxC)).normalize();
-    wxS.copy(wxV).multiplyScalar(1.3 * (1 - down)).addScaledVector(wxF, 0.35 * down);
-    const P = (key) => WEATHER.menu[key] + (WEATHER.race[key] - WEATHER.menu[key]) * down;
     const lit = clamp(hemi.intensity / hemiDay, 0, 1), shade = 0.3 + 0.7 * smooth(0.1, 0.8, lit);
     if (!calm) wx.time += dt;
     if (now.rain > 0.004 || now.snow > 0.004) {
       if (!wxRain) wxMakeDrops();
-      for (const [m, amt, snow] of [[wxRain, now.rain, false], [wxSnow, now.snow, true]]) {
-        m.visible = amt > 0.004;
+      if (ground && wxGroundOf !== ground) { wxGround(); wxGroundOf = ground; }   // a new planet
+      else if (ground && morph) { if ((wxGroundAt -= dt) <= 0) { wxGround(); wxGroundAt = 1; wxGroundAfter = true; } }   // the land changing: now and then
+      else if (ground && wxGroundAfter) { wxGround(); wxGroundAfter = false; }   // and once when it is done
+      renderer.getDrawingBufferSize(wxRes);
+      const far = 1 - smooth(0.15, 0.7, down), close = smooth(0.3, 0.85, down);   // the whole planet's from afar, the box's close up
+      wxBoxC.copy(wxC).applyQuaternion(wxQ.copy(globe.quaternion).invert());
+      const lift = R + (ground ? Math.max(groundAt([wxBoxC.x, wxBoxC.y, wxBoxC.z]), SEA) : SEA);
+      wxBoxC.multiplyScalar(lift);
+      for (const [m, amt, snow, S, k] of [[wxRain, now.rain, false, WEATHER.all, far], [wxSnow, now.snow, true, WEATHER.all, far], [wxRainNear, now.rain, false, WEATHER.near, close], [wxSnowNear, now.snow, true, WEATHER.near, close]]) {
+        m.visible = amt > 0.004 && k > 0.01;
         if (!m.visible) continue;
         const u = m.material.uniforms;
-        u.uTime.value = wx.time; u.uSpread.value = P('spread'); u.uTop.value = P('top');
-        u.uFall.value = snow ? P('slow') : P('fall'); u.uLen.value = P('len'); u.uWide.value = snow ? P('flake') : P('wide'); u.uSway.value = P('sway');
-        u.uAmt.value = Math.min(1, amt);
-        u.uAlpha.value = (snow ? 0.95 : 0.62 + 0.2 * Math.max(0, amt - 1)) * shade;
+        u.uTime.value = wx.time; u.uTop.value = S.top; u.uFall.value = snow ? S.slow : S.fall; u.uLen.value = S.len;
+        u.uWide.value = snow ? S.flake : S.wide; u.uPx.value = (snow ? S.flakePx : S.px) * DPR; u.uSway.value = S.sway; u.uWind.value = S.wind * (snow ? 0.4 : 1);
+        u.uAmt.value = Math.min(1, amt * (snow ? S.flakes : 1));
+        u.uAlpha.value = (snow ? 0.95 : 0.55 + 0.2 * Math.max(0, amt - 1)) * shade * k;
+        if (S === WEATHER.near) { u.uBox.value = S.box; u.uLift.value = lift; u.uBottom.value = R + SEA - 0.03; }
       }
-    } else if (wxRain) wxRain.visible = wxSnow.visible = false;
+    } else if (wxRain) wxRain.visible = wxSnow.visible = wxRainNear.visible = wxSnowNear.visible = false;
     if (now.fog > 0.003) {
       if (!wxFog) wxMakeFog();
       const u = wxFog.material.uniforms;
       wxFog.visible = true;
-      u.uAmt.value = Math.min(1, now.fog); u.uDense.value = P('fogDense') * Math.max(1, now.fog);
+      u.uAmt.value = Math.min(1, now.fog); u.uDense.value = (WEATHER.all.fogDense + (WEATHER.near.fogDense - WEATHER.all.fogDense) * down) * Math.max(1, now.fog);
       u.uColor.value.set('#2b3345').lerp(hzC.set('#e9edf1'), smooth(0.12, 0.75, lit));
     } else if (wxFog) wxFog.visible = false;
     weatherU.uCloudShadow.value = now.cover;        // the clouds' shadows drift over the land
@@ -4440,14 +4556,19 @@
     build(data, hooks) { focus = null; bareShow = false; zoomGoal = Math.min(zoomGoal, ZOOM.rest); showDrawn(data); build = { phase: 'out', t: 0, step: -1, next: data, hooks }; },
     race(hooks, flying) { hzClear(); startRace(hooks, flying); },
     hazard(kind, power) { return hzStart(kind, power); },   // a disaster (HAZARD), near your car: they come on their own timeline; this is for tests
-    weather(kind, power) { return wxSet(kind, power); },     // the idea box: the weather (WEATHER), the hour on the planet's clock where you look, the place
+    weather(kind, power) { const ok = wxSet(kind, power); if (ok) wx.picked = true; return ok; },   // the idea box: the weather (WEATHER), the hour on the planet's clock where you look, the place
+    weatherFree() { wx.picked = false; return wxSet('clear'); },   // the weather let go: clear skies
     hour(h) { return wxHour(h); },
+    hourFree() { return wxHourFree(); },                      // the hour let go: the day goes on
     place(kind) { return wxPlace(kind); },
+    placeFree() { return wxPlaceFree(); },                    // the place let go: back the way it came, then its own round
+    placeState() { return wxPlaceState(); },
+    chosen() { return { weather: wx.picked ? wx.kind : null, hour: wx.hold, place: wx.heldPlace }; },   // what the idea box has set and holds
     quiet(on) { wx.quiet = !!on; },                          // while you draw, no disaster starts
     weatherState() {                                         // for tests
       const r = (x) => +x.toFixed(2);
       return { kind: wx.kind, power: wx.power, now: Object.fromEntries(Object.entries(wx.now).map(([k, v]) => [k, r(v)])), snow: r(weatherU.uSnowCover.value), bolts: wx.bolts.length, flash: r(wx.flash),
-        clock: !!wx.clock, hour: r(hourOf(skyAt, sunL).hour), held: wx.held, raceArea: wx.raceArea, placeWant: wx.placeWant, next: r(hzNext), regrow: hz.regrow.length,
+        clock: !!wx.clock, hour: r(hourOf(skyAt, sunL).hour), hold: wx.hold, held: wx.held, heldPlace: wx.heldPlace, raceArea: wx.raceArea, placeWant: wx.placeWant, next: r(hzNext), regrow: hz.regrow.length,
         drops: wxRain ? { rain: wxRain.visible, snow: wxSnow.visible } : null, fog: !!(wxFog && wxFog.visible), shade: r(weatherU.uCloudShadow.value) };
     },
     weatherSkip() { Object.assign(wx.now, wx.want); weatherU.uSnowCover.value = Math.min(1, wx.want.snow * 1.4); },   // for tests: the weather there at once
@@ -4498,7 +4619,7 @@
     peek() {                                   // for tests
       return { zoom, near, closeOn, yaw, tilt: tiltNow, raceZoom, rpx: Rpx, fly: !!fly, tun: cur.tun[pl.i], deck: cur.E[pl.i], tally: rs.tally, phase: rs.phase, clock: rs.clock, left: rs.left, gates: rs.gates, lap: pl.lap, u: pl.u, lat: pl.lat, v: pl.v, beta: pl.beta, held: pl.held, steer: pl.car.s, drift: pl.car.drift, drifting: pl.drifting, off: pl.off, down: pl.down, charge: pl.charge, dist: pl.dist,
         gens: cur.sectors.map((s) => s.gen), areas: cur.sectors.map((s) => s.area[0]).join(''), job: job ? job.part + ':' + job.step + (job.scenery ? ':' + job.scenery.length : '') : '', rivals: rivals.map((r) => r.dist), slips: rivals.map((r) => +r.slip.toFixed(2)), rv: rivals.map((r) => [+r.lat.toFixed(3), +r.v.toFixed(3), r.down > 0 ? 1 : 0, r.lap * M + r.u]), px: [aiCar, playerCar, globe].map((o) => { o.getWorldPosition(wp).project(camera); return [Math.round((wp.x + 1) * W / 2), Math.round((1 - wp.y) * H / 2)]; }), duo: [car.car.ang, car.me ? car.me.car.ang : 0].map((x) => +x.toFixed(2)), me: pl.lap * M + pl.u,
-        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, quality: qLevel, dpr: DPR, sun: sunL.toArray(), lights: { kerb: kerbLit ? kerbLit.at.length * 2 : 0, floats: nightFloats ? Array.from(nightFloats.geometry.getAttribute('aKind').array).reduce((n, k) => (n[k] = (n[k] || 0) + 1, n), {}) : {} }, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+        front: camera.position.clone().normalize().applyQuaternion(globe.quaternion.clone().invert()).toArray(), bridges: cur.cells.reduce((n, c) => n + c.bridges.length, 0), tunnels: cur.cells.filter((c) => c.tunnel).length, stepCost, quality: qLevel, dpr: DPR, sun: sunL.toArray(), lights: { kerb: kerbLit ? kerbLit.at.length : 0, floats: nightFloats ? Array.from(nightFloats.geometry.getAttribute('aKind').array).reduce((n, k) => (n[k] = (n[k] || 0) + 1, n), {}) : {} }, costJs: +costJs.toFixed(2), costMax: +costMax.toFixed(1), resetMax: (costMax = 0), costDraw: +costDraw.toFixed(2), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
     }
   };
 }

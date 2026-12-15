@@ -391,8 +391,8 @@ function initView() {
           : 'vec2 fh = fireHere(vHzAt);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), fh.x * 0.9);\ntotalEmissiveRadiance += vec3(1.0, 0.4, 0.1) * fh.y * 1.3;')
           // snow: it settles first in drifts, then over all that faces up (the land above the sea only)
           + '\nif (uSnowCover > 0.001) {\n  float drift = fireRag(normalize(vHzAt) * 1.4) * 0.45 + uSnowCover * 1.25 - 0.5;'
-          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(0.2, 0.6, vSnowUp) * smoothstep(-0.12, 0.12, drift)' + (where === 'land' ? ' * smoothstep(' + (R + SEA + 0.001).toFixed(4) + ', ' + (R + SEA + 0.006).toFixed(4) + ', length(vHzAt))' : '') + ';'
-          + '\n  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_ON, sn * 0.94);\n}'
+          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(' + (where === 'copies' ? '0.12, 0.32' : '0.2, 0.6') + ', vSnowUp) * smoothstep(-0.12, 0.12, drift)' + (where === 'land' ? ' * smoothstep(' + (R + SEA + 0.001).toFixed(4) + ', ' + (R + SEA + 0.006).toFixed(4) + ', length(vHzAt))' : '') + ';'
+          + '\n  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_ON, sn * ' + (where === 'copies' ? '1.0' : '0.94') + ');\n}'
           + '\nif (uCloudShadow > 0.001) {\n  vec3 cd = normalize(vHzAt);\n  float ct = cos(uCloudTime), st = sin(uCloudTime);'
           + '\n  vec3 cq = vec3(cd.x * ct - cd.z * st, cd.y, cd.x * st + cd.z * ct);'
           + '\n  float shadeK = smoothstep(-0.1, 0.25, fireRag(cq * 0.42) + uCloudShadow * 0.7 - 0.55);'
@@ -400,6 +400,28 @@ function initView() {
     });
   }
   burning(mat.land, 'land'); burning(mat.sway, 'copies'); burning(mat.rock, 'copies'); burning(mat.built, 'baked');
+  // The same weather (snow settling on what faces up, the clouds' shadows) on the rest of what is laid in the planet's
+  // own frame: the roofs over tunnels, canyon walls, fields and paving.
+  const RAG = 'float wxRag(vec3 d) { return sin(d.x * 41.0 + 2.0 * sin(d.y * 29.0)) * sin(d.y * 37.0 + 2.0 * sin(d.z * 23.0)) * sin(d.z * 43.0 + 2.0 * sin(d.x * 31.0)) + 0.35 * sin(dot(d, vec3(91.0, 57.0, 73.0))); }';
+  function weathered(material) {
+    return chain(material, 'weather', (sh) => {
+      Object.assign(sh.uniforms, weatherU);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWxAt;\nvarying float vSnowUp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWxAt = position;\nvSnowUp = dot(normalize(objectNormal), normalize(position));');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWxAt;\n' + SNOW_K + '\n' + RAG)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>'
+          + '\nif (uSnowCover > 0.001) {\n  float drift = wxRag(normalize(vWxAt) * 1.4) * 0.45 + uSnowCover * 1.25 - 0.5;'
+          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(0.25, 0.6, vSnowUp) * smoothstep(-0.12, 0.12, drift);'
+          + '\n  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_ON, sn * 0.94);\n}'
+          + '\nif (uCloudShadow > 0.001) {\n  vec3 cd = normalize(vWxAt);\n  float ct = cos(uCloudTime), st = sin(uCloudTime);'
+          + '\n  vec3 cq = vec3(cd.x * ct - cd.z * st, cd.y, cd.x * st + cd.z * ct);'
+          + '\n  float shadeK = smoothstep(-0.1, 0.25, wxRag(cq * 0.42) + uCloudShadow * 0.7 - 0.55);'
+          + '\n  diffuseColor.rgb *= 1.0 - 0.3 * shadeK * min(uCloudShadow, 1.0);\n}');
+    });
+  }
+  weathered(mat.canyon);
   // The flood on the land: the ground goes from where it was to where it is now as the front passes (heights and shading).
   mat.land.defaultAttributeValues = Object.assign({}, mat.land.defaultAttributeValues, { aWas: [0, 0, 0], aWasN: [0, 0, 0] });
   chain(mat.land, 'flood', (sh) => {
@@ -441,6 +463,7 @@ function initView() {
             'float liftK = floodDone(position), liftBy = uLiftSide > 0.5 ? 1.0 - liftK : (uLiftSide < -0.5 && uFloodOn > 0.5 ? liftK : 0.0);',
             'transformed -= normalize(position) * ' + f4(OCEAN_LIFT) + ' * liftBy;'].join('\n'));
       });
+      material.needsUpdate = true;               // one drawn already (the streets) is built again with it, or it would never go down
     }
     material.userData.lift.value = side;
     return material;
@@ -491,9 +514,7 @@ function initView() {
     ]),
     puff: new T3.IcosahedronGeometry(0.06, 2),
     ball: new T3.SphereGeometry(1, 24, 16),
-    post: new T3.CylinderGeometry(0.009, 0.009, 0.12, 8).translate(0, 0.06, 0),
-    beam: new T3.BoxGeometry((HW * R + 0.02) * 2 + 0.024, 0.028, 0.016).translate(0, 0.132, 0),
-    band: new T3.BoxGeometry((HW * R + 0.02) * 2 - 0.012, 0.01, 0.019).translate(0, 0.112, 0),
+    stripe: new T3.BoxGeometry(HW * R * 2 - 0.004, 0.0016, 0.012).translate(0, 0.0042, 0),   // a checkpoint: a line across the road
     head: new T3.SphereGeometry(0.02, 14, 10),
     hull: slab([[-0.03, 0.013], [-0.022, 0], [0.02, 0], [0.036, 0.013]], 0.022, 0.003),
     sail: (() => {                                // a mainsail swung a little off the hull's line, and a jib

@@ -87,6 +87,30 @@
   --idle:2.6s;
   --ease-out:cubic-bezier(.2,.8,.2,1);
 
+  /* the idea box: each chip's own touch of weather, hour or country, and the many-coloured light round the field */
+  --fx-sun:#ffae2b;
+  --fx-cloud:#8f9aab;
+  --fx-rain:#4d8fe6;
+  --fx-storm:#8b78ff;
+  --fx-snow:#9fc6ee;
+  --fx-fog:#aab3c0;
+  --fx-dawn:#ff8f5a;
+  --fx-dusk:#ff6a3d;
+  --fx-night:#2a3a8c;
+  --fx-star:#ffd66b;
+  --fx-leaf:#3f9a52;
+  --fx-petal:#ff9cc4;
+  --fx-sea:#2b8ed8;
+  --glow-1:#4f8bff;
+  --glow-2:#a66bff;
+  --glow-3:#ff5fa2;
+  --glow-4:#ffb340;
+  --glow-5:#33d0ff;
+  --glow-blur:calc(var(--u) * 2);
+  --drift:2.4s;
+  --glow-turn:9s;
+  --fall:.7s;
+
   --shadow-frame:0 30px 80px rgb(var(--shade) / .10);
   --shadow-sheet:0 -12px 40px rgb(var(--shade) / .12);
   --scrim:rgb(var(--shade) / .22);
@@ -446,15 +470,122 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .idea-row{display:flex;align-items:center;gap:calc(var(--u) * 2)}
 .idea-input{
-  flex:1;min-width:0;height:var(--tap);
+  width:100%;height:var(--tap);
   padding:0 calc(var(--u) * 4);
-  border:var(--hair);border-radius:var(--pill);
+  border:0;border-radius:var(--pill);
   background:var(--paper);color:var(--ink);
   font:var(--type-input);
+  position:relative;
 }
 .idea-input::placeholder{color:var(--mute);opacity:1}
 .idea-note{margin:0;color:var(--mute);max-width:var(--measure)}   /* as a sheet's note */
+.idea-group{display:grid;gap:calc(var(--u) * 2)}
 .idea-chips{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 4) calc(var(--u) * 2)}   /* rows far enough apart that the chips' taller tap areas meet without overlapping */
+
+/* The field's light: a ring of colours round it that turns slowly, a soft glow of the same behind it. Each thing you do
+   to it moves it its own way: a pointer over it brightens it, a press pulses it, typing kicks the colours round a little
+   (a different way each time, from the page), sending flares it, and focus makes it breathe. */
+@property --spin{syntax:'<angle>';inherits:true;initial-value:0deg}
+@property --kick{syntax:'<angle>';inherits:true;initial-value:0deg}
+.idea-field{
+  --glow-lo:.35;--glow-hi:.7;
+  flex:1;min-width:0;position:relative;isolation:isolate;
+  border-radius:var(--pill);
+  transition:--kick var(--slow) var(--ease-out);
+  animation:glow-turn var(--glow-turn) linear infinite;
+}
+.idea-field::before,.idea-field::after{
+  content:"";position:absolute;inset:calc(var(--hair-w) * -2);z-index:-1;
+  border-radius:inherit;
+  background:conic-gradient(from calc(var(--spin) + var(--kick)), var(--glow-1), var(--glow-2), var(--glow-3), var(--glow-4), var(--glow-5), var(--glow-1));
+  pointer-events:none;
+}
+.idea-field::after{                                  /* the glow: the same colours, soft, round the ring */
+  inset:calc(var(--u) * -.5);
+  filter:blur(var(--glow-blur));
+  opacity:var(--glow-lo);
+  transition:opacity var(--quick) ease,filter var(--quick) ease;
+}
+.idea-field:hover::after{opacity:var(--glow-hi);filter:blur(calc(var(--glow-blur) * 1.5))}
+.idea-field:focus-within::after{opacity:var(--glow-hi);animation:glow-breathe var(--idle) ease-in-out infinite}   /* focus: brighter, breathing (and brighter alone, with motion off) */
+.idea-field.is-pressed::after{animation:glow-press var(--slow) var(--ease-out)}
+.idea-field.is-typing::after{opacity:var(--glow-hi)}
+.idea-field.is-sent::after{animation:glow-send var(--fall) var(--ease-out)}
+.idea-field.is-sent{animation-duration:calc(var(--glow-turn) / 8)}   /* the colours spin round fast as it goes */
+.idea-input:focus-visible{outline:none}
+
+/* The chips: an icon each, and a touch of what it brings, played over it when a pointer comes or it is focused, and
+   kept going, quietly, while it is the one chosen (ink, as the one action). Nothing here moves under reduced motion. */
+.idea-chip > svg{transform-origin:50% 50%}
+.idea-chip .fx{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;opacity:0;transition:opacity var(--quick) ease}
+.idea-chip .fx i{position:absolute}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped) .fx{opacity:1}
+.idea-chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.idea-chip.is-tapped .fx::after{
+  content:"";position:absolute;left:50%;top:50%;width:calc(var(--u) * 10);height:calc(var(--u) * 10);margin:calc(var(--u) * -5);
+  border-radius:50%;background:currentColor;animation:fx-tap var(--slow) var(--ease-out) forwards;
+}
+/* sunny: the sun glows behind its icon, its rays turning */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="clear"] .fx i:first-child{left:calc(var(--u) * 1);top:calc(var(--u) * 1);width:calc(var(--u) * 6);height:calc(var(--u) * 6);border-radius:50%;background:radial-gradient(var(--fx-sun), transparent 70%);animation:fx-glow var(--idle) ease-in-out infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="clear"] .ray{transform-origin:7px 7px;transform-box:view-box;animation:fx-spin var(--idle) linear infinite}
+/* cloudy: a cloud's shadow passes over, the cloud drifts */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="cloudy"] .fx i:first-child{top:15%;bottom:15%;width:45%;border-radius:var(--pill);background:radial-gradient(var(--fx-cloud), transparent 70%);animation:fx-drift calc(var(--drift) * 1.4) linear infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="cloudy"] > svg{animation:fx-sway var(--idle) ease-in-out infinite}
+/* rain: thin streaks falling through it */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="rain"] .fx i{top:0;width:var(--hair-w);height:calc(var(--u) * 2);border-radius:var(--pill);background:var(--fx-rain);animation:fx-fall var(--fall) linear infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="rain"] .fx i:nth-child(1){left:30%}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="rain"] .fx i:nth-child(2){left:58%;animation-delay:calc(var(--fall) / -3)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="rain"] .fx i:nth-child(3){left:84%;animation-delay:calc(var(--fall) / -1.5)}
+/* storm: two flashes, the icon jolted by them */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="storm"] .fx i:first-child{inset:0;background:var(--fx-storm);animation:fx-flash var(--idle) linear infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="storm"] > svg{animation:fx-jolt var(--idle) linear infinite}
+/* snow: flakes come down from the top and settle: one across the middle, two at the right falling a little way */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i{top:calc(var(--u) * 1);width:3px;height:3px;border-radius:50%;background:var(--fx-snow);animation:fx-flake var(--drift) ease-out infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i:nth-child(1){left:45%;--sway:-2px;animation-name:fx-down;animation-duration:calc(var(--drift) * 1.3)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i:nth-child(2){right:22%;animation-delay:calc(var(--drift) * -0.33)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="snow"] .fx i:nth-child(3){right:10%;top:calc(var(--u) * 1.5);--sway:-1px;animation-delay:calc(var(--drift) * -0.67)}
+/* fog: soft bands drifting across */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="fog"] .fx i{left:0;height:var(--u);width:60%;border-radius:var(--pill);background:linear-gradient(90deg, transparent, var(--fx-fog), transparent);animation:fx-drift calc(var(--drift) * 1.6) linear infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="fog"] .fx i:nth-child(1){top:30%}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="fog"] .fx i:nth-child(2){top:58%;animation-delay:calc(var(--drift) * -0.79)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="fog"] > svg{animation:fx-sway calc(var(--idle) * 1.3) ease-in-out infinite}
+/* sunrise: warm light comes up from below, the sun's arrow lifts */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="sunrise"] .fx i:first-child{inset:0;background:linear-gradient(transparent 40%, var(--fx-dawn));opacity:.35;animation:fx-rise var(--idle) var(--ease-out) infinite alternate}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="sunrise"] .arrow{animation:fx-up var(--loop) ease-in-out infinite}
+/* midday: the sun high and glowing, its rays turning */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="noon"] .fx i:first-child{left:calc(var(--u) * 1);top:0;width:calc(var(--u) * 6);height:calc(var(--u) * 5);border-radius:50%;background:radial-gradient(var(--fx-sun), transparent 70%);animation:fx-glow var(--idle) ease-in-out infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="noon"] .ray{transform-origin:7px 5.4px;transform-box:view-box;animation:fx-spin var(--idle) linear infinite}
+/* sunset: the light goes down, warm, the arrow dips */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="sunset"] .fx i:first-child{inset:0;background:linear-gradient(var(--fx-dusk), transparent 60%);opacity:.35;animation:fx-sink var(--idle) var(--ease-out) infinite alternate}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="sunset"] .arrow{animation:fx-dip var(--loop) ease-in-out infinite}
+/* night: two small stars come out, the moon rocks */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="night"] .fx i{width:3px;height:3px;border-radius:50%;background:var(--fx-star);animation:fx-twinkle var(--drift) ease-in-out infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="night"] .fx i:nth-child(1){right:22%;top:22%}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="night"] .fx i:nth-child(2){right:10%;top:58%;animation-delay:calc(var(--drift) * -0.46)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="night"] .fx i:nth-child(3){inset:0;width:auto;height:auto;border-radius:0;background:var(--fx-night);opacity:.12;animation:none}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="night"] > svg{animation:fx-rock calc(var(--idle) * 1.2) ease-in-out infinite}
+/* an hour of its own (typed): the clock's hand goes round */
+#ideaHour:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped) .hand{transform-origin:7px 7px;transform-box:view-box;animation:fx-hand calc(var(--idle) * 1.5) linear infinite}
+/* forest: the tree sways, a leaf comes down */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="forest"] > svg{transform-origin:50% 100%;animation:fx-tree var(--idle) ease-in-out infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="forest"] .fx i{top:0;width:3px;height:3px;border-radius:50% 0;background:var(--fx-leaf);animation:fx-down calc(var(--drift) * 1.2) ease-in infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="forest"] .fx i:nth-child(1){left:35%}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="forest"] .fx i:nth-child(2){left:75%;--sway:-6px;animation-delay:calc(var(--drift) * -0.54)}
+/* japan: petals drift down across it */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] .fx i{top:0;width:4px;height:3px;border-radius:50% 50% 50% 0;background:var(--fx-petal);animation:fx-down var(--drift) ease-in infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] .fx i:nth-child(1){left:25%}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] .fx i:nth-child(2){left:55%;--sway:8px;animation-delay:calc(var(--drift) * -0.38)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] .fx i:nth-child(3){left:80%;--sway:-4px;animation-delay:calc(var(--drift) * -0.71)}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="japan"] > svg{animation:fx-spin calc(var(--idle) * 2) linear infinite}
+/* ocean: a wave runs along its foot, the icon rides it */
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="ocean"] .fx i:first-child{left:0;right:0;bottom:0;height:calc(var(--u) * 1.5);opacity:.45;
+  background:radial-gradient(circle at 50% 100%, var(--fx-sea) 45%, transparent 50%) 0 0 / calc(var(--u) * 6) 100% repeat-x;animation:fx-wave var(--loop) linear infinite}
+.idea-chip:is(:hover,:focus-visible,[aria-pressed="true"],.is-tapped)[data-idea="ocean"] > svg{animation:fx-ride var(--loop) ease-in-out infinite}
+/* a place on its way: how far, along the chip's foot */
+.idea-chip.is-going::before{
+  content:"";position:absolute;left:calc(var(--u) * 3);right:calc(var(--u) * 3);bottom:var(--u);height:var(--hair-w);
+  background:currentColor;opacity:.7;transform:scaleX(var(--k, 0));transform-origin:0 50%;transition:transform var(--slow) linear;
+}
 
 /* ---------- car tags ---------- */
 .tag{
@@ -627,6 +758,30 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @keyframes count-in{from{scale:var(--count-from);opacity:0}}
 @keyframes turn{to{transform:rotate(360deg)}}
 @keyframes nudge{0%,70%,100%{transform:none}85%{transform:translateX(var(--u))}}
+@keyframes fx-fall{from{transform:translateY(calc(var(--u) * -3))}to{transform:translateY(calc(var(--u) * 9))}}
+@keyframes fx-flake{0%{transform:translate(0, calc(var(--u) * -2));opacity:0}25%{opacity:1}100%{transform:translate(var(--sway, 2px), var(--u));opacity:0}}
+@keyframes fx-down{0%{transform:translate(0, calc(var(--u) * -2)) rotate(0);opacity:0}20%{opacity:1}100%{transform:translate(var(--sway, 6px), calc(var(--u) * 9)) rotate(160deg);opacity:0}}
+@keyframes fx-flash{0%,30%,48%,100%{opacity:0}34%,52%{opacity:.5}}
+@keyframes fx-jolt{0%,30%,48%,100%{transform:none}34%{transform:translate(-.5px, .5px)}52%{transform:translate(.5px, 0)}}
+@keyframes fx-drift{from{transform:translateX(-110%)}to{transform:translateX(260%)}}
+@keyframes fx-sway{0%,100%{transform:translateX(0)}50%{transform:translateX(var(--u))}}
+@keyframes fx-glow{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:.6;transform:scale(1.1)}}
+@keyframes fx-spin{to{transform:rotate(90deg)}}
+@keyframes fx-rise{from{transform:translateY(100%)}to{transform:translateY(20%)}}
+@keyframes fx-sink{from{transform:translateY(-100%)}to{transform:translateY(-20%)}}
+@keyframes fx-up{0%,100%{transform:none}50%{transform:translateY(-1.5px)}}
+@keyframes fx-dip{0%,100%{transform:none}50%{transform:translateY(1.5px)}}
+@keyframes fx-twinkle{0%,100%{opacity:0;transform:scale(.4)}50%{opacity:1;transform:scale(1)}}
+@keyframes fx-rock{0%,100%{transform:none}25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}
+@keyframes fx-tree{0%,100%{transform:none}25%{transform:rotate(-5deg)}75%{transform:rotate(5deg)}}
+@keyframes fx-wave{from{background-position-x:0}to{background-position-x:calc(var(--u) * 6)}}
+@keyframes fx-ride{0%,100%{transform:none}50%{transform:translateX(1px) translateY(-.5px)}}
+@keyframes fx-hand{to{transform:rotate(360deg)}}
+@keyframes fx-tap{from{opacity:.5;transform:scale(.6)}to{opacity:0;transform:scale(1.4)}}
+@keyframes glow-turn{to{--spin:360deg}}
+@keyframes glow-breathe{0%,100%{opacity:var(--glow-lo)}50%{opacity:var(--glow-hi)}}
+@keyframes glow-press{from{transform:scale(.97);opacity:.95}to{transform:scale(1.04);opacity:var(--glow-lo)}}
+@keyframes glow-send{0%{opacity:1;transform:scale(1)}40%{opacity:1;transform:scale(1.08)}100%{opacity:var(--glow-lo);transform:scale(1)}}
 @keyframes trace{0%{stroke-dashoffset:1;opacity:0}12%{opacity:var(--dim)}70%{stroke-dashoffset:0;opacity:var(--dim)}100%{stroke-dashoffset:0;opacity:0}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none !important;transition:none !important}
