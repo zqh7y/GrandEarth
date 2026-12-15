@@ -70,6 +70,7 @@
   --type-strong:700 var(--t-value)/1 var(--font-body);
   --type-note:500 var(--t-body)/1.4 var(--font-body);
   --type-meta:400 var(--t-small)/1 var(--font-body);
+  --type-input:500 var(--t-value)/1.2 var(--font-body);
   --ls-tight:-.01em;
   --ls-text:.01em;
   --ls-mono:.04em;
@@ -433,6 +434,29 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   content:"";position:absolute;left:0;top:calc(var(--u) * 3);bottom:calc(var(--u) * 3);
   border-left:var(--hair);
 }
+
+/* ---------- the idea box: over the foot of the screen, a glass card of its own ---------- */
+.idea-bar{
+  position:absolute;z-index:4;
+  left:var(--edge);right:var(--edge);bottom:max(var(--edge), env(safe-area-inset-bottom));
+  margin:0;padding:calc(var(--u) * 3) var(--card-pad) calc(var(--u) * 4);
+  display:grid;gap:calc(var(--u) * 3);
+  transform-origin:50% 100%;
+  animation:pane-in var(--quick) var(--ease-out);
+}
+.idea-row{display:flex;align-items:center;gap:calc(var(--u) * 2)}
+.idea-input{
+  flex:1;min-width:0;height:var(--tap);
+  padding:0 calc(var(--u) * 4);
+  border:var(--hair);border-radius:var(--pill);
+  background:var(--paper);color:var(--ink);
+  font:var(--type-input);
+}
+.idea-input::placeholder{color:var(--mute);opacity:1}
+.idea-note{margin:0;color:var(--mute)}                /* as a sheet's note */
+.idea-note b{font-weight:600;color:var(--ink)}
+.idea-chips{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 2)}
+.stage.is-night .idea-input{color-scheme:dark}
 
 /* ---------- car tags ---------- */
 .tag{

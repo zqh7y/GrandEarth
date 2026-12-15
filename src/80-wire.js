@@ -417,7 +417,7 @@ function goAside(on) {
   frame.classList.toggle('is-away', on);
   stage.inert = on;
   space.inert = !on;
-  if (on) winPane.focus({ preventScroll: true });
+  if (on) { if (!ideaBar.hidden) openIdeas(false, false); winPane.focus({ preventScroll: true }); }
   else canvas.focus({ preventScroll: true });
   blip(on ? 620 : 520, 0.06);
 }
@@ -553,3 +553,43 @@ setGrab.addEventListener('keydown', (e) => {
   const next = { x: clamp(place.x + step[0], 0, PLACE.xs.length - 1), y: clamp(place.y + step[1], 0, PLACE.ys.length - 1) };
   if (next.x !== place.x || next.y !== place.y) putPlace(next, true);
 });
+
+// ---------- the idea box ----------
+// The sparkle in the top bar opens it over the foot of the screen. Type anything: it is read (readIdea) as the nearest
+// disaster the planet has, and said back in the game's words, so you see how it was taken; "stop" calms it all. The
+// chips under it start one at a tap. It works on the first screen and in a race; sent, it closes so you can watch.
+const ideaBtn = $('#ideaBtn'), ideaBar = $('#ideaBar'), ideaText = $('#ideaText'), ideaNote = $('#ideaNote');
+const IDEA_NOTE = ideaNote.textContent;
+let ideaShut = 0;
+if (!view) ideaBtn.hidden = true;
+function openIdeas(on, focusBack) {
+  clearTimeout(ideaShut);
+  ideaBar.hidden = !on;
+  ideaBtn.setAttribute('aria-expanded', String(on));
+  if (on) { ideaNote.textContent = IDEA_NOTE; ideaText.value = ''; ideaText.focus({ preventScroll: true }); }
+  else { ideaText.blur(); if (focusBack) ideaBtn.focus({ preventScroll: true }); }
+}
+function ideaSaid(text) {                     // the note under the field, the line at the top, and the screen reader
+  ideaNote.textContent = text;
+  say(text);
+  live.textContent = text;
+}
+function runIdea(id, power, said) {
+  if (!view || !view.hazard(id, power)) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
+  blip(300, 0.12);
+  ideaSaid(said);
+  ideaShut = setTimeout(() => openIdeas(false, false), 700);   // a moment to read how it was taken, then out of the way
+}
+ideaBtn.addEventListener('click', () => openIdeas(ideaBar.hidden, false));
+ideaBar.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const typed = ideaText.value.trim(), r = readIdea(typed);
+  if (r.stop) { if (view) view.calm(); ideaSaid('All calm again.'); ideaShut = setTimeout(() => openIdeas(false, false), 700); return; }
+  if (r.none) { ideaNote.textContent = typed ? 'Not on the planet yet. Try one of these:' : IDEA_NOTE; ideaText.select(); return; }
+  runIdea(r.id, r.power, (r.sure ? '' : 'Closest I have: ') + r.said + (typed.toLowerCase() === r.said.toLowerCase() ? '' : ' (from “' + typed.slice(0, 40) + '”)'));
+});
+ideaBar.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-idea]');
+  if (b) runIdea(b.dataset.idea, 1, IDEAS.find((d) => d.id === b.dataset.idea).name);
+});
+ideaBar.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openIdeas(false, true); } });

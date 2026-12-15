@@ -91,6 +91,7 @@
   --type-strong:700 var(--t-value)/1 var(--font-body);
   --type-note:500 var(--t-body)/1.4 var(--font-body);
   --type-meta:400 var(--t-small)/1 var(--font-body);
+  --type-input:500 var(--t-value)/1.2 var(--font-body);
   --ls-tight:-.01em;
   --ls-text:.01em;
   --ls-mono:.04em;
@@ -455,6 +456,29 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   border-left:var(--hair);
 }
 
+/* ---------- the idea box: over the foot of the screen, a glass card of its own ---------- */
+.idea-bar{
+  position:absolute;z-index:4;
+  left:var(--edge);right:var(--edge);bottom:max(var(--edge), env(safe-area-inset-bottom));
+  margin:0;padding:calc(var(--u) * 3) var(--card-pad) calc(var(--u) * 4);
+  display:grid;gap:calc(var(--u) * 3);
+  transform-origin:50% 100%;
+  animation:pane-in var(--quick) var(--ease-out);
+}
+.idea-row{display:flex;align-items:center;gap:calc(var(--u) * 2)}
+.idea-input{
+  flex:1;min-width:0;height:var(--tap);
+  padding:0 calc(var(--u) * 4);
+  border:var(--hair);border-radius:var(--pill);
+  background:var(--paper);color:var(--ink);
+  font:var(--type-input);
+}
+.idea-input::placeholder{color:var(--mute);opacity:1}
+.idea-note{margin:0;color:var(--mute)}                /* as a sheet's note */
+.idea-note b{font-weight:600;color:var(--ink)}
+.idea-chips{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 2)}
+.stage.is-night .idea-input{color-scheme:dark}
+
 /* ---------- car tags ---------- */
 .tag{
   position:absolute;left:0;top:0;z-index:2;
@@ -649,6 +673,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       <button class="icon-btn" id="pause" type="button" aria-label="Pause" hidden>
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7.5 5.5v9"/><path d="M12.5 5.5v9"/></svg>
       </button>
+      <button class="icon-btn" id="ideaBtn" type="button" aria-expanded="false" aria-controls="ideaBar" aria-label="Ideas: type a disaster">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8.5 3.5l1.4 3.9 3.9 1.4-3.9 1.4-1.4 3.9-1.4-3.9-3.9-1.4 3.9-1.4z"/><path d="M14.8 11.8l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z"/>
+        </svg>
+      </button>
       <button class="icon-btn" id="draw" type="button" aria-pressed="false" aria-label="Drawing is off. Draw a road">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4.5 15.5l.9-3.6 8.2-8.2a1.9 1.9 0 0 1 2.7 2.7l-8.2 8.2z"/><path d="M12.4 4.9l2.7 2.7"/>
@@ -693,6 +722,25 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       <h2 class="planet-name" id="planetName">Planet</h2>
     </section>
   </main>
+
+  <!-- The idea box: type a disaster (or anything near one) and it happens on the planet, read back in the game's words -->
+  <form class="idea-bar glass" id="ideaBar" autocomplete="off" hidden>
+    <div class="idea-row">
+      <label class="sr-only" for="ideaText">Your idea</label>
+      <input class="idea-input" id="ideaText" type="text" maxlength="80" enterkeyhint="go" spellcheck="false" placeholder="Type an idea: meteors, lava…" aria-describedby="ideaNote">
+      <button class="icon-btn" id="ideaGo" type="submit" aria-label="Make it happen">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h11"/><path d="M11 6l4 4-4 4"/></svg>
+      </button>
+    </div>
+    <p class="idea-note" id="ideaNote">Anything goes: it is read as the nearest of these.</p>
+    <div class="idea-chips" role="group" aria-label="Disasters">
+      <button class="chip-btn is-text" type="button" data-idea="meteors">Meteors</button>
+      <button class="chip-btn is-text" type="button" data-idea="tornado">Tornado</button>
+      <button class="chip-btn is-text" type="button" data-idea="quake">Earthquake</button>
+      <button class="chip-btn is-text" type="button" data-idea="volcano">Volcano</button>
+      <button class="chip-btn is-text" type="button" data-idea="storm">Storm</button>
+    </div>
+  </form>
 
 
   <div class="tag is-you" id="tagYou" aria-hidden="true"><i></i>YOU</div>
@@ -836,6 +884,22 @@ const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
 // front `ahead` steep and `behind` long (along the front's direction); the land round the road's strip sinks over `sink`
 // of the way behind it. The sea stays `stay` seconds, then draws back the same way with a lower wave (`back` of the height).
 const OCEAN = { deep: 0.62, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, sink: 0.07, stay: 60, back: 0.4 };
+
+// Disasters, called up from the idea box. Each runs `secs` (times its power's share, `power` 0.6 small to 1.6 huge),
+// near your car (ahead of it in a race; on the face in view on the first screen), and takes itself away. Angles over
+// the ball in radians; sizes and heights in scene units; knocks as a share of the road's top speed. At most `most`
+// at once: one more ends the oldest. On the first screen the tall ones (tornado, volcano) stand where the ground is
+// `screen` of the way up the picture (-1 bottom, 1 top), so they are seen from the side; the storm's clouds keep `ring`
+// (radians) out from you in a race, where they would stand in the way, and the quake sends out a ring of dust every
+// `wave` seconds, `ring` its seconds and reach.
+const HAZARD = {
+  most: 3, shake: 0.02, wet: 0.72, dark: 0.5,
+  meteors: { secs: 16, every: 0.45, spread: 0.26, high: 1.4, fall: 1.1, size: [0.026, 0.046], reach: 0.05, knock: 0.9, spin: 3, scorch: 0.045, fade: 14 },
+  tornado: { secs: 22, tall: 0.6, foot: 0.016, top: 0.15, screen: 0.3, speed: 0.035, turn: 0.9, reach: 0.07, pull: 0.8, spin: 5, grow: 1.5 },
+  quake: { secs: 9, ramp: 1.2, end: 2.5, every: 0.22, jolt: 0.5, spin: 2.2, grip: 0.45, cracks: 7, fade: 8, wave: 1.6, ring: [1.1, 0.28] },
+  volcano: { secs: 26, wide: 0.2, tall: 0.2, screen: 0.25, flows: 5, rise: 2.5, sink: 3, every: 0.16, throw: [0.55, 1.0], side: 0.32, fall: 1.6, reach: 0.035, knock: 0.7, spin: 2.5, splat: 0.03, cool: 7, away: [0.11, 0.2] },
+  storm: { secs: 26, clouds: 9, high: 0.36, spread: 0.24, ring: [0.28, 0.5], rain: 420, every: [1.2, 2.8], near: 0.3, reach: 0.04, knock: 1, spin: 4.5, bolt: 0.28 }
+};
 // The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
 // `width` of the way across (along the front's direction, -1 to 1), a little early or late by up to `ragged` of that,
@@ -3382,6 +3446,7 @@ function tone(freq, dur, level) {
   } catch (e) {}
 }
 function blip(freq, dur) { wakeAudio(); tone(freq, dur, 0.05); }
+function rumble(freq, dur, level) { tone(freq, dur, level); }   // the disasters' sounds (the view has a `tone` of its own: its colours)
 
 /* ---------- the words on the screen ---------- */
 function renderInfo() {
@@ -3559,6 +3624,89 @@ function closeSheet(quiet) {     // quiet: a button of the sheet closed it, and 
   if (quiet !== true && def.dismiss) def.dismiss();
 }
 
+
+/* ---------- the idea box: what you type, read as the nearest thing the planet can do ----------
+   It runs on the phone, with no connection: each thing the game can do has its words, strong and weak ones (a few
+   in Russian too), and what you type is weighed against them, a slip of a letter or two forgiven. Words of size make
+   it bigger or smaller. What it settles on is said back in the game's own words, so you see how it was read. */
+const IDEAS = [
+  { id: 'meteors', name: 'Meteor shower',
+    strong: ['meteor', 'meteors', 'meteorite', 'asteroid', 'comet', 'fireball', 'shooting star', 'space rock', 'armageddon', 'impact', 'метеор', 'метеорит', 'астероид', 'комета'],
+    weak: { sky: 0.6, space: 0.9, star: 0.7, stars: 0.7, falling: 0.6, fall: 0.6, rock: 0.6, rocks: 0.7, crater: 1, fire: 0.3, rain: 0.2, hit: 0.3, небо: 0.6, космос: 0.9, камни: 0.6 } },
+  { id: 'tornado', name: 'Tornado',
+    strong: ['tornado', 'twister', 'whirlwind', 'cyclone', 'hurricane', 'typhoon', 'vortex', 'funnel', 'dust devil', 'торнадо', 'смерч', 'ураган', 'вихрь', 'циклон'],
+    weak: { wind: 1.2, windy: 1.2, spin: 0.7, spinning: 0.8, swirl: 1, blow: 0.8, gust: 1, air: 0.4, suck: 0.7, ветер: 1.2 } },
+  { id: 'quake', name: 'Earthquake',
+    strong: ['earthquake', 'quake', 'tremor', 'seismic', 'aftershock', 'shake', 'shaking', 'землетрясение', 'тряска', 'трясет'],
+    weak: { ground: 0.7, crack: 1, cracks: 1, split: 0.7, rumble: 1, shake: 1.4, shaky: 1.2, wobble: 0.8, earth: 0.5, fault: 0.8, земля: 0.7, трещина: 1 } },
+  { id: 'volcano', name: 'Volcano',
+    strong: ['volcano', 'volcanic', 'eruption', 'erupt', 'erupting', 'lava', 'magma', 'вулкан', 'лава', 'извержение', 'магма'],
+    weak: { mountain: 0.8, hot: 0.5, fire: 0.6, burn: 0.5, burning: 0.5, ash: 1, smoke: 0.5, molten: 1, explode: 0.4, explosion: 0.4, огонь: 0.6, гора: 0.8 } },
+  { id: 'storm', name: 'Thunderstorm',
+    strong: ['thunderstorm', 'thunder', 'lightning', 'lighting', 'storm', 'stormy', 'bolt', 'гроза', 'молния', 'гром', 'шторм', 'буря'],
+    weak: { rain: 1.1, raining: 1.1, rainy: 1.1, cloud: 0.9, clouds: 0.9, dark: 0.4, flash: 0.7, electric: 1, zap: 1, wet: 0.7, water: 0.5, flood: 0.7, tsunami: 0.7, wave: 0.5, snow: 0.7, blizzard: 0.8, hail: 0.9, ice: 0.4, дождь: 1.1, тучи: 0.9, вода: 0.4 } }
+];
+const IDEA_SIZE = {
+  big: ['big', 'huge', 'giant', 'massive', 'mega', 'large', 'enormous', 'insane', 'crazy', 'extreme', 'strong', 'heavy', 'lots', 'many', 'super', 'monster', 'apocalypse', 'biggest', 'ultra', 'max', 'большой', 'огромный', 'много', 'сильный'],
+  small: ['small', 'tiny', 'little', 'mini', 'light', 'weak', 'gentle', 'few', 'baby', 'soft', 'маленький', 'слабый', 'немного']
+};
+const IDEA_STOP = ['stop', 'calm', 'clear', 'end', 'enough', 'cancel', 'peace', 'nothing', 'no more', 'стоп', 'хватит', 'тихо'];
+// how far apart two words are: the fewest letters put in, taken out, changed or swapped with the next to make one
+// the other (past `most`, it stops counting)
+function editGap(a, b, most) {
+  if (Math.abs(a.length - b.length) > most) return most + 1;
+  let back = null, prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let low = i;
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (back && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], back[j - 2] + 1);
+      low = Math.min(low, row[j]);
+    }
+    if (low > most) return most + 1;
+    back = prev; prev = row;
+  }
+  return prev[b.length];
+}
+// how well one typed word stands for a word of ours: 1 the same, less for a stem or a slip, 0 not at all
+function wordFit(w, k) {
+  if (w === k) return 1;
+  if (k.length >= 4 && (w.startsWith(k) || (w.length >= k.length - 2 && k.startsWith(w)))) return 0.8;   // meteors, meteo; not fire for fireball
+  const most = k.length >= 8 ? 2 : k.length >= 4 ? 1 : 0;
+  return most && editGap(w, k, most) <= most ? 0.7 : 0;
+}
+// What a line of typing asks for: { id, name, power, said } for the nearest thing, { stop: true } to calm it all, or
+// { none: true } when nothing comes near.
+function readIdea(text) {
+  const clean = String(text || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return { none: true };
+  const words = clean.split(' ');
+  const has = (k) => k.includes(' ') ? (' ' + clean + ' ').includes(' ' + k + ' ') : words.some((w) => w === k);
+  if (IDEA_STOP.some(has)) return { stop: true };          // "stop", "no more meteors": all of it calms
+  let best = null;
+  for (const d of IDEAS) {
+    let score = 0;
+    for (const k of d.strong) {
+      if (k.includes(' ')) { if (has(k)) score += 3; continue; }
+      let fit = 0;
+      for (const w of words) fit = Math.max(fit, wordFit(w, k));
+      score += fit * 2.5;
+    }
+    for (const [k, wt] of Object.entries(d.weak)) {
+      let fit = 0;
+      for (const w of words) fit = Math.max(fit, w === k ? 1 : k.length >= 4 && (w.startsWith(k) || (w.length >= k.length - 2 && k.startsWith(w))) ? 0.8 : 0);
+      score += fit * wt;
+    }
+    if (!best || score > best.score) best = { d, score };
+  }
+  if (!best || best.score < 0.6) return { none: true };
+  const size = (list) => words.some((w) => list.some((k) => w === k || (k.length >= 5 && editGap(w, k, 1) <= 1)));   // whole words: not light in lightning
+  const more = size(IDEA_SIZE.big), less = size(IDEA_SIZE.small);
+  const power = more && !less ? 1.5 : less && !more ? 0.65 : 1;
+  const said = (power > 1 ? 'Huge ' : power < 1 ? 'Small ' : '') + (power === 1 ? best.d.name : best.d.name.toLowerCase());
+  return { id: best.d.id, name: best.d.name, power, said, sure: best.score >= 2 };
+}
 /* ---------- the 3D view ---------- */
 function initView() {
   const T3 = window.THREE;
@@ -3979,6 +4127,8 @@ function initView() {
   }).translate(0, 0, -(width - bevel * 2) / 2).rotateY(-Math.PI / 2);
   const glassTint = lin(SCENE.window), doorTint = lin(SCENE.door);
 
+  // a cloud: five puffs of geo.puff (where each sits, and its stretch), shared by the sky's clouds and the storm's
+  const CLOUD_PUFFS = [[0, 0, 0, 1.3, 0.75, 1.05], [-0.075, -0.01, 0.01, 0.95, 0.6, 0.85], [0.08, -0.012, 0.012, 1.05, 0.62, 0.9], [0.03, 0.012, -0.03, 0.9, 0.6, 0.8], [-0.03, 0.014, 0.03, 0.8, 0.55, 0.75]];
   const geo = {
     roof: join([
       shade(new T3.ExtrudeGeometry(outline([[-0.64, 0], [0.64, 0], [0, 0.72]]), { depth: 1.16, bevelEnabled: false }).translate(0, 0, -0.58), 0.84, 1.06),
@@ -5829,7 +5979,7 @@ function initView() {
     for (const c of data.clouds) {
       const pivot = new T3.Group(), cloud = new T3.Group(), own = mat.cloud.clone();
       veils.push({ obj: cloud, mat: own });
-      [[0, 0, 0, 1.3, 0.75, 1.05], [-0.075, -0.01, 0.01, 0.95, 0.6, 0.85], [0.08, -0.012, 0.012, 1.05, 0.62, 0.9], [0.03, 0.012, -0.03, 0.9, 0.6, 0.8], [-0.03, 0.014, 0.03, 0.8, 0.55, 0.75]].forEach(([x, y, z, sx, sy, sz]) => {
+      CLOUD_PUFFS.forEach(([x, y, z, sx, sy, sz]) => {
         const puff = shadowed(new T3.Mesh(geo.puff, own), true, false);
         puff.position.set(x, y, z); puff.scale.set(sx, sy, sz); cloud.add(puff);
       });
@@ -5994,6 +6144,7 @@ function initView() {
 
   const qPrev = new T3.Quaternion();
   function showPlanet(data, bare) {            // bare: land only, ready for the AI to build on
+    hzClear();
     morphDrop();
     if (world) {
       globe.remove(world);
@@ -7203,7 +7354,7 @@ function initView() {
     if (o.boostFor > 0) { o.boostFor -= h; tp *= 1 + o.boost; }
     if (over > 0) tp *= DRIVE.rough;
     const n = Math.ceil(h * CAR.steps - 1e-6), dt = h / n;
-    for (let k = 0; k < n; k++) { carStep(c, dt, steer, brake, hand, tp, over > 0 ? CAR.grass : 1); carMove(o, dt); }
+    for (let k = 0; k < n; k++) { carStep(c, dt, steer, brake, hand, tp, (over > 0 ? CAR.grass : 1) * hz.grip); carMove(o, dt); }
     locateOn(o, st);
     const blow = wall ? carWalls(o, st.B[o.i], wall) : 0;
     o.v = Math.hypot(c.vx, c.vy);
@@ -7291,7 +7442,7 @@ function initView() {
     if (pl.boostFor > 0) { pl.boostFor -= h; top *= 1 + pl.boost; }
     if (over > 0) { top *= DRIVE.rough; if (!pl.off) tell('off'); pl.off += h; } else pl.off = 0;
     const n = Math.ceil(h * CAR.steps - 1e-6), dt = h / n;
-    for (let k = 0; k < n; k++) { carStep(c, dt, steer, brake, hand, top, over > 0 ? CAR.grass : 1); carMove(pl, dt); }
+    for (let k = 0; k < n; k++) { carStep(c, dt, steer, brake, hand, top, (over > 0 ? CAR.grass : 1) * hz.grip); carMove(pl, dt); }
     locate();
     if (wall) {
       const blow = carWalls(pl, st.B[pl.i], wall);
@@ -7708,6 +7859,494 @@ function initView() {
         [nn.x * 0.04 + jitter(0.025), nn.y * 0.04 + jitter(0.025), nn.z * 0.04 + jitter(0.025)], SMOKE, 0.03 + Math.abs(c.slip) * 0.02, 0.8, 1.8, 0, 0.45 * (c === me ? 1 - near * 0.6 : 1));
     }
   }
+  /* ---------- disasters, called up from the idea box ----------
+     Meteors, a tornado, an earthquake, a volcano and a thunderstorm (HAZARD). Each is a few meshes of its own and the
+     shared sparks and smoke, set near your car (ahead of it in a race; on the face in view on the first screen); it
+     runs its time and takes itself away. They reach the cars as well: knocks, pulls and jolts, and a wet or shaking
+     road (hz.grip, under every car's tyres). */
+  const hz = { list: [], grip: 1, shake: 0, kick: 0, dark: 1, darkNow: 1, flash: 0, marks: [] };
+  const hzRoot = new T3.Group();
+  globe.add(hzRoot);
+  const flashLight = new T3.AmbientLight(0xdde8ff, 0);
+  scene.add(flashLight);
+  const sunBase = sun.intensity, hzInv = new T3.Quaternion(), hzV = new T3.Vector3();
+  const FIRE = ['#ffe08a', '#ff9a2e', '#ff5a1a'].map(rgb), ASH = rgb('#5d5753'), DUST = rgb('#b69b7c'), HZ_SPRAY = rgb('#e8f6ff');
+  const HZM = {};                                // shapes and paints, made the first time a disaster needs them
+  function hzKit() {
+    if (HZM.rock) return HZM;
+    HZM.rock = new T3.IcosahedronGeometry(1, 0);
+    HZM.rockMat = std('#4a3426', { emissive: col('#ff6a1a'), emissiveIntensity: 0.9, flatShading: true });
+    HZM.disc = new T3.CircleGeometry(1, 20).rotateX(-Math.PI / 2);          // flat, facing up (local Y)
+    HZM.ball = new T3.SphereGeometry(1, 10, 8);
+    HZM.lava = new T3.MeshBasicMaterial({ color: col('#ff8a2a') });
+    HZM.flow = new T3.MeshBasicMaterial({ color: col('#ff6a1a'), side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+    HZM.bolt = new T3.MeshBasicMaterial({ color: col('#eef4ff'), transparent: true, blending: T3.AdditiveBlending, depthWrite: false });
+    HZM.seg = new T3.CylinderGeometry(1, 1, 1, 5, 1, true).translate(0, 0.5, 0);   // a unit stick from its foot up local Y
+    HZM.box = new T3.BoxGeometry(1, 1, 1);
+    // the funnel: a cone open at both ends, wider up top, in light and dark bands that show it turning
+    const pts = [];
+    for (let i = 0; i <= 12; i++) { const y = i / 12; pts.push(new T3.Vector2(HAZARD.tornado.foot + (HAZARD.tornado.top - HAZARD.tornado.foot) * Math.pow(y, 1.7), y * HAZARD.tornado.tall)); }
+    const f = new T3.LatheGeometry(pts, 18), n = f.attributes.position.count, c = new Float32Array(n * 3), a = lin('#cbc3b6'), b = lin('#938b81');
+    for (let i = 0; i < n; i++) { const band = Math.floor(i / 13) % 2 ? a : b; c.set(band, i * 3); }
+    f.setAttribute('color', new T3.BufferAttribute(c, 3));
+    HZM.funnel = f;
+    HZM.funnelMat = new T3.MeshStandardMaterial({ vertexColors: true, roughness: 1, transparent: true, opacity: 0.82, side: T3.DoubleSide, depthWrite: false });
+    // the volcano: a rough cone, its top cut off for the crater (each column bumped out or in alike all the way round,
+    // so the seam stays shut)
+    const RS = 16, HS = 4;
+    HZM.cone = new T3.CylinderGeometry(0.2, 1, 1, RS, HS).translate(0, 0.5, 0);
+    const cp = HZM.cone.attributes.position, rnd = mulberry32(7), bump = [];
+    for (let i = 0; i < RS * HS; i++) bump.push(1 + (rnd() - 0.5) * 0.18);
+    for (let y = 1; y < HS; y++) for (let x = 0; x <= RS; x++) { const i = y * (RS + 1) + x, k = bump[y * RS + (x % RS)]; cp.setX(i, cp.getX(i) * k); cp.setZ(i, cp.getZ(i) * k); }
+    HZM.cone.computeVertexNormals();
+    HZM.coneMat = std('#4f413b', { flatShading: true });
+    HZM.side = (s, x, t) => {                  // a point on the cone's side: s from the rim (0) to the foot (1), t across column x
+      const f = s * HS, y = Math.min(HS - 1, Math.floor(f)), u = f - y, at = (yy, xx) => new T3.Vector3().fromBufferAttribute(cp, yy * (RS + 1) + xx);
+      const v = at(y, x).lerp(at(y + 1, x), u).lerp(at(y, x + 1).lerp(at(y + 1, x + 1), u), t);
+      v.x *= 1.05; v.z *= 1.05;                // a little proud of it
+      return v;
+    };
+    HZM.columns = RS;
+    return HZM;
+  }
+  function hzFlows(n) {                          // lava running down the cone from the crater: thin strips on its side
+    const K = hzKit(), pos = [], idx = [], steps = 8;
+    for (let k = 0; k < n; k++) {
+      const x = (Math.random() * K.columns) | 0, len = hzRand(0.5, 0.9), w0 = hzRand(0.14, 0.2);
+      for (let i = 0; i <= steps; i++) {
+        const w = w0 * (1 - 0.6 * i / steps), mid = 0.5 + Math.sin(i * 1.3 + k) * 0.1, base = pos.length / 3;
+        const a = K.side(len * i / steps, x, mid - w), b = K.side(len * i / steps, x, mid + w);
+        pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        if (i) idx.push(base - 2, base - 1, base, base - 1, base + 1, base);
+      }
+    }
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    return g;
+  }
+  function hzCloud(paint, size) {                // a dark cloud: the sky's puffs in grey, with a paint of its own so it can thin
+    const g = new T3.Group(), m = std(paint, { roughness: 1, transparent: mode === 'race' });
+    for (const [x, y, z, sx, sy, sz] of CLOUD_PUFFS) {
+      const pf = new T3.Mesh(geo.puff, m);
+      pf.position.set(x, y, z); pf.scale.set(sx, sy, sz);
+      g.add(pf);
+    }
+    g.scale.setScalar(size);
+    g.userData.mat = m;
+    return g;
+  }
+  const hzO = new T3.Vector3(), hzD = new T3.Vector3(), hzE = new T3.Vector3();
+  function hzScreen(ny) {                        // the ground `ny` up the picture (-1 bottom, 1 top), in its middle; none if the planet is not there
+    hzD.set(0, ny, 0.5).unproject(camera).sub(camera.position).normalize();
+    globe.getWorldPosition(hzO).sub(camera.position);
+    const b = hzO.dot(hzD), c2 = hzO.lengthSq() - b * b;
+    if (b <= 0 || c2 > R * R) return null;
+    hzD.multiplyScalar(b - Math.sqrt(R * R - c2)).sub(hzO).applyQuaternion(hzInv.copy(globe.quaternion).invert()).normalize();
+    return [hzD.x, hzD.y, hzD.z];
+  }
+  function hzThin(at) {                          // in a race: how much of something at `at` (in the world) to show; it thins as it comes in front of the view
+    if (mode !== 'race') return 1;
+    hzE.copy(at).normalize();
+    return (1 - smooth(Math.cos(0.9 / R), Math.cos(0.64 / R), hzE.dot(nW))) * smooth(0.25, 0.5, at.distanceTo(camera.position));
+  }
+  const hzRand = (a, b) => a + Math.random() * (b - a);
+  const hzSign = () => (Math.random() < 0.5 ? -1 : 1);
+  const hzPerp = (p) => norm(cross(p, Math.abs(p[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+  function hzAround(c, r) {                      // somewhere within r (radians) of c
+    const t = hzPerp(c), b = cross(c, t), a = Math.random() * TAU, d = r * Math.sqrt(Math.random());
+    return norm(add(c, add(scale(t, Math.cos(a) * d), scale(b, Math.sin(a) * d))));
+  }
+  const hzGap = (a, b) => Math.acos(clamp(dot(a, b), -1, 1));
+  const hzWet = (p) => groundAt(p) < SEA;
+  const hzAt = (p, up = 0, out = new T3.Vector3()) => out.set(p[0], p[1], p[2]).multiplyScalar(R + Math.max(groundAt(p), SEA) + up);
+  const hzCars = () => (mode === 'race' ? [pl, ...rivals] : car.me ? [car, car.me] : []).filter((o) => o && o.p && o.car);
+  function hzFocus(ahead = 0) {                  // where to set one: ahead of your car in a race; else the face in view, toward your car
+    if (mode === 'race') return ahead ? norm(add(pl.p, scale(pl.h, ahead))) : pl.p;
+    hzInv.copy(globe.quaternion).invert();
+    hzV.copy(camera.position).normalize().applyQuaternion(hzInv);
+    const front = [hzV.x, hzV.y, hzV.z], me = car.me && car.me.p;
+    return me && dot(front, me) > 0.8 ? norm(lerp(front, me, 0.5)) : front;
+  }
+  function hzKnock(o, from, reach, push, spin, pull) {   // a car within reach of `from` pushed off it (or, pull, toward it), and turned
+    const d = hzGap(o.p, from);
+    if (d >= reach) return 0;
+    const k = 1 - d / reach, top = cur.vmax || 0.2;
+    let away = sub(o.p, from);
+    away = sub(away, scale(o.p, dot(away, o.p)));
+    const n = Math.hypot(away[0], away[1], away[2]);
+    away = n > 1e-6 ? scale(away, (pull ? -1 : 1) / n) : o.h;
+    const l = cross(o.p, o.h);
+    o.car.vx += dot(away, o.h) * push * top * k;
+    o.car.vy += dot(away, l) * push * top * k;
+    o.car.r += hzSign() * spin * k;
+    return k;
+  }
+  function hzMark(p, size, colour, life, glow) {   // a mark on the ground that fades: a scorch, a splash of lava cooling
+    const m = new T3.Mesh(hzKit().disc, new T3.MeshBasicMaterial({ color: col(colour), transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    surfaceQuat(p, Math.random() * TAU, m.quaternion);
+    hzAt(p, 0.003, m.position);
+    m.scale.set(size * R, 1, size * R * hzRand(0.75, 1));
+    hzRoot.add(m);
+    hz.marks.push({ m, t: 0, life, glow: glow ? col(glow) : null, base: col(colour) });
+  }
+  function hzBurst(p, size, wet) {                // sparks and smoke where something comes down (a spray on the sea)
+    const at = hzAt(p, 0.004), n = p;
+    for (let i = 0; i < 14; i++) emit([at.x, at.y, at.z], [n[0] * hzRand(0.2, 0.6) + jitter(0.3), n[1] * hzRand(0.2, 0.6) + jitter(0.3), n[2] * hzRand(0.2, 0.6) + jitter(0.3)],
+      wet ? HZ_SPRAY : FIRE[i % 3], size * hzRand(0.8, 1.4), hzRand(0.5, 0.9), 0.4, 2.4, 1);
+    for (let i = 0; i < 5; i++) emit([at.x + n[0] * 0.02, at.y + n[1] * 0.02, at.z + n[2] * 0.02], [n[0] * 0.1 + jitter(0.05), n[1] * 0.1 + jitter(0.05), n[2] * 0.1 + jitter(0.05)],
+      wet ? HZ_SPRAY : ASH, size * 1.6, hzRand(1.6, 2.6), 3, 0, wet ? 0.5 : 0.45);
+  }
+
+  // Meteors: rocks on fire come in on a slant from space and land, each a blast that knocks the cars near it away.
+  function hzMeteors(h) {
+    const H = HAZARD.meteors, K = hzKit();
+    h.rocks = []; h.next = 0.1;
+    h.step = (dt) => {
+      if (h.t < h.life - H.fall - 0.5 && (h.next -= dt) <= 0) {
+        h.next = H.every / h.power * hzRand(0.5, 1.5);
+        const hit = hzAround(hzFocus(mode === 'race' ? hzRand(0.04, 0.2) : 0), mode === 'race' ? 0.07 : H.spread);
+        const from = norm(add(hit, scale(hzPerp(hit), hzRand(0.3, 0.5) * hzSign())));
+        const size = hzRand(H.size[0], H.size[1]) * (0.8 + 0.25 * h.power), mesh = new T3.Mesh(K.rock, K.rockMat);
+        mesh.scale.setScalar(size); mesh.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+        const a = new T3.Vector3(from[0], from[1], from[2]).multiplyScalar(R + H.high);
+        mesh.position.copy(a);
+        hzRoot.add(mesh);
+        h.rocks.push({ mesh, a, b: hzAt(hit), p: hit, t: 0, size });
+      }
+      for (const r of h.rocks) {
+        r.t += dt;
+        const k = Math.min(1, r.t / H.fall), q = r.mesh.position;
+        q.lerpVectors(r.a, r.b, k);
+        r.mesh.rotation.x += dt * 4; r.mesh.rotation.z += dt * 3;
+        emit([q.x, q.y, q.z], [jitter(0.04), jitter(0.04), jitter(0.04)], FIRE[(Math.random() * 3) | 0], r.size * 2.4, 0.4, 1.4, 0, 0.95);
+        if (Math.random() < 0.6) emit([q.x, q.y, q.z], [jitter(0.02), jitter(0.02), jitter(0.02)], ASH, r.size * 2, 1.4, 2.5, 0, 0.3);
+        if (k < 1) continue;
+        r.done = true;
+        hzRoot.remove(r.mesh);
+        const wet = hzWet(r.p);
+        hzBurst(r.p, r.size * 1.4, wet);
+        if (!wet) hzMark(r.p, H.scorch * r.size / H.size[1], '#2c231e', H.fade, '#ff7a2a');
+        hz.kick = Math.max(hz.kick, 0.5 * h.power);
+        for (const o of hzCars()) hzKnock(o, r.p, H.reach, H.knock, H.spin);
+        rumble(hzRand(60, 95), 0.45, 0.07);
+      }
+      h.rocks = h.rocks.filter((r) => !r.done);
+      return h.t < h.life || h.rocks.length > 0;
+    };
+    h.end = () => { h.rocks.forEach((r) => hzRoot.remove(r.mesh)); h.rocks = []; };
+  }
+
+  // A tornado: a turning funnel that wanders over the land near you, dust and bits whirling round its foot; a car it
+  // catches is pulled in and spun.
+  function hzTornado(h) {
+    const H = HAZARD.tornado, K = hzKit();
+    h.p = mode === 'race' ? hzAround(hzFocus(0.16), 0.03) : hzAround(hzScreen(H.screen) || hzFocus(), 0.04);
+    h.mat = K.funnelMat.clone();
+    h.dir = hzPerp(h.p); h.spin = 0; h.mesh = new T3.Mesh(K.funnel, h.mat); h.inner = new T3.Mesh(K.funnel, h.mat);
+    h.inner.scale.set(0.7, 0.96, 0.7);
+    h.mesh.add(h.inner);
+    h.cap = hzCloud('#8d9098', 1.3);             // the dark cloud it hangs from
+    h.cap.position.y = H.tall * 1.02;
+    h.mesh.add(h.cap);
+    hzRoot.add(h.mesh);
+    const q = new T3.Quaternion(), lean = new T3.Quaternion(), ax = new T3.Vector3(1, 0, 0), foot = new T3.Vector3(), top = new T3.Vector3(), near = new T3.Vector3();
+    h.step = (dt) => {
+      // it wanders, turning a little at a time, and leans toward where you are
+      const goal = hzFocus(mode === 'race' ? 0.1 : 0), to = sub(goal, scale(h.p, dot(goal, h.p))), side = cross(h.p, h.dir);
+      const want = Math.atan2(dot(to, side), dot(to, h.dir) + 1e-6) * 0.6 + jitter(H.turn);
+      h.dir = norm(add(h.dir, scale(side, clamp(want, -1.5, 1.5) * dt)));
+      h.p = norm(add(h.p, scale(h.dir, H.speed * (0.8 + 0.2 * h.power) * dt)));
+      h.dir = norm(sub(h.dir, scale(h.p, dot(h.dir, h.p))));
+      const k = Math.min(1, h.t / H.grow) * Math.min(1, (h.life - h.t) / H.grow), size = Math.max(0.001, k) * (0.75 + 0.25 * h.power);
+      h.spin += dt * 7;
+      surfaceQuat(h.p, h.spin, q);
+      h.mesh.quaternion.copy(q).multiply(lean.setFromAxisAngle(ax, Math.sin(h.t * 1.3) * 0.12));
+      h.inner.rotation.y = -h.spin * 1.6;
+      h.cap.rotation.y = -h.spin * 0.15;
+      hzAt(h.p, -0.004, h.mesh.position);
+      h.mesh.scale.setScalar(size);
+      if (mode === 'race') {                     // in a race it thins as it comes between the view and your car
+        h.mesh.getWorldPosition(foot); top.set(0, H.tall, 0); h.mesh.localToWorld(top);
+        const d = near.copy(camera.position).sub(foot), along = clamp(d.dot(top.sub(foot)) / Math.max(1e-6, top.lengthSq()), 0, 1);
+        const show = smooth(0.18, 0.42, d.distanceTo(top.multiplyScalar(along)));
+        h.mat.opacity = 0.82 * show; h.cap.userData.mat.opacity = show;
+      }
+      // dust and bits whirled round its foot, and up it
+      const at = h.mesh.position, up = h.p, t1 = hzPerp(up), t2 = cross(up, t1);
+      for (let i = 0; i < 5; i++) {
+        const y = i < 3 ? 0 : hzRand(0.1, 0.9), a = Math.random() * TAU, c = Math.cos(a), s = Math.sin(a);
+        const rr = (i < 3 ? 0.03 : (H.foot + (H.top - H.foot) * Math.pow(y, 1.7)) * 1.15) * size, lift = y * H.tall * size;
+        const off = add(scale(t1, c * rr), scale(t2, s * rr)), sw = add(scale(t1, -s * 0.5), scale(t2, c * 0.5));
+        emit([at.x + off[0] + up[0] * lift, at.y + off[1] + up[1] * lift, at.z + off[2] + up[2] * lift], add(scale(sw, size * (i < 3 ? 1 : 1.6)), scale(up, hzRand(0.08, 0.3) * size)),
+          i === 1 ? ASH : DUST, hzRand(0.02, 0.04) * (0.5 + size) * (i < 3 ? 1 : 1.3), hzRand(0.8, 1.4), 1.5, 0, 0.7 * k * (mode === 'race' ? h.mat.opacity / 0.82 : 1));
+      }
+      for (const o of hzCars()) {
+        const got = hzKnock(o, h.p, H.reach * size, H.pull * dt * 4, 0, true);
+        if (got) { o.car.r += H.spin * got * dt * (o.car.r >= 0 ? 1 : -1); o.car.vx *= 1 - 0.6 * got * dt; }
+      }
+      return h.t < h.life;
+    };
+    h.end = () => { hzRoot.remove(h.mesh); h.mat.dispose(); h.cap.userData.mat.dispose(); };
+  }
+
+  // An earthquake: the planet shakes, the road gets loose under the tyres, the cars are jolted, dust gets up and the
+  // ground cracks.
+  function hzQuake(h) {
+    const H = HAZARD.quake, K = hzKit(), mat = new T3.MeshBasicMaterial({ color: col('#2b1e17'), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    h.next = 0; h.cracks = []; h.mat = mat; h.wave = 0.3; h.rings = [];
+    const c = hzFocus(mode === 'race' ? 0.12 : 0), t1 = hzPerp(c), t2 = cross(c, t1);
+    for (let i = 0; i < H.cracks * h.power; i++) {      // each crack a few short dark slabs on a crooked line
+      let p = hzAround(c, 0.22), dir = hzPerp(p);
+      const g = new T3.Group();
+      for (let j = 0; j < 7; j++) {
+        if (hzWet(p)) break;
+        const len = hzRand(0.035, 0.065), m = new T3.Mesh(K.box, mat), q = norm(add(p, scale(dir, len / R)));
+        basisQuat(p, dir, m.quaternion);
+        hzAt(norm(lerp(p, q, 0.5)), 0.002, m.position);
+        m.scale.set(hzRand(0.007, 0.015) * (1 - j / 10), 0.002, len);
+        g.add(m);
+        p = q;
+        dir = norm(add(dir, scale(cross(p, dir), hzRand(-0.7, 0.7))));
+        dir = norm(sub(dir, scale(p, dot(dir, p))));
+      }
+      hzRoot.add(g);
+      h.cracks.push(g);
+    }
+    h.step = (dt) => {
+      const env = Math.min(1, h.t / H.ramp) * clamp((h.life - h.t) / H.end, 0, 1), k = env * h.power;
+      hz.shake = Math.max(hz.shake, k);
+      hz.grip = Math.min(hz.grip, 1 - H.grip * env);
+      mat.opacity = Math.min(0.9, h.t / H.ramp) * clamp((h.life + H.fade - h.t) / H.fade, 0, 1);
+      if ((h.wave -= dt) <= 0 && h.t < h.life - 1) { h.wave = H.wave; h.rings.push(0); }   // a ring of dust runs out over the ground
+      h.rings = h.rings.map((t) => t + dt).filter((t) => t < H.ring[0]);
+      for (const t of h.rings) {
+        const r = H.ring[1] * Math.sqrt(t / H.ring[0]);
+        for (let i = 0; i < 3; i++) {
+          const a = Math.random() * TAU, p = norm(add(c, add(scale(t1, Math.cos(a) * r), scale(t2, Math.sin(a) * r))));
+          if (hzWet(p)) continue;
+          const at = hzAt(p, 0.004);
+          emit([at.x, at.y, at.z], [p[0] * 0.07 + jitter(0.03), p[1] * 0.07 + jitter(0.03), p[2] * 0.07 + jitter(0.03)], DUST, hzRand(0.04, 0.06), hzRand(0.6, 0.9), 2.2, 0, 0.6 * (1 - t / H.ring[0]) * env);
+        }
+      }
+      if ((h.next -= dt) <= 0 && h.t < h.life) {
+        h.next = H.every * hzRand(0.6, 1.4);
+        const top = cur.vmax || 0.2;
+        for (const o of hzCars()) { o.car.vy += hzSign() * H.jolt * top * k * Math.random(); o.car.r += hzSign() * H.spin * k * Math.random(); }
+        const p = hzAround(c, 0.3), at = hzAt(p, 0.005);
+        if (!hzWet(p)) for (let i = 0; i < 3; i++) emit([at.x, at.y, at.z], [p[0] * 0.06 + jitter(0.05), p[1] * 0.06 + jitter(0.05), p[2] * 0.06 + jitter(0.05)], DUST, hzRand(0.04, 0.07), hzRand(1.4, 2.2), 2.5, 0, 0.5);
+        rumble(hzRand(38, 55), 0.5, 0.06 * env);
+      }
+      return h.t < h.life + H.fade;
+    };
+    h.end = () => { h.cracks.forEach((g) => hzRoot.remove(g)); mat.dispose(); };
+  }
+
+  // A volcano: a mountain pushes up out of the land beside the road, throws lava, and smokes; the lava lands in
+  // glowing splashes that cool, and knocks a car it lands by. Then it sinks away again.
+  function hzVolcano(h) {
+    const H = HAZARD.volcano, K = hzKit(), racing = mode === 'race', c = racing ? hzFocus(0.14) : hzScreen(H.screen) || hzFocus();
+    const need = H.wide * (0.85 + 0.2 * h.power) * 1.15 / R;   // its foot, in radians, and a little: the road stays clear of it
+    let best = null, near = null;                          // out of the sea, and off the road: the nearest try that is, or the clearest
+    for (let i = 0; i < 24; i++) {
+      const p = hzAround(c, H.away[1]), d = hzGap(p, c);
+      if ((racing && d < H.away[0] * 0.6) || hzWet(p)) continue;
+      let clear = 9;
+      for (let j = 0; j < M; j += 4) clear = Math.min(clear, hzGap(p, cur.P[j]));
+      if (clear >= need && (!near || d < near.d)) near = { p, d };
+      if (!best || clear > best.clear) best = { p, clear };
+    }
+    h.p = (near || best || { p: hzAround(c, H.away[1]) }).p;
+    h.mesh = new T3.Mesh(K.cone, K.coneMat);
+    h.glow = new T3.Mesh(K.disc, HZM.lava);                // the crater, glowing, just over the cone's flat top
+    h.glow.position.y = 1.004; h.glow.scale.set(0.18, 1, 0.18);
+    h.mesh.add(h.glow);
+    h.flows = new T3.Mesh(hzFlows(H.flows), HZM.flow);
+    h.mesh.add(h.flows);
+    surfaceQuat(h.p, Math.random() * TAU, h.mesh.quaternion);
+    hzRoot.add(h.mesh);
+    h.bombs = []; h.next = 0; h.smoke = 0;
+    const base = hzAt(h.p, -0.01), up = new T3.Vector3(h.p[0], h.p[1], h.p[2]);
+    h.step = (dt) => {
+      const rise = smooth(0, H.rise, h.t) * (1 - smooth(h.life - H.sink, h.life, h.t)), wide = H.wide * (0.85 + 0.2 * h.power), tall = H.tall * (0.85 + 0.2 * h.power);
+      h.mesh.scale.set(wide, Math.max(0.001, tall), wide);
+      h.mesh.position.copy(base).addScaledVector(up, -tall * (1 - rise));
+      const erupting = h.t > H.rise && h.t < h.life - H.sink - 1;
+      if (h.t < H.rise) hz.shake = Math.max(hz.shake, 0.35 * h.power);
+      const crater = new T3.Vector3().copy(h.mesh.position).addScaledVector(up, tall * rise);
+      if (erupting && (h.next -= dt) <= 0) {
+        h.next = H.every / h.power * hzRand(0.5, 1.5);
+        const s = hzPerp(h.p), b = cross(h.p, s), a = Math.random() * TAU, side = hzRand(0.2, 1) * H.side;
+        const v = up.clone().multiplyScalar(hzRand(H.throw[0], H.throw[1])).add(new T3.Vector3(...add(scale(s, Math.cos(a) * side), scale(b, Math.sin(a) * side))));
+        const m = new T3.Mesh(K.ball, HZM.lava);
+        m.scale.setScalar(hzRand(0.011, 0.02)); m.position.copy(crater);
+        hzRoot.add(m);
+        h.bombs.push({ m, v });
+      }
+      if (rise > 0.6 && (h.smoke -= dt) <= 0) {   // a column of smoke, from as soon as it is up
+        h.smoke = 0.07;
+        emit([crater.x, crater.y, crater.z], [up.x * 0.26 + jitter(0.05), up.y * 0.26 + jitter(0.05), up.z * 0.26 + jitter(0.05)], ASH, hzRand(0.06, 0.1), hzRand(2.6, 3.6), 3.5, 0, 0.65);
+        emit([crater.x, crater.y, crater.z], [up.x * 0.3 + jitter(0.08), up.y * 0.3 + jitter(0.08), up.z * 0.3 + jitter(0.08)], FIRE[(Math.random() * 3) | 0], 0.025, 0.5, 1, 1.5, 1);
+      }
+      for (const bm of h.bombs) {
+        const q = bm.m.position, len = q.length();
+        bm.v.addScaledVector(q, -H.fall * dt / len);
+        q.addScaledVector(bm.v, dt);
+        if (Math.random() < 0.7) emit([q.x, q.y, q.z], [0, 0, 0], FIRE[(Math.random() * 3) | 0], 0.022, 0.35, 0.8, 0, 0.9);
+        const p = [q.x / len, q.y / len, q.z / len];
+        if (bm.v.dot(q) > 0 || len > R + Math.max(groundAt(p), SEA) + 0.004) continue;
+        bm.done = true;
+        hzRoot.remove(bm.m);
+        const wet = hzWet(p);
+        hzBurst(p, 0.025, wet);
+        if (!wet) hzMark(p, H.splat * hzRand(0.6, 1.2), '#2e2420', H.cool, '#ff7a22');
+        for (const o of hzCars()) hzKnock(o, p, H.reach, H.knock, H.spin);
+      }
+      h.bombs = h.bombs.filter((bm) => !bm.done);
+      return h.t < h.life || h.bombs.length > 0;
+    };
+    h.end = () => { h.bombs.forEach((bm) => hzRoot.remove(bm.m)); hzRoot.remove(h.mesh); h.flows.geometry.dispose(); };
+  }
+
+  // A thunderstorm: dark clouds gather over you, it rains, the light goes dim and the road wet; lightning strikes the
+  // ground near you, a flash and a crack of thunder, and throws a car it lands by.
+  function hzStorm(h) {
+    const H = HAZARD.storm, K = hzKit();
+    h.clouds = new T3.Group();
+    h.puffs = [];
+    const racing = mode === 'race';
+    for (let i = 0; i < H.clouds * (0.8 + 0.3 * h.power); i++) {
+      const g = hzCloud(i % 3 ? '#80888f' : '#6c737c', 1);
+      h.clouds.add(g);
+      // on the first screen they gather over you; in a race they stand round you, ahead and to the sides, out of the way
+      const a = hzRand(-1.4, 1.4), d = hzRand(H.ring[0], H.ring[1]);
+      h.puffs.push({ g, off: racing ? [Math.cos(a) * d, Math.sin(a) * d] : [hzRand(-1, 1) * H.spread, hzRand(-1, 1) * H.spread], drift: hzRand(0.2, 0.6), size: hzRand(1.1, 1.7) });
+    }
+    hzRoot.add(h.clouds);
+    // the rain: its own dots, falling from the clouds to the ground and starting again up top
+    const rain = points(H.rain, 1), fall = new Float32Array(H.rain);
+    hzRoot.add(rain.pts);
+    h.rain = rain; h.next = 1.5; h.bolts = []; h.c = hzFocus(mode === 'race' ? 0.1 : 0);
+    const drop = (i, c, spread) => {
+      const p = hzAround(c, spread), r = R + Math.max(groundAt(p), SEA);
+      fall[i] = r;
+      const hgt = r + hzRand(0.02, H.high);
+      rain.a.pos.set([p[0] * hgt, p[1] * hgt, p[2] * hgt], i * 3);
+      rain.a.col.set(HZ_SPRAY, i * 3);
+      rain.a.size[i] = (racing ? 0.005 : 0.012) * R;   // finer close up, in a race
+    };
+    for (let i = 0; i < H.rain; i++) drop(i, h.c, H.spread);
+    h.step = (dt) => {
+      const come = smooth(0, 3, h.t) * (1 - smooth(h.life - 3, h.life, h.t));
+      hz.dark = Math.min(hz.dark, 1 - (1 - HAZARD.dark) * come);
+      hz.grip = Math.min(hz.grip, 1 - (1 - HAZARD.wet) * come);
+      h.c = norm(lerp(h.c, hzFocus(mode === 'race' ? 0.1 : 0), 1 - Math.exp(-dt * 0.8)));   // the storm keeps over you
+      const t1 = racing ? norm(sub(pl.h, scale(h.c, dot(pl.h, h.c)))) : hzPerp(h.c), t2 = cross(h.c, t1);   // in a race, t1 is ahead
+      h.puffs.forEach((pf, i) => {
+        const a = pf.off[0] + Math.sin(h.t * 0.1 * pf.drift + i) * 0.03, b = pf.off[1];
+        const p = norm(add(h.c, add(scale(t1, a), scale(t2, b))));
+        hzAt(p, H.high * (0.9 + 0.2 * pf.drift), pf.g.position);
+        surfaceQuat(p, i, pf.g.quaternion);
+        pf.g.scale.setScalar(Math.max(0.001, come) * pf.size * (0.9 + 0.25 * h.power));
+        if (racing) { pf.g.getWorldPosition(hzV); pf.g.userData.mat.opacity = hzThin(hzV); }
+      });
+      const pos = rain.a.pos;
+      for (let i = 0; i < H.rain; i++) {
+        const j = i * 3, l = Math.hypot(pos[j], pos[j + 1], pos[j + 2]), s = 1 - (1.8 * dt) / l;
+        pos[j] *= s; pos[j + 1] *= s; pos[j + 2] *= s;
+        rain.a.alpha[i] = 0.55 * come;
+        if (l * s <= fall[i]) drop(i, h.c, H.spread);
+      }
+      for (const key of ['position', 'aSize', 'aAlpha', 'aColor']) rain.g.attributes[key].needsUpdate = true;
+      if (h.t > 2 && h.t < h.life - 2 && (h.next -= dt) <= 0) {
+        h.next = hzRand(H.every[0], H.every[1]) / h.power;
+        const me = mode === 'race' ? pl : car.me, at = me && Math.random() < H.near ? hzAround(norm(add(me.p, scale(me.h, 0.03))), 0.025) : hzAround(h.c, H.spread * 0.9);
+        hzBolt(h, at);
+      }
+      for (const b of h.bolts) {
+        b.t += dt;
+        b.g.visible = b.t < H.bolt && (b.t < 0.06 || b.t > 0.11);
+        if (b.t > H.bolt) { b.done = true; hzRoot.remove(b.g); }
+      }
+      h.bolts = h.bolts.filter((b) => !b.done);
+      return h.t < h.life || h.bolts.length > 0;
+    };
+    h.end = () => { hzRoot.remove(h.clouds); h.puffs.forEach((pf) => pf.g.userData.mat.dispose()); hzRoot.remove(rain.pts); rain.g.dispose(); h.bolts.forEach((b) => hzRoot.remove(b.g)); };
+  }
+  function hzBolt(h, p) {                         // a crooked line of light from the clouds down to p, with a branch or two
+    const H = HAZARD.storm, K = hzKit(), g = new T3.Group(), ground = hzAt(p), top = hzAt(p, H.high), side = hzPerp(p), side2 = cross(p, side);
+    const line = (from, to, steps, wide) => {
+      let a = from.clone();
+      for (let i = 1; i <= steps; i++) {
+        const b = from.clone().lerp(to, i / steps);
+        if (i < steps) b.add(new T3.Vector3(...add(scale(side, jitter(0.03)), scale(side2, jitter(0.03)))));
+        const m = new T3.Mesh(K.seg, K.bolt), d = b.clone().sub(a);
+        m.position.copy(a);
+        m.quaternion.setFromUnitVectors(new T3.Vector3(0, 1, 0), d.clone().normalize());
+        m.scale.set(wide, d.length(), wide);
+        g.add(m);
+        a = b;
+      }
+      return a;
+    };
+    line(top, ground, 9, 0.004);
+    const mid = top.clone().lerp(ground, hzRand(0.3, 0.55));
+    line(mid, mid.clone().lerp(ground, 0.45).add(new T3.Vector3(...scale(side, jitter(0.08)))), 4, 0.0025);
+    hzRoot.add(g);
+    h.bolts.push({ g, t: 0 });
+    hz.flash = 1;
+    hz.kick = Math.max(hz.kick, 0.3);
+    const wet = hzWet(p);
+    hzBurst(p, 0.03, wet);
+    if (!wet) hzMark(p, 0.02, '#26201c', 10, '#fff2b0');
+    for (const o of hzCars()) hzKnock(o, p, H.reach, H.knock, H.spin);
+    rumble(1400, 0.08, 0.05);
+    setTimeout(() => { rumble(55, 1.1, 0.09); rumble(80, 0.7, 0.05); }, 250 + Math.random() * 500);
+  }
+
+  const HZ_MAKE = { meteors: hzMeteors, tornado: hzTornado, quake: hzQuake, volcano: hzVolcano, storm: hzStorm };
+  function hzStart(kind, power = 1) {
+    if (!HZ_MAKE[kind] || !cur || !ground) return false;
+    while (hz.list.length >= HAZARD.most) hzEnd(hz.list.shift());
+    const h = { kind, power: clamp(power, 0.5, 1.8), t: 0, life: HAZARD[kind].secs * (0.75 + 0.25 * clamp(power, 0.5, 1.8)) };
+    HZ_MAKE[kind](h);
+    hz.list.push(h);
+    return true;
+  }
+  function hzEnd(h) { if (h && h.end) h.end(); }
+  function hzClear() {
+    hz.list.forEach(hzEnd); hz.list = [];
+    hz.marks.forEach((k) => { hzRoot.remove(k.m); k.m.material.dispose(); }); hz.marks = [];
+    hz.grip = 1; hz.shake = hz.kick = hz.flash = 0; hz.dark = 1;
+    globe.position.set(0, 0, 0);
+  }
+  function hazardFrame(dt, calm) {
+    hz.grip = 1; hz.shake = 0; hz.dark = 1;
+    for (const h of hz.list) {
+      h.t += dt;
+      try { if (!h.step(dt)) h.done = true; } catch (e) { h.done = true; if ('debug' in DEV) console.error(e); }   // one that goes wrong ends; the picture goes on
+    }
+    hz.list = hz.list.filter((h) => { if (h.done) { try { hzEnd(h); } catch (e) { if ('debug' in DEV) console.error(e); } } return !h.done; });
+    for (const k of hz.marks) {                    // the marks cool and fade
+      k.t += dt;
+      const f = k.t / k.life;
+      if (k.glow) k.m.material.color.copy(k.glow).lerp(k.base, smooth(0, 0.35, f));
+      k.m.material.opacity = 0.8 * (1 - smooth(0.6, 1, f));
+      if (f >= 1) { hzRoot.remove(k.m); k.m.material.dispose(); k.done = true; }
+    }
+    if (hz.marks.some((k) => k.done)) hz.marks = hz.marks.filter((k) => !k.done);
+    // the planet shakes (not for reduced motion), the light dims under storm clouds, and a strike flashes
+    hz.kick *= Math.exp(-dt * 6);
+    const shake = calm ? 0 : HAZARD.shake * Math.min(1.6, hz.shake + hz.kick);
+    if (shake > 1e-4) globe.position.set(jitter(shake), jitter(shake), jitter(shake * 0.5));
+    else if (globe.position.x || globe.position.y || globe.position.z) globe.position.set(0, 0, 0);
+    hz.darkNow += (hz.dark - hz.darkNow) * (1 - Math.exp(-dt * 1.5));
+    sun.intensity = sunBase * hz.darkNow;
+    hemi.intensity *= hz.darkNow;
+    hz.flash *= Math.exp(-dt * 9);
+    flashLight.intensity = calm ? 0 : hz.flash * 1.6;
+  }
+
   let costJs = 0, costDraw = 0, costMax = 0;                // for tests: milliseconds a frame spends in our own code, and handing the scene over to draw
   // Auto quality (QUALITY): the gaps between frames, judged a few seconds at a time
   const qGaps = [];
@@ -7753,6 +8392,7 @@ function initView() {
 
     globe.updateMatrixWorld(true);
     skyFrame(calm ? 0 : dt, mode === 'race' ? (fly && rs.phase === 'intro' ? easeInOut(clamp(rs.t / rs.intro, 0, 1)) : 1) : near);
+    hazardFrame(mode === 'race' && rs.paused ? 0 : dt, calm);
     if (mode === 'race') {
       drawTag(tagYou, youAt, 0);
       drawTag(tagAi, aiAt, 0);
@@ -7803,7 +8443,10 @@ function initView() {
     bareNow(data) { showPlanet(data, true); bareShow = showing = true; zoomGoal = 0; globe.quaternion.copy(drawnPose(qShow)); qPrev.copy(globe.quaternion); },
     bare(data, hooks) { focus = null; bareShow = false; showing = true; zoomGoal = 0; build = { phase: 'out', t: 0, step: -1, next: data, hooks, bare: true }; },   // the land alone, popped in
     build(data, hooks) { focus = null; bareShow = false; zoomGoal = Math.min(zoomGoal, ZOOM.rest); showDrawn(data); build = { phase: 'out', t: 0, step: -1, next: data, hooks }; },
-    race(hooks, flying) { startRace(hooks, flying); },
+    race(hooks, flying) { hzClear(); startRace(hooks, flying); },
+    hazard(kind, power) { return hzStart(kind, power); },   // a disaster from the idea box (HAZARD), near your car
+    hazards() { return hz.list.map((h) => ({ kind: h.kind, t: +h.t.toFixed(1), life: +h.life.toFixed(1), power: h.power })); },
+    calm() { hzClear(); },
     country(area, quarters = [0, 1, 2, 3]) {                                    // for tests: the quarters remade as this kind of country, at once
       for (const q of quarters) { const pl = cur.plan(q, area); pl.steps.forEach((f) => f()); cur.adopt(pl.st); }
       showPlanet(cur, false);
@@ -7828,7 +8471,7 @@ function initView() {
       return rc.intersectObjects(scene.children, true).filter((h) => h.object.type !== 'Points').slice(0, 4).map((h) => (Object.keys(geo).find((k) => geo[k] === h.object.geometry) || h.object.type + ':' + h.object.geometry.attributes.position.count + ':' + (h.object.material.name || h.object.material.type) + ':' + (h.object.parent && h.object.parent.type) + ':' + h.object.scale.x.toFixed(2)) + '@' + h.distance.toFixed(3) + (h.instanceId != null ? '#' + h.instanceId : ''));
     },
     inner() { return { scene, globe, world, renderer, camera, crowd }; },   // for tests
-    leave() { leaveRace(); },
+    leave() { hzClear(); leaveRace(); },
     pause(on) { rs.paused = on; if (on) { holds.clear(); rs.keys = {}; } },
     keys(k) { rs.keys = k; },
     peek() {                                   // for tests
@@ -8258,7 +8901,7 @@ function goAside(on) {
   frame.classList.toggle('is-away', on);
   stage.inert = on;
   space.inert = !on;
-  if (on) winPane.focus({ preventScroll: true });
+  if (on) { if (!ideaBar.hidden) openIdeas(false, false); winPane.focus({ preventScroll: true }); }
   else canvas.focus({ preventScroll: true });
   blip(on ? 620 : 520, 0.06);
 }
@@ -8394,6 +9037,46 @@ setGrab.addEventListener('keydown', (e) => {
   const next = { x: clamp(place.x + step[0], 0, PLACE.xs.length - 1), y: clamp(place.y + step[1], 0, PLACE.ys.length - 1) };
   if (next.x !== place.x || next.y !== place.y) putPlace(next, true);
 });
+
+// ---------- the idea box ----------
+// The sparkle in the top bar opens it over the foot of the screen. Type anything: it is read (readIdea) as the nearest
+// disaster the planet has, and said back in the game's words, so you see how it was taken; "stop" calms it all. The
+// chips under it start one at a tap. It works on the first screen and in a race; sent, it closes so you can watch.
+const ideaBtn = $('#ideaBtn'), ideaBar = $('#ideaBar'), ideaText = $('#ideaText'), ideaNote = $('#ideaNote');
+const IDEA_NOTE = ideaNote.textContent;
+let ideaShut = 0;
+if (!view) ideaBtn.hidden = true;
+function openIdeas(on, focusBack) {
+  clearTimeout(ideaShut);
+  ideaBar.hidden = !on;
+  ideaBtn.setAttribute('aria-expanded', String(on));
+  if (on) { ideaNote.textContent = IDEA_NOTE; ideaText.value = ''; ideaText.focus({ preventScroll: true }); }
+  else { ideaText.blur(); if (focusBack) ideaBtn.focus({ preventScroll: true }); }
+}
+function ideaSaid(text) {                     // the note under the field, the line at the top, and the screen reader
+  ideaNote.textContent = text;
+  say(text);
+  live.textContent = text;
+}
+function runIdea(id, power, said) {
+  if (!view || !view.hazard(id, power)) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
+  blip(300, 0.12);
+  ideaSaid(said);
+  ideaShut = setTimeout(() => openIdeas(false, false), 700);   // a moment to read how it was taken, then out of the way
+}
+ideaBtn.addEventListener('click', () => openIdeas(ideaBar.hidden, false));
+ideaBar.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const typed = ideaText.value.trim(), r = readIdea(typed);
+  if (r.stop) { if (view) view.calm(); ideaSaid('All calm again.'); ideaShut = setTimeout(() => openIdeas(false, false), 700); return; }
+  if (r.none) { ideaNote.textContent = typed ? 'Not on the planet yet. Try one of these:' : IDEA_NOTE; ideaText.select(); return; }
+  runIdea(r.id, r.power, (r.sure ? '' : 'Closest I have: ') + r.said + (typed.toLowerCase() === r.said.toLowerCase() ? '' : ' (from “' + typed.slice(0, 40) + '”)'));
+});
+ideaBar.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-idea]');
+  if (b) runIdea(b.dataset.idea, 1, IDEAS.find((d) => d.id === b.dataset.idea).name);
+});
+ideaBar.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); openIdeas(false, true); } });
 /* ---------- the run: endless road beside this planet's AI drivers, against the clock ---------- */
 const pauseBtn = $('#pause'), hud = $('#hud'), countEl = $('#count');
 const racePos = $('#racePos'), raceDist = $('#raceDist'), raceLeft = $('#raceLeft'), raceBest = $('#raceBest'), raceGates = $('#raceGates');
@@ -8698,6 +9381,7 @@ if (APP) {
 
 // Keys: Escape closes a sheet or pauses; in a race the arrow keys (or A, D and S) steer and brake, the space bar is the handbrake.
 document.addEventListener('keydown', (e) => {
+  if (e.target instanceof Element && e.target.closest('input, textarea')) return;   // typing an idea: the keys are letters, not driving
   if (e.key === ' ' && swallowSpace) { e.preventDefault(); return; }
   if (e.key === 'Escape') { goBack(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) { dropKeys(); return; }   // a shortcut, not driving; and a key let go under Cmd sends no keyup

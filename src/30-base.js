@@ -59,6 +59,22 @@ const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
 // front `ahead` steep and `behind` long (along the front's direction); the land round the road's strip sinks over `sink`
 // of the way behind it. The sea stays `stay` seconds, then draws back the same way with a lower wave (`back` of the height).
 const OCEAN = { deep: 0.62, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, sink: 0.07, stay: 60, back: 0.4 };
+
+// Disasters, called up from the idea box. Each runs `secs` (times its power's share, `power` 0.6 small to 1.6 huge),
+// near your car (ahead of it in a race; on the face in view on the first screen), and takes itself away. Angles over
+// the ball in radians; sizes and heights in scene units; knocks as a share of the road's top speed. At most `most`
+// at once: one more ends the oldest. On the first screen the tall ones (tornado, volcano) stand where the ground is
+// `screen` of the way up the picture (-1 bottom, 1 top), so they are seen from the side; the storm's clouds keep `ring`
+// (radians) out from you in a race, where they would stand in the way, and the quake sends out a ring of dust every
+// `wave` seconds, `ring` its seconds and reach.
+const HAZARD = {
+  most: 3, shake: 0.02, wet: 0.72, dark: 0.5,
+  meteors: { secs: 16, every: 0.45, spread: 0.26, high: 1.4, fall: 1.1, size: [0.026, 0.046], reach: 0.05, knock: 0.9, spin: 3, scorch: 0.045, fade: 14 },
+  tornado: { secs: 22, tall: 0.6, foot: 0.016, top: 0.15, screen: 0.3, speed: 0.035, turn: 0.9, reach: 0.07, pull: 0.8, spin: 5, grow: 1.5 },
+  quake: { secs: 9, ramp: 1.2, end: 2.5, every: 0.22, jolt: 0.5, spin: 2.2, grip: 0.45, cracks: 7, fade: 8, wave: 1.6, ring: [1.1, 0.28] },
+  volcano: { secs: 26, wide: 0.2, tall: 0.2, screen: 0.25, flows: 5, rise: 2.5, sink: 3, every: 0.16, throw: [0.55, 1.0], side: 0.32, fall: 1.6, reach: 0.035, knock: 0.7, spin: 2.5, splat: 0.03, cool: 7, away: [0.11, 0.2] },
+  storm: { secs: 26, clouds: 9, high: 0.36, spread: 0.24, ring: [0.28, 0.5], rain: 420, every: [1.2, 2.8], near: 0.3, reach: 0.04, knock: 1, spin: 4.5, bolt: 0.28 }
+};
 // The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over
 // `width` of the way across (along the front's direction, -1 to 1), a little early or late by up to `ragged` of that,

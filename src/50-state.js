@@ -50,6 +50,7 @@ function tone(freq, dur, level) {
   } catch (e) {}
 }
 function blip(freq, dur) { wakeAudio(); tone(freq, dur, 0.05); }
+function rumble(freq, dur, level) { tone(freq, dur, level); }   // the disasters' sounds (the view has a `tone` of its own: its colours)
 
 /* ---------- the words on the screen ---------- */
 function renderInfo() {

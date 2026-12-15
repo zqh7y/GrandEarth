@@ -302,6 +302,7 @@ if (APP) {
 
 // Keys: Escape closes a sheet or pauses; in a race the arrow keys (or A, D and S) steer and brake, the space bar is the handbrake.
 document.addEventListener('keydown', (e) => {
+  if (e.target instanceof Element && e.target.closest('input, textarea')) return;   // typing an idea: the keys are letters, not driving
   if (e.key === ' ' && swallowSpace) { e.preventDefault(); return; }
   if (e.key === 'Escape') { goBack(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) { dropKeys(); return; }   // a shortcut, not driving; and a key let go under Cmd sends no keyup

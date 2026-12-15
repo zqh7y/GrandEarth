@@ -68,6 +68,23 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   for next time.
 - **The planet's name** sits on a glass card at the foot of the screen, the planet going on under it, blurred; the
   "Drag to spin the planet" line is a small glass pill just above it.
+- **Ideas (the sparkle button):** type anything into the box at the foot of the screen and press Enter; it is read as
+  the nearest thing the planet can do and starts it, and the box says what it understood, e.g. "big wind" gives
+  "Huge tornado (from “big wind”)". Or tap one of the chips. Words like huge or small change how strong it is, typos
+  and Russian words are understood, "stop" (or "calm") ends them all, and an idea it has nothing for (for now, things
+  like "large road" or "change lane") gets "Not on the planet yet" and the list of what there is. Works on the first
+  screen and in a race. The five so far:
+  - **Meteor shower:** burning rocks come in on a slant from space; each lands in a blast that knocks nearby cars
+    away and leaves a glowing scorch.
+  - **Tornado:** a turning funnel of dust under a dark cloud wanders over the land toward you; a car it catches is
+    pulled in and spun.
+  - **Earthquake:** the planet shakes, rings of dust run out over the ground, cracks open, and the road goes loose
+    under the tyres; cars are jolted sideways.
+  - **Volcano:** a mountain pushes up beside the road with a glowing crater and lava running down its sides, smokes,
+    throws lava bombs that land in glowing splashes and knock cars, then sinks away again.
+  - **Thunderstorm:** dark clouds gather, it rains, the light goes dim and the road wet and slippery; lightning
+    strikes near you with a flash and thunder, and throws a car it lands by.
+  In a race, clouds and the tornado thin out when they come between the view and your car.
 - **After a race:** run again, back to the planet, a new planet, or your records.
 
 ## Install it as an app

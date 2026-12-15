@@ -418,6 +418,8 @@ function initView() {
   }).translate(0, 0, -(width - bevel * 2) / 2).rotateY(-Math.PI / 2);
   const glassTint = lin(SCENE.window), doorTint = lin(SCENE.door);
 
+  // a cloud: five puffs of geo.puff (where each sits, and its stretch), shared by the sky's clouds and the storm's
+  const CLOUD_PUFFS = [[0, 0, 0, 1.3, 0.75, 1.05], [-0.075, -0.01, 0.01, 0.95, 0.6, 0.85], [0.08, -0.012, 0.012, 1.05, 0.62, 0.9], [0.03, 0.012, -0.03, 0.9, 0.6, 0.8], [-0.03, 0.014, 0.03, 0.8, 0.55, 0.75]];
   const geo = {
     roof: join([
       shade(new T3.ExtrudeGeometry(outline([[-0.64, 0], [0.64, 0], [0, 0.72]]), { depth: 1.16, bevelEnabled: false }).translate(0, 0, -0.58), 0.84, 1.06),
