@@ -334,6 +334,57 @@ function initView() {
     player: std(paint.hex, { roughness: 0.4 }),
     rival: std(SCENE.rivalCar, { roughness: 0.4 })
   };
+
+  // The disasters' marks on the land (the view's hazards). The burning earth: fires that catch at a few places and spread
+  // ever faster. uFire: x its seconds so far, y 1 while it burns, z how much of its char is left (the land greens again
+  // after), w its pace; uFireAt: where each fire caught (xyz) and when (w, its seconds; far ahead while that one has
+  // not). Behind a fire's front the land is char (Gemini's picture of burnt ground, uBurnt) and the trees and buildings
+  // black; on the front it glows. The land's corners also carry scars of their own (aScar: the holes meteors leave).
+  const FIRE_AT = 8;
+  const fireU = { uFire: { value: new T3.Vector4(0, 0, 0, 0.001) }, uFireAt: { value: Array.from({ length: FIRE_AT }, () => new T3.Vector4(0, 1, 0, 1e6)) }, uBurnt: { value: null } };
+  const FIRE_K = [
+    'uniform vec4 uFire;',
+    'uniform vec4 uFireAt[' + FIRE_AT + '];',
+    'float fireRag(vec3 d) { return sin(d.x * 41.0 + 2.0 * sin(d.y * 29.0)) * sin(d.y * 37.0 + 2.0 * sin(d.z * 23.0)) * sin(d.z * 43.0 + 2.0 * sin(d.x * 31.0)) + 0.35 * sin(dot(d, vec3(91.0, 57.0, 73.0))); }',   // ragged, and smooth
+    'vec2 fireHere(vec3 p) {',                   // x: how burnt (0 to 1), y: how hot just now (the front going over)
+    '  if (uFire.z <= 0.0) return vec2(0.0);',
+    '  vec3 d = normalize(p);',
+    '  float burnt = 0.0, hot = 0.0, rag = fireRag(d) * 0.05;',
+    '  for (int i = 0; i < ' + FIRE_AT + '; i++) {',
+    '    float s = uFire.x - uFireAt[i].w;',
+    '    if (s <= 0.0) continue;',
+    '    float k = 0.015 + s * s * uFire.w - acos(clamp(dot(d, uFireAt[i].xyz), -1.0, 1.0)) + rag;',
+    '    burnt = max(burnt, smoothstep(-0.004, 0.03, k));',
+    '    hot = max(hot, smoothstep(-0.012, 0.004, k) * (1.0 - smoothstep(0.03, 0.2, k)));',
+    '  }',
+    '  return vec2(burnt * uFire.z, hot * uFire.y);',
+    '}'
+  ].join('\n');
+  const BURNT_TEX = 'vec3 burntTex(vec3 p, vec3 n) { vec3 w = abs(n); w /= w.x + w.y + w.z; vec3 q = p * 3.2;' +
+    ' return sRGBToLinear(texture2D(uBurnt, q.yz) * w.x + texture2D(uBurnt, q.xz) * w.y + texture2D(uBurnt, q.xy) * w.z).rgb; }';
+  // where: 'land' (each corner its own place and scar), 'copies' (each copy at its foot), 'baked' (each thing at its aFoot)
+  function burning(material, where) {
+    return chain(material, 'burn-' + where, (sh) => {
+      Object.assign(sh.uniforms, fireU);
+      const foot = where === 'land' ? 'position' : where === 'baked' ? 'aFoot' : '(instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz';
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;' + (where === 'land' ? '\nattribute float aScar;\nvarying float vScar;' : '') + (where === 'baked' ? '' : ''))
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (where === 'copies' ? '#ifdef USE_INSTANCING\nvHzAt = ' + foot + ';\n#else\nvHzAt = position;\n#endif' : 'vHzAt = ' + foot + ';') + (where === 'land' ? '\nvScar = aScar;' : ''));
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\n' + FIRE_K + (where === 'land' ? '\nuniform sampler2D uBurnt;\nvarying float vScar;\n' + BURNT_TEX : ''))
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (where === 'land'
+          ? ['vec2 fh = fireHere(vHzAt);',
+            'float charK = max(fh.x * 0.94, vScar);',
+            'if (charK > 0.002 || fh.y > 0.002) {',
+            '  vec3 bt = burntTex(vHzAt, normalize(vHzAt));',
+            '  diffuseColor.rgb = mix(diffuseColor.rgb, bt, charK);',
+            '  float ember = clamp((bt.r - bt.b) * 7.0, 0.0, 1.0), flick = 0.7 + 0.3 * sin(uFire.x * 7.0 + dot(vHzAt, vec3(31.0, 17.0, 23.0)));',
+            '  totalEmissiveRadiance += vec3(1.0, 0.28, 0.04) * fh.y * (0.3 + 2.4 * ember) * flick;',   // the char's cracks glow as the front goes over
+            '}'].join('\n')
+          : 'vec2 fh = fireHere(vHzAt);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), fh.x * 0.9);\ntotalEmissiveRadiance += vec3(1.0, 0.4, 0.1) * fh.y * 1.3;'));
+    });
+  }
+  burning(mat.land, 'land'); burning(mat.sway, 'copies'); burning(mat.rock, 'copies'); burning(mat.built, 'baked');
   // The flood on the land: the ground goes from where it was to where it is now as the front passes (heights and shading).
   mat.land.defaultAttributeValues = Object.assign({}, mat.land.defaultAttributeValues, { aWas: [0, 0, 0], aWasN: [0, 0, 0] });
   chain(mat.land, 'flood', (sh) => {

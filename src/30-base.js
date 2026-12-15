@@ -60,20 +60,29 @@ const AREA = { every: 60, sharp: 4, peaks: 1.5, japan: 0.5 };
 // of the way behind it. The sea stays `stay` seconds, then draws back the same way with a lower wave (`back` of the height).
 const OCEAN = { deep: 0.62, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, sink: 0.07, stay: 60, back: 0.4 };
 
-// Disasters, called up from the idea box. Each runs `secs` (times its power's share, `power` 0.6 small to 1.6 huge),
-// near your car (ahead of it in a race; on the face in view on the first screen), and takes itself away. Angles over
-// the ball in radians; sizes and heights in scene units; knocks as a share of the road's top speed. At most `most`
-// at once: one more ends the oldest. On the first screen the tall ones (tornado, volcano) stand where the ground is
-// `screen` of the way up the picture (-1 bottom, 1 top), so they are seen from the side; the storm's clouds keep `ring`
-// (radians) out from you in a race, where they would stand in the way, and the quake sends out a ring of dust every
-// `wave` seconds, `ring` its seconds and reach.
+// Disasters, called up from the idea box. Each runs `secs` (times its power's share, `power` 0.6 small to 1.6 huge) and
+// takes itself away. Angles over the ball in radians; sizes and heights in scene units; knocks as a share of the road's
+// top speed. At most `most` at once: one more ends the oldest.
+// meteors: one every `every` s (less at more power) over all the face in view, from `high` up, falling in `fall` s;
+//   `size` the range of a rock across, and a `giant` one by chance [chance, size]. Each leaves a hole `crater` times
+//   its size across and `deep` of it down, its rim's mark fading in `mark` s.
+// tornado: `tall`, its foot `foot` and top `top` wide; it walks at `speed` (radians a second), turning up to `turn`;
+//   it breaks what is within `wreck` and pulls cars within `reach` (`pull`, `spin`). On the first screen it stands
+//   where the ground is `screen` of the way up the picture (-1 bottom, 1 top), so it is seen from the side.
+// volcano: a mountain `wide` and `tall` pushes up off the road in `rise` s (on the first screen `screen` up the picture),
+//   throws lava every `every` s (`throw` up, `side` out, `fall` its pull back) that knocks a car within `reach` and
+//   leaves a splash `splat` across, cooling over `cool` s; it sinks away over `sink` s.
+// fire: starts as `start` small fires by you, more catching over the globe at `jumps` s; it spreads `pace` (radians a
+//   second), each place burns `burn` s and leaves black ground; up to `flames` flames, `size` tall; ends over `fade` s.
+// tire: `size` its radius, `wide` its tread; it drops from `high` in `drop` s, rolls `laps` times round the planet
+//   and leaves in `leave` s, breaking all it rolls on; its print fades over `printFade` s.
 const HAZARD = {
-  most: 3, shake: 0.02, wet: 0.72, dark: 0.5,
-  meteors: { secs: 16, every: 0.45, spread: 0.26, high: 1.4, fall: 1.1, size: [0.026, 0.046], reach: 0.05, knock: 0.9, spin: 3, scorch: 0.045, fade: 14 },
-  tornado: { secs: 22, tall: 0.6, foot: 0.016, top: 0.15, screen: 0.3, speed: 0.035, turn: 0.9, reach: 0.07, pull: 0.8, spin: 5, grow: 1.5 },
-  quake: { secs: 9, ramp: 1.2, end: 2.5, every: 0.22, jolt: 0.5, spin: 2.2, grip: 0.45, cracks: 7, fade: 8, wave: 1.6, ring: [1.1, 0.28] },
+  most: 3, shake: 0.02,
+  meteors: { secs: 18, every: 0.7, high: 3.2, fall: 1.6, size: [0.035, 0.09], giant: [0.12, 0.14], crater: 2.4, deep: 0.55, reach: 2.6, knock: 1.1, spin: 3.5, mark: 60 },
+  tornado: { secs: 26, tall: 0.8, foot: 0.035, top: 0.24, screen: 0.5, speed: 0.05, turn: 0.9, reach: 0.075, wreck: 0.05, pull: 0.9, spin: 5, grow: 2 },
   volcano: { secs: 26, wide: 0.2, tall: 0.2, screen: 0.25, flows: 5, rise: 2.5, sink: 3, every: 0.16, throw: [0.55, 1.0], side: 0.32, fall: 1.6, reach: 0.035, knock: 0.7, spin: 2.5, splat: 0.03, cool: 7, away: [0.11, 0.2] },
-  storm: { secs: 26, clouds: 9, high: 0.36, spread: 0.24, ring: [0.28, 0.5], rain: 420, every: [1.2, 2.8], near: 0.3, reach: 0.04, knock: 1, spin: 4.5, bolt: 0.28 }
+  fire: { secs: 75, burn: 12, pace: 0.001, start: 3, jumps: [9, 14, 19, 24, 29], flames: 2200, size: 0.15, fade: 15 },
+  tire: { secs: 30, size: 0.55, wide: 0.34, laps: 2, drop: 2.5, leave: 2.5, high: 2.5, knock: 1.6, spin: 6, printFade: 45 }
 };
 // The first screen's slow change of country: after `first` seconds there and every `every` after, the whole planet turns
 // to the other kind (forest or Japan). A front crosses it from the far side in `secs` seconds; each thing changes over

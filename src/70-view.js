@@ -9,6 +9,7 @@
   globe.add(playerCar, rivalCars[0], rivalCars[1], rivalCars[2], head, fx.pts);
 
   let world = null, movers = [], floaters = [], flock = [], veils = [], cur = null, road = null, gate = null, sets = [], cells = [], ground = null;
+  const dents = [];                           // the holes disasters left in the land (shapeGround adds them in)
   let scenery = null, props = [];              // the plants, remade along with the far side; the planes' propellers
   const worldGeos = new Set();
   const mine = (g) => { worldGeos.add(g); return g; };
@@ -120,13 +121,13 @@
     const sea = (aside && aside.sea) || ground.sea, depth = (aside && aside.depth) || ground.depth;                          // keep some in till later
     for (let i = from; i < to; i++) {
       if (only && !only[i]) continue;
-      const p = BALL.verts[i], t = cur.terrainOf(st, p), j = i * 3, rr = R + t.h;
+      const p = BALL.verts[i], t = cur.terrainOf(st, p), j = i * 3, h = t.h + (dents.length && !t.water ? dentAt(p) : 0), rr = R + h;   // with the holes disasters left
       land[j] = p[0] * rr; land[j + 1] = p[1] * rr; land[j + 2] = p[2] * rr;
       field[i * 4] = clamp(t.v, -0.5, 0.5); field[i * 4 + 1] = t.water ? t.h : t.tint; area[i] = t.jp;
       // where a tunnel's cutting takes the road below the sea's level, the sea drops away under the land
-      const low = !t.water && t.h < SEA + 0.006, sr = low ? R + t.h - 0.012 : R + SEA;
+      const low = !t.water && h < SEA + 0.006, sr = low ? R + h - 0.012 : R + SEA;   // (a hole left by a meteor stays dry too)
       sea[j] = p[0] * sr; sea[j + 1] = p[1] * sr; sea[j + 2] = p[2] * sr;
-      depth[i] = low ? Math.min(SEA - t.h, -0.02) : SEA - t.h;        // how far the seabed is under the surface
+      depth[i] = low ? Math.min(SEA - h, -0.02) : SEA - h;        // how far the seabed is under the surface
     }
   }
   // the patches of the two greens: the darker one under the woods, the lighter over the open meadows, with some of each in both
@@ -154,6 +155,8 @@
     ground.seaG = shape(sea, up);
     ground.landG.setAttribute('aField', new T3.BufferAttribute(ground.field, 4));
     ground.landG.setAttribute('aArea', new T3.BufferAttribute(ground.area, 1));
+    ground.scar = new Float32Array(n);                 // char a disaster left on each corner
+    ground.landG.setAttribute('aScar', new T3.BufferAttribute(ground.scar, 1));
     ground.seaG.setAttribute('aDepth', new T3.BufferAttribute(ground.depth, 1));
     tones.uSand.value.copy(col(b.sand)); tones.uLandA.value.copy(col(b.land[0])); tones.uLandB.value.copy(col(b.land[1]));
     tones.uJLandA.value.copy(col(b.japan.land[0])); tones.uJLandB.value.copy(col(b.japan.land[1]));
@@ -1350,7 +1353,7 @@
     const sizeOf = (o) => (k >= 1 ? 1 : Math.max(0.0001, easeOutBack(clamp((k - o * 0.6) / 0.4, 0, 1))));
     for (const set of sets) {
       set.items.forEach((it, i) => {
-        tm.copy(it.m).scale(ts.setScalar(sizeOf(it.o)));
+        tm.copy(it.m).scale(ts.setScalar(it.gone ? 1e-4 : sizeOf(it.o)));   // gone: broken by a disaster
         set.mesh.setMatrixAt(i, tm);
       });
       set.mesh.instanceMatrix.needsUpdate = true;
@@ -1401,7 +1404,7 @@
 
   const qPrev = new T3.Quaternion();
   function showPlanet(data, bare) {            // bare: land only, ready for the AI to build on
-    hzClear();
+    hzWipe();
     morphDrop();
     if (world) {
       globe.remove(world);
@@ -3117,37 +3120,94 @@
     }
   }
   /* ---------- disasters, called up from the idea box ----------
-     Meteors, a tornado, an earthquake, a volcano and a thunderstorm (HAZARD). Each is a few meshes of its own and the
-     shared sparks and smoke, set near your car (ahead of it in a race; on the face in view on the first screen); it
-     runs its time and takes itself away. They reach the cars as well: knocks, pulls and jolts, and a wet or shaking
-     road (hz.grip, under every car's tyres). */
-  const hz = { list: [], grip: 1, shake: 0, kick: 0, dark: 1, darkNow: 1, flash: 0, marks: [] };
+     Meteors, a tornado, a volcano, the burning earth and a giant tire (HAZARD). Each is made of 3D things of its own, with shared
+     pools of 3D puffs (smoke, dust, fire, spray) and of bits (what is broken, thrown about); it runs its time and takes
+     itself away. They break what they reach (trees, rocks and buildings: hzWreck), mark the land (the holes meteors
+     leave, char, the tire's print), and reach the cars: knocks and pulls. Their pictures are Gemini's (HZ_TEX). */
+  const hz = { list: [], grip: 1, shake: 0, kick: 0, dark: 1, darkNow: 1, glow: 0, glowNow: 0, marks: [], rings: [], dirty: 0, sent: 0, lo: Infinity, hi: -1 };
   const hzRoot = new T3.Group();
   globe.add(hzRoot);
-  const flashLight = new T3.AmbientLight(0xdde8ff, 0);
-  scene.add(flashLight);
-  const sunBase = sun.intensity, hzInv = new T3.Quaternion(), hzV = new T3.Vector3();
-  const FIRE = ['#ffe08a', '#ff9a2e', '#ff5a1a'].map(rgb), ASH = rgb('#5d5753'), DUST = rgb('#b69b7c'), HZ_SPRAY = rgb('#e8f6ff');
-  const HZM = {};                                // shapes and paints, made the first time a disaster needs them
+  const fireLight = new T3.AmbientLight(0xff8a3c, 0);           // the glow of fires and blasts on everything
+  scene.add(fireLight);
+  const sunBase = sun.intensity, hzInv = new T3.Quaternion(), hzV = new T3.Vector3(), hzM = new T3.Matrix4(), hzQ = new T3.Quaternion(), hzQ2 = new T3.Quaternion();
+  const hzS = new T3.Vector3(), hzP = new T3.Vector3(), hzC = new T3.Color(), hzY = new T3.Vector3(0, 1, 0);
+  const SMOKE_LIGHT = col('#b8b2ab'), DUST_LIGHT = col('#d8c9ae'), DUST = col('#b59a7a'), SOOT = col('#4a4542'), SMOKE_HZ = col('#7d7873'), SPRAY_HZ = col('#e9f5ff'), DIRT = col('#6e5640'), ROCKC = col('#3d3430');
+  const VOLC_FIRE = ['#ffe08a', '#ff9a2e', '#ff5a1a'].map(rgb), VOLC_ASH = rgb('#5d5753'), VOLC_SPRAY = rgb('#e8f6ff');   // the volcano's sparks and smoke, as it always was
+  const FIRE_HOT = col('#fff1b8'), FIRE_MID = col('#ff8a2a'), FIRE_END = col('#5a2418'), FIRE_BALL = col('#c25a14');   // added up where they overlap, so the ball's own colour is dim
+
+  // Pictures and shapes, made the first time a disaster needs them.
+  const HZM = {};
   function hzKit() {
-    if (HZM.rock) return HZM;
-    HZM.rock = new T3.IcosahedronGeometry(1, 0);
-    HZM.rockMat = std('#4a3426', { emissive: col('#ff6a1a'), emissiveIntensity: 0.9, flatShading: true });
+    if (HZM.ready) return HZM;
+    const load = (k, rep, srgb = true) => {
+      const t = new T3.TextureLoader().load(HZ_TEX[k]);
+      if (srgb) t.encoding = T3.sRGBEncoding;
+      t.anisotropy = 4;
+      if (rep) { t.wrapS = t.wrapT = T3.RepeatWrapping; t.repeat.set(rep[0], rep[1]); }
+      return t;
+    };
+    HZM.load = load;
+    fireU.uBurnt.value = load('burnt', [1, 1], false);
+    fireU.uBurnt.value.wrapS = fireU.uBurnt.value.wrapT = T3.RepeatWrapping;
+    // the pools: puffs (low many-sided balls that swell, then shrink away) and bits (broken pieces)
+    const puffG = new T3.IcosahedronGeometry(1, 1);
+    HZM.smoke = hzPool(puffG, std('#ffffff', { roughness: 1, flatShading: true }), 700);
+    HZM.flare = hzPool(puffG, new T3.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending }), 420);   // glows, and fades as it darkens
+    HZM.bits = hzPool(new T3.DodecahedronGeometry(1, 0), std('#ffffff', { roughness: 0.85, flatShading: true }), 520);
+    // meteors: six rocks of their own shapes, in Gemini's meteorite with its cracks glowing
+    HZM.rockMat = std('#ffffff', { map: load('meteor', [1, 1]), emissive: col('#ff7a2a'), emissiveMap: load('meteorGlow', [1, 1]), emissiveIntensity: 2.4, roughness: 0.9, flatShading: true });
+    HZM.rocks = [];
+    for (let k = 0; k < 6; k++) {
+      const g = new T3.IcosahedronGeometry(1, k % 2 ? 2 : 1), P = g.attributes.position, rnd = mulberry32(31 + k * 7);
+      const lumps = Array.from({ length: 4 + k }, () => [norm([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]), 0.12 + rnd() * 0.3, 0.4 + rnd() * 0.5]);
+      const sx = 0.75 + rnd() * 0.6, sy = 0.65 + rnd() * 0.5, sz = 0.8 + rnd() * 0.5;
+      for (let i = 0; i < P.count; i++) {
+        const v = norm([P.getX(i), P.getY(i), P.getZ(i)]);
+        let r = 1;
+        for (const [d, a, w] of lumps) { const c = dot(v, d); if (c > 1 - w) r += (c > 1 - w * 0.4 ? -a * 0.8 : a) * (c - (1 - w)) / w; }
+        P.setXYZ(i, v[0] * r * sx, v[1] * r * sy, v[2] * r * sz);
+      }
+      g.computeVertexNormals();
+      HZM.rocks.push(g);
+    }
+    const flameMap = (rep) => { const t = load('flame', rep); t.wrapT = T3.ClampToEdgeWrapping; return t; };
+    HZM.trailMap = flameMap([2, 1]);
+    HZM.trail = new T3.MeshBasicMaterial({ map: HZM.trailMap, transparent: true, depthWrite: false, side: T3.DoubleSide, blending: T3.AdditiveBlending });
+    HZM.trailG = new T3.ConeGeometry(1, 1, 12, 1, true).translate(0, 0.5, 0);   // wide at the rock, its tip back up the way it came (local +Y)
+    HZM.halo = new T3.MeshBasicMaterial({ color: col('#ff9a4a'), transparent: true, opacity: 0.35, depthWrite: false, blending: T3.AdditiveBlending });
+    HZM.ball = new T3.IcosahedronGeometry(1, 2);
+    HZM.ring = new T3.TorusGeometry(1, 0.06, 5, 40).rotateX(Math.PI / 2);   // lying flat, round local Y
+    HZM.crater = load('crater');
+    // the tornado's funnel: three walls of Gemini's spinning dust, one in another, the inner ones darker
+    const T = HAZARD.tornado, pts = [];
+    for (let i = 0; i <= 16; i++) { const y = i / 16; pts.push(new T3.Vector2(T.foot + (T.top - T.foot) * Math.pow(y, 1.8) + Math.sin(y * 9) * 0.004, y * T.tall)); }
+    HZM.funnel = new T3.LatheGeometry(pts, 32);
+    HZM.funnelSpec = [['#e2d6c4', 0.7, [2, 1.3]], ['#b0a291', 0.8, [3, 1.6]], ['#7e7266', 0.92, [2, 1]]];
+    HZM.funnelMat = ([c, o, rep]) => {
+      const m = new T3.MeshStandardMaterial({ color: col(c), map: load('funnel', rep), roughness: 1, transparent: true, opacity: o, side: T3.DoubleSide, depthWrite: false });
+      m.onBeforeCompile = (sh) => {               // it snakes as it turns
+        sh.uniforms.uTime = seaTime;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat hy = position.y / ' + T.tall.toFixed(3) + ';\ntransformed.x += sin(hy * 5.0 - uTime * 1.7) * 0.05 * hy * hy;\ntransformed.z += cos(hy * 4.0 - uTime * 1.3) * 0.04 * hy * hy;');
+      };
+      m.customProgramCacheKey = () => 'hz-funnel';
+      return m;
+    };
+    // fire: flames of three tongues each, in Gemini's wall of fire
+    const tongue = (h, r, x, z, turn) => {
+      const p = [];
+      for (let i = 0; i <= 5; i++) { const y = i / 5; p.push(new T3.Vector2(Math.max(0.001, r * Math.sin(Math.PI * Math.pow(y, 0.7)) * (1 - y * 0.35)), y * h)); }
+      return new T3.LatheGeometry(p, 6).rotateY(turn).translate(x, 0, z);
+    };
+    HZM.flameG = hzJoin([tongue(1, 0.22, 0, 0, 0), tongue(0.72, 0.18, 0.15, 0.05, 1), tongue(0.6, 0.16, -0.12, -0.1, 2)]);
+    HZM.flameMap = flameMap([1, 1]);
+    // the tire's rubber and its print
+    HZM.rubberMap = load('rubber', [10, 1]);
+    HZM.sideMap = load('rubber', [8, 1]);
+    HZM.tread = load('tread', [1, 1]);
     HZM.disc = new T3.CircleGeometry(1, 20).rotateX(-Math.PI / 2);          // flat, facing up (local Y)
-    HZM.ball = new T3.SphereGeometry(1, 10, 8);
     HZM.lava = new T3.MeshBasicMaterial({ color: col('#ff8a2a') });
     HZM.flow = new T3.MeshBasicMaterial({ color: col('#ff6a1a'), side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
-    HZM.bolt = new T3.MeshBasicMaterial({ color: col('#eef4ff'), transparent: true, blending: T3.AdditiveBlending, depthWrite: false });
-    HZM.seg = new T3.CylinderGeometry(1, 1, 1, 5, 1, true).translate(0, 0.5, 0);   // a unit stick from its foot up local Y
-    HZM.box = new T3.BoxGeometry(1, 1, 1);
-    // the funnel: a cone open at both ends, wider up top, in light and dark bands that show it turning
-    const pts = [];
-    for (let i = 0; i <= 12; i++) { const y = i / 12; pts.push(new T3.Vector2(HAZARD.tornado.foot + (HAZARD.tornado.top - HAZARD.tornado.foot) * Math.pow(y, 1.7), y * HAZARD.tornado.tall)); }
-    const f = new T3.LatheGeometry(pts, 18), n = f.attributes.position.count, c = new Float32Array(n * 3), a = lin('#cbc3b6'), b = lin('#938b81');
-    for (let i = 0; i < n; i++) { const band = Math.floor(i / 13) % 2 ? a : b; c.set(band, i * 3); }
-    f.setAttribute('color', new T3.BufferAttribute(c, 3));
-    HZM.funnel = f;
-    HZM.funnelMat = new T3.MeshStandardMaterial({ vertexColors: true, roughness: 1, transparent: true, opacity: 0.82, side: T3.DoubleSide, depthWrite: false });
     // the volcano: a rough cone, its top cut off for the crater (each column bumped out or in alike all the way round,
     // so the seam stays shut)
     const RS = 16, HS = 4;
@@ -3164,38 +3224,223 @@
       return v;
     };
     HZM.columns = RS;
+    HZM.ready = true;
     return HZM;
   }
-  function hzFlows(n) {                          // lava running down the cone from the crater: thin strips on its side
-    const K = hzKit(), pos = [], idx = [], steps = 8;
-    for (let k = 0; k < n; k++) {
-      const x = (Math.random() * K.columns) | 0, len = hzRand(0.5, 0.9), w0 = hzRand(0.14, 0.2);
-      for (let i = 0; i <= steps; i++) {
-        const w = w0 * (1 - 0.6 * i / steps), mid = 0.5 + Math.sin(i * 1.3 + k) * 0.1, base = pos.length / 3;
-        const a = K.side(len * i / steps, x, mid - w), b = K.side(len * i / steps, x, mid + w);
-        pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
-        if (i) idx.push(base - 2, base - 1, base, base - 1, base + 1, base);
-      }
+  function hzJoin(list) {                        // geometries made into one (each keeps its positions, normals and uvs)
+    const out = { position: [], normal: [], uv: [] }, idx = [];
+    let base = 0;
+    for (const g0 of list) {
+      const g = g0.index ? g0 : g0;
+      for (const k of ['position', 'normal', 'uv']) out[k].push(...g.attributes[k].array);
+      if (g.index) idx.push(...Array.from(g.index.array, (i) => i + base));
+      else for (let i = 0; i < g.attributes.position.count; i++) idx.push(base + i);
+      base += g.attributes.position.count;
     }
     const g = new T3.BufferGeometry();
-    g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+    g.setAttribute('position', new T3.Float32BufferAttribute(out.position, 3));
+    g.setAttribute('normal', new T3.Float32BufferAttribute(out.normal, 3));
+    g.setAttribute('uv', new T3.Float32BufferAttribute(out.uv, 2));
     g.setIndex(idx);
     return g;
   }
-  function hzCloud(paint, size) {                // a dark cloud: the sky's puffs in grey, with a paint of its own so it can thin
-    const g = new T3.Group(), m = std(paint, { roughness: 1, transparent: mode === 'race' });
-    for (const [x, y, z, sx, sy, sz] of CLOUD_PUFFS) {
-      const pf = new T3.Mesh(geo.puff, m);
-      pf.position.set(x, y, z); pf.scale.set(sx, sy, sz);
-      g.add(pf);
-    }
-    g.scale.setScalar(size);
-    g.userData.mat = m;
-    return g;
+
+  // A pool of copies of one shape, each its own place, size, turn and colour, moved here each frame.
+  function hzPool(geom, material, n) {
+    const mesh = new T3.InstancedMesh(geom, material, n);
+    mesh.instanceMatrix.setUsage(T3.DynamicDrawUsage);
+    for (let i = 0; i < n; i++) mesh.setColorAt(i, WHITE);
+    mesh.count = 0; mesh.frustumCulled = false;
+    hzRoot.add(mesh);
+    return { mesh, n, list: [] };
   }
+  // a puff: p, v (Vector3s, scene units, a second), s0 its size, s1 grown, c0 to c1 its colour, life, rise (up a second), drag
+  function hzPuff(pool, p, v, s0, s1, c0, c1, life, rise = 0, drag = 1.2) {
+    if (pool.list.length >= pool.n) pool.list.shift();
+    pool.list.push({ p: p.clone(), v: v.clone(), s0, s1, c0, c1, life, rise, drag, t: 0, spin: Math.random() * TAU, q: new T3.Quaternion().setFromAxisAngle(hzS.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), Math.random() * TAU) });
+  }
+  function puffsStep(pool, dt, lit) {
+    const mesh = pool.mesh;
+    pool.list = pool.list.filter((f) => (f.t += dt) < f.life);
+    pool.list.forEach((f, i) => {
+      const k = f.t / f.life;
+      f.v.multiplyScalar(Math.exp(-f.drag * dt));
+      hzP.copy(f.p).normalize();
+      f.v.addScaledVector(hzP, f.rise * dt);
+      f.p.addScaledVector(f.v, dt);
+      const s = (f.s0 + (f.s1 - f.s0) * (1 - (1 - k) * (1 - k))) * (1 - smooth(0.6, 1, k));
+      hzM.compose(f.p, f.q, hzS.setScalar(Math.max(1e-4, s)));
+      mesh.setMatrixAt(i, hzM);
+      hzC.copy(f.c0).lerp(f.c1, smooth(0, 0.8, k));
+      if (lit !== undefined) hzC.multiplyScalar(lit);
+      mesh.setColorAt(i, hzC);
+    });
+    mesh.count = pool.list.length;
+    if (mesh.count) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
+  }
+  // a bit: thrown (v) from p, falls to the planet and bounces, lies a while, then shrinks away; or (`whirl`) carried
+  // round a tornado, up its funnel, till it is flung out
+  function hzBit(p, v, size, colour, life = hzRand(4, 7), whirl = null) {
+    const pool = HZM.bits;
+    if (pool.list.length >= pool.n) pool.list.shift();
+    const d = hzS.copy(p).normalize();
+    pool.list.push({ p: p.clone(), v: v.clone(), s: size, c: colour.clone(), life, t: 0, g: R + Math.max(groundAt([d.x, d.y, d.z]), SEA), n: 0,
+      q: new T3.Quaternion().setFromAxisAngle(hzS.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), Math.random() * TAU),
+      w: new T3.Vector3(jitter(12), jitter(12), jitter(12)), whirl, ang: Math.random() * TAU, up: 0.02, rest: 0 });
+  }
+  const bitQ = new T3.Quaternion(), bitE = new T3.Euler();
+  function bitsStep(dt) {
+    const pool = HZM.bits, mesh = pool.mesh;
+    pool.list = pool.list.filter((b) => (b.t += dt) < b.life);
+    pool.list.forEach((b, i) => {
+      if (b.whirl && !b.whirl.done && b.whirl.obj) {           // round and up the funnel
+        const h = b.whirl, H = HAZARD.tornado, y = b.up, size = h.size;
+        b.ang += dt * (5.5 - 3 * y);
+        b.up += dt * hzRand(0.08, 0.3);
+        const rr = (H.foot + (H.top - H.foot) * Math.pow(y, 1.8)) * size * 1.35 + 0.01;
+        const a = Math.cos(b.ang) * rr, c = Math.sin(b.ang) * rr;
+        hzP.set(a, y * H.tall * size, c).applyQuaternion(h.obj.quaternion).add(h.obj.position);
+        hzP.lerp(b.p, Math.exp(-dt * 5));
+        b.v.copy(hzP).sub(b.p).divideScalar(Math.max(dt, 1e-3));
+        b.p.copy(hzP);
+        b.t = Math.min(b.t, 1);
+        if (b.up > 0.92 || Math.random() < dt * 0.12) {         // flung out
+          b.whirl = null;
+          b.v.multiplyScalar(0.55).addScaledVector(hzS.copy(b.p).normalize(), 0.15);
+          b.life = b.t + hzRand(4, 7);
+        }
+      } else if (!b.rest) {
+        hzP.copy(b.p).normalize();
+        b.v.addScaledVector(hzP, -0.9 * dt);                    // the planet's pull
+        b.p.addScaledVector(b.v, dt);
+        if ((b.n++ & 7) === 0) b.g = R + Math.max(groundAt([hzP.x, hzP.y, hzP.z]), SEA);
+        const r = b.p.length(), floor = b.g + b.s * 0.5;
+        if (r < floor) {                                         // lands: bounces, a little less each time, then lies
+          b.p.multiplyScalar(floor / r);
+          const vn = b.v.dot(hzP);
+          b.v.addScaledVector(hzP, -vn * 1.45).multiplyScalar(0.55);
+          b.w.multiplyScalar(0.5);
+          if (b.v.length() < 0.03 || b.g < R + SEA + 1e-4) { b.rest = 1; b.life = Math.min(b.life, b.t + (b.g < R + SEA + 1e-4 ? 0.6 : hzRand(3, 6))); }
+        }
+        bitQ.setFromEuler(bitE.set(b.w.x * dt, b.w.y * dt, b.w.z * dt));
+        b.q.multiply(bitQ);
+      }
+      const k = b.t / b.life, s = b.s * (1 - smooth(0.8, 1, k));
+      hzM.compose(b.p, b.q, hzS.setScalar(Math.max(1e-4, s)));
+      mesh.setMatrixAt(i, hzM);
+      mesh.setColorAt(i, b.c);
+    });
+    mesh.count = pool.list.length;
+    if (mesh.count) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
+  }
+
+  // What stands on the land, broken: the trees, bushes, rocks and buildings within `reach` (radians) of p go, each in a
+  // few bits of its own colours. how: 'blast' (thrown out from p), 'whirl' (to tornado h), 'roll' (thrown along `dir`).
+  const HZ_GONE = new T3.Matrix4().makeScale(1e-4, 1e-4, 1e-4);
+  function hzWreck(p, reach, how, h, dir) {
+    const c = Math.cos(reach);
+    let n = 0;
+    const throwBits = (q, size, colours, count) => {
+      const at = new T3.Vector3(q[0], q[1], q[2]).multiplyScalar(R + Math.max(groundAt(q), SEA) + size * 0.6), up = new T3.Vector3(q[0], q[1], q[2]);
+      for (let i = 0; i < count; i++) {
+        const v = new T3.Vector3(jitter(0.25), jitter(0.25), jitter(0.25)).addScaledVector(up, hzRand(0.2, 0.5));
+        if (how === 'blast') { const out = new T3.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize(); v.addScaledVector(out, hzRand(0.3, 0.8)); }
+        if (how === 'roll' && dir) v.add(new T3.Vector3(dir[0], dir[1], dir[2]).multiplyScalar(hzRand(0.4, 1)));
+        hzBit(at.clone().add(new T3.Vector3(jitter(size), jitter(size), jitter(size))), v, size * hzRand(0.35, 0.6), colours[i % colours.length], hzRand(4, 7), how === 'whirl' ? h : null);
+      }
+      n++;
+    };
+    for (const set of sets) {
+      let any = false;
+      set.items.forEach((it, i) => {
+        if (it.gone || dot(it.d.p, p) < c) return;
+        it.gone = true; any = true;
+        set.mesh.setMatrixAt(i, HZ_GONE);
+        const kind = it.d.type, small = kind === 'tuft' || kind === 'flowers';
+        if (small) return;
+        const tree = kind !== 'rock' && kind !== 'bush';
+        const colours = tree ? [it.c, it.c, col('#6b4a32')] : [it.c];
+        throwBits(it.d.p, 0.012 * (it.d.s || 1) * (tree ? 1.4 : 1), colours, tree ? 4 : 2);
+      });
+      if (any) set.mesh.instanceMatrix.needsUpdate = true;
+    }
+    if (built) {
+      const g = built.geometry, pos = g.attributes.position, foot = g.attributes.aFoot, cl = g.attributes.color;
+      for (const sp of built.userData.spans) {
+        const [d, from, cnt] = sp;
+        if (sp[3] || dot(d.p, p) < c) continue;
+        sp[3] = 1;
+        const colours = [0.2, 0.5, 0.8].map((f) => { const j = from + Math.floor(cnt * f); return new T3.Color(cl.getX(j), cl.getY(j), cl.getZ(j)); });
+        for (let i = from; i < from + cnt; i++) pos.setXYZ(i, foot.getX(i), foot.getY(i), foot.getZ(i));
+        hz.lo = Math.min(hz.lo, from); hz.hi = Math.max(hz.hi, from + cnt);
+        throwBits(d.p, 0.016 * (d.s || 1), colours, 6);
+      }
+    }
+    return n;
+  }
+
+  // The land marked: a hole (dent: its depth goes into the land's own shape, so it stays as the land changes round it),
+  // and a scar (char) on its corners. Both are sent to the graphics card a few times a second at most.
+  function dentAt(p) {
+    let h = 0;
+    for (const d of dents) {
+      const c = p[0] * d.p[0] + p[1] * d.p[1] + p[2] * d.p[2];
+      if (c < d.out) continue;
+      const x = Math.acos(Math.min(1, c)) / d.r;
+      h += x < 1 ? -d.deep * (1 - x * x) + 0.25 * d.deep * x * x * x * x : 0.25 * d.deep * Math.exp(-((x - 1) / 0.32) * ((x - 1) / 0.32));
+    }
+    return h;
+  }
+  const hzOnly = new Uint8Array(BALL.verts.length);
+  function hzDent(p, r, deep) {
+    dents.push({ p, r, deep, out: Math.cos(r * 2.2) });
+    const c = Math.cos(r * 2.3), V = BALL.verts;
+    let lo = V.length, hi = 0;
+    hzOnly.fill(0);
+    for (let i = 0; i < V.length; i++) if (V[i][0] * p[0] + V[i][1] * p[1] + V[i][2] * p[2] > c) { hzOnly[i] = 1; lo = Math.min(lo, i); hi = i + 1; }
+    if (hi > lo) shapeGround(cur.st, lo, hi, hzOnly);
+    hz.dirty |= 3;
+  }
+  function hzScar(p, r, k) {
+    const c = Math.cos(r), V = BALL.verts, S = ground.scar;
+    for (let i = 0; i < V.length; i++) {
+      const d = V[i][0] * p[0] + V[i][1] * p[1] + V[i][2] * p[2];
+      if (d > c) S[i] = Math.max(S[i], k * smooth(c, c + (1 - c) * 0.5, d));
+    }
+    hz.dirty |= 1;
+  }
+  function groundSend(now) {
+    if (!hz.dirty || now - hz.sent < 0.2) return;
+    if (hz.dirty & 2) { ballNormals(ground.land, ground.normal); sendGround(); }
+    ground.landG.attributes.aScar.needsUpdate = true;
+    hz.dirty = 0; hz.sent = now;
+  }
+
+  // A mark lying on the ground (a crater's scorch, the tire's print): a sheet that follows the land, fading at the end
+  // of its life.
+  function hzMark(mesh, life, hot) {
+    hzRoot.add(mesh);
+    hz.marks.push({ m: mesh, t: 0, life, hot, o: mesh.material.opacity });
+    while (hz.marks.length > 40) { const k = hz.marks.shift(); hzRoot.remove(k.m); if (!k.shared) k.m.geometry.dispose(); k.m.material.dispose(); }
+  }
+  function hzSheet(p, w, map, colour, opacity) {   // a square of mesh lying on the land round p, w across, showing `map`
+    const n = 8, t1 = hzPerp(p), t2 = cross(p, t1), yaw = Math.random() * TAU, cs = Math.cos(yaw), sn = Math.sin(yaw);
+    const a = add(scale(t1, cs), scale(t2, sn)), b = cross(p, a), pos = [], uv = [], idx = [];
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+      const q = norm(add(p, add(scale(a, (i / n - 0.5) * w / R), scale(b, (j / n - 0.5) * w / R)))), r = R + Math.max(groundAt(q), SEA) + 0.004;
+      pos.push(q[0] * r, q[1] * r, q[2] * r); uv.push(i / n, j / n);
+      if (i && j) { const k = j * (n + 1) + i; idx.push(k - n - 2, k - 1, k, k - n - 2, k, k - n - 1); }
+    }
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new T3.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return new T3.Mesh(g, new T3.MeshBasicMaterial({ map, color: colour, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: T3.DoubleSide }));
+  }
+
   const hzO = new T3.Vector3(), hzD = new T3.Vector3(), hzE = new T3.Vector3();
-  function hzScreen(ny) {                        // the ground `ny` up the picture (-1 bottom, 1 top), in its middle; none if the planet is not there
-    hzD.set(0, ny, 0.5).unproject(camera).sub(camera.position).normalize();
+  function hzScreen(ny, nx = 0) {               // the ground at (nx, ny) on the picture (-1 to 1), if the planet is there
+    hzD.set(nx, ny, 0.5).unproject(camera).sub(camera.position).normalize();
     globe.getWorldPosition(hzO).sub(camera.position);
     const b = hzO.dot(hzD), c2 = hzO.lengthSq() - b * b;
     if (b <= 0 || c2 > R * R) return null;
@@ -3218,12 +3463,20 @@
   const hzWet = (p) => groundAt(p) < SEA;
   const hzAt = (p, up = 0, out = new T3.Vector3()) => out.set(p[0], p[1], p[2]).multiplyScalar(R + Math.max(groundAt(p), SEA) + up);
   const hzCars = () => (mode === 'race' ? [pl, ...rivals] : car.me ? [car, car.me] : []).filter((o) => o && o.p && o.car);
-  function hzFocus(ahead = 0) {                  // where to set one: ahead of your car in a race; else the face in view, toward your car
-    if (mode === 'race') return ahead ? norm(add(pl.p, scale(pl.h, ahead))) : pl.p;
+  function hzFront() {                           // the middle of the face in view, on the ball
     hzInv.copy(globe.quaternion).invert();
     hzV.copy(camera.position).normalize().applyQuaternion(hzInv);
-    const front = [hzV.x, hzV.y, hzV.z], me = car.me && car.me.p;
+    return [hzV.x, hzV.y, hzV.z];
+  }
+  function hzFocus(ahead = 0) {                  // where to set one: ahead of your car in a race; else the face in view, toward your car
+    if (mode === 'race') return ahead ? norm(add(pl.p, scale(pl.h, ahead))) : pl.p;
+    const front = hzFront(), me = car.me && car.me.p;
     return me && dot(front, me) > 0.8 ? norm(lerp(front, me, 0.5)) : front;
+  }
+  function hzFace() {                            // anywhere on the land you can see (in a race, round you and ahead)
+    if (mode === 'race') return hzAround(hzFocus(hzRand(0.05, 0.3)), 0.45);
+    for (let i = 0; i < 6; i++) { const q = hzScreen(hzRand(-0.5, 0.85), hzRand(-0.95, 0.95)); if (q) return q; }   // above the name card
+    return hzAround(hzFront(), 0.6);
   }
   function hzKnock(o, from, reach, push, spin, pull) {   // a car within reach of `from` pushed off it (or, pull, toward it), and turned
     const d = hzGap(o.p, from);
@@ -3239,164 +3492,424 @@
     o.car.r += hzSign() * spin * k;
     return k;
   }
-  function hzMark(p, size, colour, life, glow) {   // a mark on the ground that fades: a scorch, a splash of lava cooling
+
+  function hzFlows(n) {                          // lava running down the cone from the crater: thin strips on its side
+    const K = hzKit(), pos = [], idx = [], steps = 8;
+    for (let k = 0; k < n; k++) {
+      const x = (Math.random() * K.columns) | 0, len = hzRand(0.5, 0.9), w0 = hzRand(0.14, 0.2);
+      for (let i = 0; i <= steps; i++) {
+        const w = w0 * (1 - 0.6 * i / steps), mid = 0.5 + Math.sin(i * 1.3 + k) * 0.1, base = pos.length / 3;
+        const a = K.side(len * i / steps, x, mid - w), b = K.side(len * i / steps, x, mid + w);
+        pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+        if (i) idx.push(base - 2, base - 1, base, base - 1, base + 1, base);
+      }
+    }
+    const g = new T3.BufferGeometry();
+    g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    return g;
+  }
+  function volcSplat(p, size, colour, life, glow) {   // a splash of lava on the ground, cooling and fading
     const m = new T3.Mesh(hzKit().disc, new T3.MeshBasicMaterial({ color: col(colour), transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     surfaceQuat(p, Math.random() * TAU, m.quaternion);
     hzAt(p, 0.003, m.position);
     m.scale.set(size * R, 1, size * R * hzRand(0.75, 1));
     hzRoot.add(m);
-    hz.marks.push({ m, t: 0, life, glow: glow ? col(glow) : null, base: col(colour) });
+    hz.marks.push({ m, t: 0, life, o: 0.8, glow: glow ? col(glow) : null, base: col(colour), shared: true });   // shared: its shape is the kit's
   }
-  function hzBurst(p, size, wet) {                // sparks and smoke where something comes down (a spray on the sea)
+  function volcBurst(p, size, wet) {                // sparks and smoke where something comes down (a spray on the sea)
     const at = hzAt(p, 0.004), n = p;
     for (let i = 0; i < 14; i++) emit([at.x, at.y, at.z], [n[0] * hzRand(0.2, 0.6) + jitter(0.3), n[1] * hzRand(0.2, 0.6) + jitter(0.3), n[2] * hzRand(0.2, 0.6) + jitter(0.3)],
-      wet ? HZ_SPRAY : FIRE[i % 3], size * hzRand(0.8, 1.4), hzRand(0.5, 0.9), 0.4, 2.4, 1);
+      wet ? VOLC_SPRAY : VOLC_FIRE[i % 3], size * hzRand(0.8, 1.4), hzRand(0.5, 0.9), 0.4, 2.4, 1);
     for (let i = 0; i < 5; i++) emit([at.x + n[0] * 0.02, at.y + n[1] * 0.02, at.z + n[2] * 0.02], [n[0] * 0.1 + jitter(0.05), n[1] * 0.1 + jitter(0.05), n[2] * 0.1 + jitter(0.05)],
-      wet ? HZ_SPRAY : ASH, size * 1.6, hzRand(1.6, 2.6), 3, 0, wet ? 0.5 : 0.45);
+      wet ? VOLC_SPRAY : VOLC_ASH, size * 1.6, hzRand(1.6, 2.6), 3, 0, wet ? 0.5 : 0.45);
   }
 
-  // Meteors: rocks on fire come in on a slant from space and land, each a blast that knocks the cars near it away.
+
+  // Meteors: big rocks of all shapes come in burning from space, all over the face you see, and each leaves a hole: a
+  // blast of fire, smoke and thrown rock, what stood there broken, and a scorched crater that glows, then cools.
   function hzMeteors(h) {
     const H = HAZARD.meteors, K = hzKit();
-    h.rocks = []; h.next = 0.1;
+    h.rocks = []; h.next = 0.15;
     h.step = (dt) => {
-      if (h.t < h.life - H.fall - 0.5 && (h.next -= dt) <= 0) {
-        h.next = H.every / h.power * hzRand(0.5, 1.5);
-        const hit = hzAround(hzFocus(mode === 'race' ? hzRand(0.04, 0.2) : 0), mode === 'race' ? 0.07 : H.spread);
-        const from = norm(add(hit, scale(hzPerp(hit), hzRand(0.3, 0.5) * hzSign())));
-        const size = hzRand(H.size[0], H.size[1]) * (0.8 + 0.25 * h.power), mesh = new T3.Mesh(K.rock, K.rockMat);
-        mesh.scale.setScalar(size); mesh.rotation.set(Math.random() * 3, Math.random() * 3, 0);
-        const a = new T3.Vector3(from[0], from[1], from[2]).multiplyScalar(R + H.high);
-        mesh.position.copy(a);
-        hzRoot.add(mesh);
-        h.rocks.push({ mesh, a, b: hzAt(hit), p: hit, t: 0, size });
+      if (h.t < h.life - H.fall - 0.3 && (h.next -= dt) <= 0) {
+        h.next = H.every / h.power * hzRand(0.4, 1.4);
+        const hit = hzFace(), big = Math.random() < H.giant[0];
+        const size = (big ? H.giant[1] : hzRand(H.size[0], H.size[1])) * (0.8 + 0.25 * h.power);
+        const side = scale(hzPerp(hit), hzRand(0.35, 0.7) * hzSign()), from = norm(add(hit, add(side, scale(cross(hit, side), hzRand(-0.3, 0.3)))));
+        const g = new T3.Group(), rock = new T3.Mesh(K.rocks[(Math.random() * K.rocks.length) | 0], K.rockMat);
+        rock.scale.setScalar(size); rock.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        const trail = new T3.Mesh(K.trailG, K.trail), halo = new T3.Mesh(K.ball, K.halo);
+        trail.scale.set(size * 1.25, size * 11, size * 1.25);
+        halo.scale.setScalar(size * 1.7);
+        g.add(rock, trail, halo);
+        const a = new T3.Vector3(from[0], from[1], from[2]).multiplyScalar(R + H.high), b = hzAt(hit);
+        g.position.copy(a);
+        basisQuat(norm([a.x - b.x, a.y - b.y, a.z - b.z]), hzPerp(hit), g.quaternion);   // its trail streams back up the way it came
+        hzRoot.add(g);
+        h.rocks.push({ g, rock, a, b, p: hit, t: 0, size, fall: H.fall * hzRand(0.85, 1.2) });
       }
       for (const r of h.rocks) {
         r.t += dt;
-        const k = Math.min(1, r.t / H.fall), q = r.mesh.position;
-        q.lerpVectors(r.a, r.b, k);
-        r.mesh.rotation.x += dt * 4; r.mesh.rotation.z += dt * 3;
-        emit([q.x, q.y, q.z], [jitter(0.04), jitter(0.04), jitter(0.04)], FIRE[(Math.random() * 3) | 0], r.size * 2.4, 0.4, 1.4, 0, 0.95);
-        if (Math.random() < 0.6) emit([q.x, q.y, q.z], [jitter(0.02), jitter(0.02), jitter(0.02)], ASH, r.size * 2, 1.4, 2.5, 0, 0.3);
+        const k = Math.min(1, r.t / r.fall), q = r.g.position;
+        q.lerpVectors(r.a, r.b, k * k * 0.35 + k * 0.65);
+        r.rock.rotation.x += dt * 2.5; r.rock.rotation.z += dt * 1.8;
+        hzPuff(K.smoke, q, hzV.set(jitter(0.02), jitter(0.02), jitter(0.02)), r.size * 0.45, r.size * 1.5, SMOKE_LIGHT, SMOKE_HZ, hzRand(1.2, 2), 0.02, 0.6);
+        if (Math.random() < 0.6) hzPuff(K.flare, q, hzV.set(jitter(0.05), jitter(0.05), jitter(0.05)), r.size * 1.1, r.size * 0.3, FIRE_HOT, FIRE_MID, hzRand(0.25, 0.45), 0, 2);
         if (k < 1) continue;
         r.done = true;
-        hzRoot.remove(r.mesh);
-        const wet = hzWet(r.p);
-        hzBurst(r.p, r.size * 1.4, wet);
-        if (!wet) hzMark(r.p, H.scorch * r.size / H.size[1], '#2c231e', H.fade, '#ff7a2a');
-        hz.kick = Math.max(hz.kick, 0.5 * h.power);
-        for (const o of hzCars()) hzKnock(o, r.p, H.reach, H.knock, H.spin);
-        rumble(hzRand(60, 95), 0.45, 0.07);
+        hzRoot.remove(r.g);
+        hzImpact(r.p, r.size, h);
       }
       h.rocks = h.rocks.filter((r) => !r.done);
+      K.trailMap.offset.x += dt * 1.5;
       return h.t < h.life || h.rocks.length > 0;
     };
-    h.end = () => { h.rocks.forEach((r) => hzRoot.remove(r.mesh)); h.rocks = []; };
+    h.end = () => { h.rocks.forEach((r) => hzRoot.remove(r.g)); h.rocks = []; };
+  }
+  function hzImpact(p, size, h) {                 // a meteor comes down at p
+    const H = HAZARD.meteors, K = hzKit(), wet = hzWet(p), at = hzAt(p), up = new T3.Vector3(p[0], p[1], p[2]), big = size / H.size[1];
+    // the blast: a ball of fire swelling out, fire and smoke thrown up, a ring running out over the ground
+    for (let i = 0; i < 12; i++) {
+      const v = new T3.Vector3(jitter(1), jitter(1), jitter(1)).normalize().multiplyScalar(hzRand(0.1, 0.35) * big).addScaledVector(up, hzRand(0.05, 0.3) * big);
+      if (wet) hzPuff(K.smoke, at, v.addScaledVector(up, 0.3 * big), size * 0.8, size * 2.2, SPRAY_HZ, SPRAY_HZ, hzRand(0.9, 1.6), -0.25, 1.6);
+      else hzPuff(K.flare, at, v, size * 1.3, size * hzRand(2.4, 3.6), i < 3 ? FIRE_HOT : FIRE_BALL, FIRE_END, hzRand(0.7, 1.3), 0.04, 2.2);
+    }
+    for (let i = 0; i < 12; i++) {
+      const v = new T3.Vector3(jitter(0.12), jitter(0.12), jitter(0.12)).addScaledVector(up, hzRand(0.06, 0.2) * big);
+      hzPuff(K.smoke, at, v, size * 0.7, size * hzRand(1.8, 2.8), wet ? SPRAY_HZ : SMOKE_LIGHT, wet ? SPRAY_HZ : SOOT, hzRand(2.5, 4.5), wet ? -0.02 : 0.03, 0.8);
+    }
+    const ring = new T3.Mesh(K.ring, new T3.MeshBasicMaterial({ color: wet ? SPRAY_HZ : col('#ffb36a'), transparent: true, opacity: 0.9, depthWrite: false, blending: wet ? T3.NormalBlending : T3.AdditiveBlending }));
+    surfaceQuat(p, 0, ring.quaternion); ring.position.copy(hzAt(p, 0.006));
+    hzRoot.add(ring);
+    hz.rings.push({ m: ring, t: 0, r: size * 7 });
+    // rock thrown out of it
+    for (let i = 0; i < (wet ? 0 : 10 + Math.round(big * 6)); i++) {
+      const v = new T3.Vector3(jitter(0.5), jitter(0.5), jitter(0.5)).multiplyScalar(big).addScaledVector(up, hzRand(0.3, 0.7) * Math.sqrt(big));
+      hzBit(at.clone().addScaledVector(up, size * 0.5), v, size * hzRand(0.15, 0.35), i % 3 ? ROCKC : col('#ff8a3a'));
+    }
+    hz.glow = Math.max(hz.glow, 0.45 * Math.min(1.6, big));
+    hz.kick = Math.max(hz.kick, 0.55 * Math.min(1.6, big));
+    rumble(hzRand(45, 70), 0.6, 0.08);
+    const reach = size * H.crater / R;
+    for (const o of hzCars()) hzKnock(o, p, reach * H.reach, H.knock, H.spin);
+    if (wet) return;
+    hzWreck(p, reach * 1.6, 'blast');
+    hzDent(p, reach, size * H.deep);
+    hzScar(p, reach * 1.5, 0.9);
+    const mark = hzSheet(p, reach * R * 2.9, K.crater, new T3.Color(1, 1, 1), 1);
+    hzMark(mark, H.mark, true);
   }
 
-  // A tornado: a turning funnel that wanders over the land near you, dust and bits whirling round its foot; a car it
-  // catches is pulled in and spun.
+  // A tornado: a funnel of spinning dust from a dark cloud, snaking over the land near you; it tears up what it passes,
+  // trees, rocks and buildings whirled up it in bits and flung out, dust round its foot, and pulls in and spins a car.
   function hzTornado(h) {
     const H = HAZARD.tornado, K = hzKit();
     h.p = mode === 'race' ? hzAround(hzFocus(0.16), 0.03) : hzAround(hzScreen(H.screen) || hzFocus(), 0.04);
-    h.mat = K.funnelMat.clone();
-    h.dir = hzPerp(h.p); h.spin = 0; h.mesh = new T3.Mesh(K.funnel, h.mat); h.inner = new T3.Mesh(K.funnel, h.mat);
-    h.inner.scale.set(0.7, 0.96, 0.7);
-    h.mesh.add(h.inner);
-    h.cap = hzCloud('#8d9098', 1.3);             // the dark cloud it hangs from
-    h.cap.position.y = H.tall * 1.02;
-    h.mesh.add(h.cap);
-    hzRoot.add(h.mesh);
+    h.dir = hzPerp(h.p); h.spin = 0; h.size = 0.001; h.home = h.p;
+    h.obj = new T3.Group();
+    h.mats = K.funnelSpec.map(K.funnelMat);
+    h.walls = h.mats.map((m, i) => { const w = new T3.Mesh(K.funnel, m); w.scale.set(1 - i * 0.2, 1 - i * 0.03, 1 - i * 0.2); w.renderOrder = 3 - i; h.obj.add(w); return w; });
+    // the cloud it hangs from: puffs in a turning wheel
+    h.cloudMat = std('#7a7e86', { roughness: 1, flatShading: true, transparent: true, depthWrite: false });
+    h.cloud = new T3.Group();
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * TAU, rr = i < 4 ? 0.03 : hzRand(0.1, 0.24), puff = new T3.Mesh(geo.puff, h.cloudMat);
+      puff.position.set(Math.cos(a * (i < 4 ? 4 : 1)) * rr, hzRand(-0.02, 0.03), Math.sin(a * (i < 4 ? 4 : 1)) * rr);
+      const s = hzRand(0.9, 1.5) * (i < 4 ? 1.3 : 1); puff.scale.set(s * 2.6, s * 1.6, s * 2.6);
+      h.cloud.add(puff);
+    }
+    h.cloud.position.y = H.tall * 1.02;
+    h.obj.add(h.cloud);
+    hzRoot.add(h.obj);
     const q = new T3.Quaternion(), lean = new T3.Quaternion(), ax = new T3.Vector3(1, 0, 0), foot = new T3.Vector3(), top = new T3.Vector3(), near = new T3.Vector3();
+    let scarT = 0;
     h.step = (dt) => {
-      // it wanders, turning a little at a time, and leans toward where you are
-      const goal = hzFocus(mode === 'race' ? 0.1 : 0), to = sub(goal, scale(h.p, dot(goal, h.p))), side = cross(h.p, h.dir);
-      const want = Math.atan2(dot(to, side), dot(to, h.dir) + 1e-6) * 0.6 + jitter(H.turn);
+      const goal = mode === 'race' ? hzFocus(0.1) : h.home, to = sub(goal, scale(h.p, dot(goal, h.p))), side = cross(h.p, h.dir);   // on the first screen it roams where it is seen from the side
+      const want = Math.atan2(dot(to, side), dot(to, h.dir) + 1e-6) * (mode === 'race' ? 0.6 : 1.2) + jitter(H.turn);
       h.dir = norm(add(h.dir, scale(side, clamp(want, -1.5, 1.5) * dt)));
       h.p = norm(add(h.p, scale(h.dir, H.speed * (0.8 + 0.2 * h.power) * dt)));
       h.dir = norm(sub(h.dir, scale(h.p, dot(h.dir, h.p))));
       const k = Math.min(1, h.t / H.grow) * Math.min(1, (h.life - h.t) / H.grow), size = Math.max(0.001, k) * (0.75 + 0.25 * h.power);
-      h.spin += dt * 7;
-      surfaceQuat(h.p, h.spin, q);
-      h.mesh.quaternion.copy(q).multiply(lean.setFromAxisAngle(ax, Math.sin(h.t * 1.3) * 0.12));
-      h.inner.rotation.y = -h.spin * 1.6;
-      h.cap.rotation.y = -h.spin * 0.15;
-      hzAt(h.p, -0.004, h.mesh.position);
-      h.mesh.scale.setScalar(size);
+      h.size = size;
+      h.spin += dt * 6;
+      surfaceQuat(h.p, 0, q);
+      h.obj.quaternion.copy(q).multiply(lean.setFromAxisAngle(ax, Math.sin(h.t * 1.1) * 0.1));
+      h.walls.forEach((w, i) => { w.rotation.y = h.spin * (1 + i * 0.6); });
+      h.cloud.rotation.y = h.spin * 0.12;
+      h.mats.forEach((m, i) => { m.map.offset.y -= dt * (0.35 + i * 0.25); m.map.offset.x += dt * (0.3 + i * 0.2); });
+      hzAt(h.p, -0.004, h.obj.position);
+      h.obj.scale.setScalar(size);
+      let show = 1;
       if (mode === 'race') {                     // in a race it thins as it comes between the view and your car
-        h.mesh.getWorldPosition(foot); top.set(0, H.tall, 0); h.mesh.localToWorld(top);
+        h.obj.getWorldPosition(foot); top.set(0, H.tall, 0); h.obj.localToWorld(top);
         const d = near.copy(camera.position).sub(foot), along = clamp(d.dot(top.sub(foot)) / Math.max(1e-6, top.lengthSq()), 0, 1);
-        const show = smooth(0.18, 0.42, d.distanceTo(top.multiplyScalar(along)));
-        h.mat.opacity = 0.82 * show; h.cap.userData.mat.opacity = show;
+        show = smooth(0.18, 0.42, d.distanceTo(top.multiplyScalar(along)));
       }
-      // dust and bits whirled round its foot, and up it
-      const at = h.mesh.position, up = h.p, t1 = hzPerp(up), t2 = cross(up, t1);
-      for (let i = 0; i < 5; i++) {
-        const y = i < 3 ? 0 : hzRand(0.1, 0.9), a = Math.random() * TAU, c = Math.cos(a), s = Math.sin(a);
-        const rr = (i < 3 ? 0.03 : (H.foot + (H.top - H.foot) * Math.pow(y, 1.7)) * 1.15) * size, lift = y * H.tall * size;
-        const off = add(scale(t1, c * rr), scale(t2, s * rr)), sw = add(scale(t1, -s * 0.5), scale(t2, c * 0.5));
-        emit([at.x + off[0] + up[0] * lift, at.y + off[1] + up[1] * lift, at.z + off[2] + up[2] * lift], add(scale(sw, size * (i < 3 ? 1 : 1.6)), scale(up, hzRand(0.08, 0.3) * size)),
-          i === 1 ? ASH : DUST, hzRand(0.02, 0.04) * (0.5 + size) * (i < 3 ? 1 : 1.3), hzRand(0.8, 1.4), 1.5, 0, 0.7 * k * (mode === 'race' ? h.mat.opacity / 0.82 : 1));
+      h.mats.forEach((m, i) => { m.opacity = K.funnelSpec[i][1] * show; });
+      h.obj.getWorldPosition(foot); top.set(0, 1, 0).applyQuaternion(h.obj.getWorldQuaternion(hzQ2));
+      const down = -top.dot(near.copy(foot).sub(camera.position).normalize());   // 1: seen from right above, where the cloud would hide the funnel
+      h.cloudMat.opacity = show * (1 - 0.8 * smooth(0.45, 0.85, down));
+      // dust whirled round its foot, and what it passes torn up into it
+      const at = h.obj.position, up = new T3.Vector3(h.p[0], h.p[1], h.p[2]), t1 = hzPerp(h.p), t2 = cross(h.p, t1);
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * TAU, rr = H.foot * size * hzRand(1.5, 4);
+        const off = new T3.Vector3().addScaledVector(hzV.set(t1[0], t1[1], t1[2]), Math.cos(a) * rr).addScaledVector(hzS.set(t2[0], t2[1], t2[2]), Math.sin(a) * rr);
+        const sw = new T3.Vector3().addScaledVector(hzV.set(t1[0], t1[1], t1[2]), -Math.sin(a)).addScaledVector(hzS.set(t2[0], t2[1], t2[2]), Math.cos(a)).multiplyScalar(0.35 * size).addScaledVector(up, 0.05 * size);
+        hzPuff(K.smoke, at.clone().add(off), sw, 0.01 * size, hzRand(0.022, 0.045) * size, DUST_LIGHT, DUST, hzRand(1, 1.8), 0.03, 1.5);
       }
+      if (Math.random() < dt * 6) hzBit(at.clone().addScaledVector(up, 0.01), new T3.Vector3(), hzRand(0.005, 0.011), Math.random() < 0.5 ? DIRT : DUST, 6, h);
+      if (k > 0.5) hzWreck(h.p, H.wreck * size, 'whirl', h);
+      if ((scarT -= dt) <= 0) { scarT = 0.25; hzScar(h.p, H.wreck * size * 0.9, 0.22); }
       for (const o of hzCars()) {
         const got = hzKnock(o, h.p, H.reach * size, H.pull * dt * 4, 0, true);
         if (got) { o.car.r += H.spin * got * dt * (o.car.r >= 0 ? 1 : -1); o.car.vx *= 1 - 0.6 * got * dt; }
       }
+      if (Math.random() < dt * 1.5) rumble(hzRand(30, 45), 0.8, 0.03 * k);
       return h.t < h.life;
     };
-    h.end = () => { hzRoot.remove(h.mesh); h.mat.dispose(); h.cap.userData.mat.dispose(); };
+    h.end = () => {
+      hzRoot.remove(h.obj); h.mats.forEach((m) => { m.map.dispose(); m.dispose(); }); h.cloudMat.dispose();
+      h.done = true;
+    };
   }
 
-  // An earthquake: the planet shakes, the road gets loose under the tyres, the cars are jolted, dust gets up and the
-  // ground cracks.
-  function hzQuake(h) {
-    const H = HAZARD.quake, K = hzKit(), mat = new T3.MeshBasicMaterial({ color: col('#2b1e17'), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    h.next = 0; h.cracks = []; h.mat = mat; h.wave = 0.3; h.rings = [];
-    const c = hzFocus(mode === 'race' ? 0.12 : 0), t1 = hzPerp(c), t2 = cross(c, t1);
-    for (let i = 0; i < H.cracks * h.power; i++) {      // each crack a few short dark slabs on a crooked line
-      let p = hzAround(c, 0.22), dir = hzPerp(p);
-      const g = new T3.Group();
-      for (let j = 0; j < 7; j++) {
-        if (hzWet(p)) break;
-        const len = hzRand(0.035, 0.065), m = new T3.Mesh(K.box, mat), q = norm(add(p, scale(dir, len / R)));
-        basisQuat(p, dir, m.quaternion);
-        hzAt(norm(lerp(p, q, 0.5)), 0.002, m.position);
-        m.scale.set(hzRand(0.007, 0.015) * (1 - j / 10), 0.002, len);
-        g.add(m);
-        p = q;
-        dir = norm(add(dir, scale(cross(p, dir), hzRand(-0.7, 0.7))));
-        dir = norm(sub(dir, scale(p, dot(dir, p))));
-      }
-      hzRoot.add(g);
-      h.cracks.push(g);
+  // The burning earth: fire catches in a few places on the face you see, small at first; it spreads ever faster and jumps
+  // to new places all round the planet, till (about half a minute in) the whole of it burns. Behind its front the land
+  // is char and the trees and buildings black; it smokes, then dies down, and the land greens again.
+  let hzFlames = null;
+  function hzFire(h) {
+    const H = HAZARD.fire, K = hzKit(), U = fireU.uFireAt.value, pace = H.pace * (0.75 + 0.25 * h.power);
+    const first = hzFocus(), land = (q) => { for (let i = 0; i < 12 && hzWet(q); i++) q = hzAround(q, 0.3); return q; };
+    const spots = [];
+    for (let i = 0; i < FIRE_AT; i++) {
+      const p = i === 0 ? land(hzAround(first, 0.1)) : i < H.start ? land(hzAround(first, 0.5)) : land(norm([jitter(2), jitter(2), jitter(2)]));
+      const when = i < H.start ? i * 1.5 : H.jumps[(i - H.start) % H.jumps.length] * (1.15 - 0.15 * h.power);
+      U[i].set(p[0], p[1], p[2], when);
+      spots.push({ p, when });
     }
+    const caught = (q) => { let t = 1e6; for (const s of spots) t = Math.min(t, s.when + Math.sqrt(Math.max(0, hzGap(q, s.p) - 0.015) / pace)); return t; };
+    // the flames: copies over the land (not the sea, not the road), each lit when the front reaches it
+    if (!hzFlames || hzFlames.cur !== cur) {
+      if (hzFlames) { hzRoot.remove(hzFlames.mesh); hzFlames.mesh.geometry.dispose(); }
+      const pts = [], N = H.flames * 2, golden = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < N && pts.length < H.flames; i++) {
+        const y = 1 - (i + 0.5) / N * 2, r = Math.sqrt(1 - y * y), a = golden * i;
+        const q = norm([Math.cos(a) * r + jitter(0.01), y, Math.sin(a) * r + jitter(0.01)]);
+        if (hzWet(q)) continue;
+        let onRoad = false;
+        for (let j = 0; j < M && !onRoad; j += 6) onRoad = dot(q, cur.P[j]) > Math.cos((HW + 0.012) * 1.2);
+        if (!onRoad) pts.push(q);
+      }
+      const g = K.flameG.clone(), m = new T3.MeshBasicMaterial({ map: K.flameMap, color: col('#ffd9a8'), transparent: true, depthWrite: false, side: T3.DoubleSide, blending: T3.AdditiveBlending });   // they glow
+      const mesh = new T3.InstancedMesh(g, m, pts.length);
+      pts.forEach((q, i) => { mesh.setMatrixAt(i, hzM.compose(hzAt(q, -0.002), surfaceQuat(q, Math.random() * TAU, hzQ), hzS.setScalar(1))); });
+      g.setAttribute('aIgnite', new T3.InstancedBufferAttribute(new Float32Array(pts.length), 1));
+      g.setAttribute('aSeed', new T3.InstancedBufferAttribute(Float32Array.from(pts, () => Math.random()), 1));
+      g.setAttribute('aSize', new T3.InstancedBufferAttribute(new Float32Array(pts.length), 1));
+      m.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, fireU, { uTime: seaTime, uBurn: { value: H.burn } });
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uFire;\nuniform float uTime;\nuniform float uBurn;\nattribute float aIgnite;\nattribute float aSeed;\nattribute float aSize;')
+          .replace('#include <begin_vertex>', ['#include <begin_vertex>',
+            'float life = uFire.x - aIgnite;',
+            'float on = step(0.0, life) * step(life, uBurn) * uFire.y;',
+            'float grow = smoothstep(0.0, 2.5, life) * (1.0 - smoothstep(uBurn - 4.0, uBurn, life));',
+            'float s = aSize * grow * on;',
+            'float lick = 1.0 + 0.3 * sin(uTime * 9.0 + aSeed * 40.0) + 0.15 * sin(uTime * 15.0 + aSeed * 17.0);',
+            'transformed.y *= s * lick;',
+            'transformed.xz *= s * (1.1 - 0.1 * lick);',
+            'transformed.x += sin(uTime * 3.0 + aSeed * 9.0 + position.y * 6.0) * 0.12 * position.y * s;'].join('\n'));
+      };
+      m.customProgramCacheKey = () => 'hz-flames';
+      mesh.frustumCulled = false;
+      hzRoot.add(mesh);
+      hzFlames = { mesh, pts, cur };
+    }
+    const F = hzFlames, ign = F.mesh.geometry.attributes.aIgnite, big = F.mesh.geometry.attributes.aSize;
+    F.pts.forEach((q, i) => { const t = caught(q); ign.array[i] = t; big.array[i] = H.size * hzRand(0.7, 1.3) * (0.55 + 0.9 * smooth(4, 30, t)) * (0.85 + 0.15 * h.power); });
+    ign.needsUpdate = big.needsUpdate = true;
+    F.mesh.visible = true;
+    const order = F.pts.map((_, i) => i).sort((a, b) => ign.array[a] - ign.array[b]);   // by when each catches
+    const from = (t) => { let lo = 0, hi = order.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ign.array[order[m]] < t) lo = m + 1; else hi = m; } return lo; };
+    const end = h.life - H.fade;
+    fireU.uFire.value.set(0, 1, 1, pace);
+    let smokeT = 0;
     h.step = (dt) => {
-      const env = Math.min(1, h.t / H.ramp) * clamp((h.life - h.t) / H.end, 0, 1), k = env * h.power;
-      hz.shake = Math.max(hz.shake, k);
-      hz.grip = Math.min(hz.grip, 1 - H.grip * env);
-      mat.opacity = Math.min(0.9, h.t / H.ramp) * clamp((h.life + H.fade - h.t) / H.fade, 0, 1);
-      if ((h.wave -= dt) <= 0 && h.t < h.life - 1) { h.wave = H.wave; h.rings.push(0); }   // a ring of dust runs out over the ground
-      h.rings = h.rings.map((t) => t + dt).filter((t) => t < H.ring[0]);
-      for (const t of h.rings) {
-        const r = H.ring[1] * Math.sqrt(t / H.ring[0]);
-        for (let i = 0; i < 3; i++) {
-          const a = Math.random() * TAU, p = norm(add(c, add(scale(t1, Math.cos(a) * r), scale(t2, Math.sin(a) * r))));
-          if (hzWet(p)) continue;
-          const at = hzAt(p, 0.004);
-          emit([at.x, at.y, at.z], [p[0] * 0.07 + jitter(0.03), p[1] * 0.07 + jitter(0.03), p[2] * 0.07 + jitter(0.03)], DUST, hzRand(0.04, 0.06), hzRand(0.6, 0.9), 2.2, 0, 0.6 * (1 - t / H.ring[0]) * env);
+      const u = fireU.uFire.value, t = h.t;
+      u.x = t;
+      u.y = 1 - smooth(end - 4, end, t);
+      u.z = 1 - smooth(end, h.life, t);
+      K.flameMap.offset.x += dt * 0.12;
+      // how much of the face in view burns just now, from a sample of the flames
+      const front = hzFront();
+      let burning = 0, seen = 0;
+      for (let j = 0; j < 40; j++) {
+        const i = (Math.random() * F.pts.length) | 0, q = F.pts[i];
+        if (dot(q, front) < 0.3) continue;
+        seen++;
+        const life = t - ign.array[i];
+        if (life > 0 && life < H.burn) burning++;
+      }
+      const share = seen ? burning / seen : 0;
+      h.share = (h.share || 0) + (share * u.y - (h.share || 0)) * Math.min(1, dt * 2);
+      hz.glow = Math.max(hz.glow, h.share * 0.55);
+      hz.dark = Math.min(hz.dark, 1 - h.share * 0.4);
+      // smoke going up from the flames you can see, and sparks
+      smokeT += dt * (4 + 40 * h.share);
+      while (smokeT > 1) {
+        smokeT -= 1;
+        const a = from(t - H.burn), b = from(t - 0.5);                 // one of the flames burning now
+        if (b <= a) break;
+        const i = order[a + ((Math.random() * (b - a)) | 0)], q = F.pts[i];
+        if (dot(q, front) < 0.15) continue;
+        const at = hzAt(q, 0.02), up = hzV.set(q[0], q[1], q[2]);
+        const s = big.array[i];
+        hzPuff(K.smoke, at, up.clone().multiplyScalar(0.05).add(new T3.Vector3(jitter(0.02), jitter(0.02), jitter(0.02))), s * 0.35, s * hzRand(1.1, 1.8), SMOKE_HZ, SOOT, hzRand(3, 5), 0.02, 0.5);
+        if (Math.random() < 0.5) hzPuff(K.flare, at, up.clone().multiplyScalar(hzRand(0.08, 0.16)).add(new T3.Vector3(jitter(0.04), jitter(0.04), jitter(0.04))), 0.003, 0.001, FIRE_HOT, FIRE_MID, hzRand(0.8, 1.6), 0.02, 0.3);
+      }
+      if (Math.random() < dt * (0.5 + h.share * 3)) rumble(hzRand(70, 110), 0.5, 0.02 + 0.03 * h.share);
+      return t < h.life;
+    };
+    h.end = () => { fireU.uFire.value.set(0, 0, 0, pace); if (hzFlames) hzFlames.mesh.visible = false; };
+  }
+
+  // A giant tire: it drops out of the sky, rolls twice round the whole planet over everything in its way (all of it
+  // broken, thrown out from under it), leaving its print pressed into the land, then bounces off into space.
+  function hzTire(h) {
+    const H = HAZARD.tire, K = hzKit(), Ro = H.size * (0.85 + 0.15 * h.power), W = H.wide * (0.85 + 0.15 * h.power), Ri = Ro * 0.58;
+    // its path: a great circle through the face you see (or your car in a race), across it
+    let C, D, A;
+    const at = (th) => add(scale(C, Math.cos(th)), scale(D, Math.sin(th)));
+    const aim = () => {
+      if (mode === 'race') {                     // in a race it comes down beside the road ahead of you (kept ahead as it falls) and rolls across in front
+        C = norm(add(pl.p, scale(pl.h, 0.22)));
+        const s = cross(pl.p, pl.h);
+        D = norm(sub(s, scale(C, dot(s, C))));
+      } else {                                   // on the first screen high on the face, going up and across the picture, away over the planet's edge, so its side and tread both show
+        C = hzScreen(0.2) || hzFocus();
+        hzV.set(0.6, 0.8, 0).applyQuaternion(camera.quaternion).applyQuaternion(hzInv.copy(globe.quaternion).invert());
+        D = norm(sub([hzV.x, hzV.y, hzV.z], scale(C, hzV.x * C[0] + hzV.y * C[1] + hzV.z * C[2])));
+      }
+      A = norm(cross(C, D));
+    };
+    aim();
+    const th0 = mode === 'race' ? -0.2 : -0.14, laps = H.laps * TAU, roll = h.life - H.drop - H.leave;
+    // the tire: tread, sidewalls and its lugs, in Gemini's rubber
+    const rubber = std('#bdbdc4', { map: K.rubberMap, roughness: 0.6, side: T3.DoubleSide }), side = std('#a9a9b0', { map: K.sideMap, roughness: 0.55, side: T3.DoubleSide });
+    const lugM = std('#3c3c41', { roughness: 0.7, flatShading: true }), beadM = std('#1f1f22', { roughness: 0.9, side: T3.DoubleSide });
+    const tire = new T3.Group();
+    const band = new T3.Mesh(new T3.CylinderGeometry(Ro * 0.97, Ro * 0.97, W * 0.92, 56, 1, true), rubber);   // round its axle, local Y
+    const wallPts = (s) => { const p = []; for (let i = 0; i <= 8; i++) { const f = i / 8; p.push(new T3.Vector2(Ri + (Ro * 0.97 - Ri) * f, s * (W * 0.38 + Math.sin(f * Math.PI) * W * 0.1 + f * f * W * 0.08))); } return p; };
+    const wallA = new T3.Mesh(new T3.LatheGeometry(wallPts(1), 56), side), wallB = new T3.Mesh(new T3.LatheGeometry(wallPts(-1), 56), side);
+    const bead = new T3.Mesh(new T3.CylinderGeometry(Ri, Ri, W * 0.76, 40, 1, true), beadM);
+    const lugs = [], nLug = 30;
+    for (let i = 0; i < nLug; i++) for (const s of [-1, 1]) {   // the tread's blocks, in two rows that meet in a chevron
+      const a = (i + (s > 0 ? 0.5 : 0)) / nLug * TAU;
+      lugs.push(new T3.BoxGeometry(Ro * 0.2, W * 0.44, Ro * 0.09).rotateZ(s * 0.55).translate(0, s * W * 0.21, Ro * 0.985).rotateY(a).toNonIndexed());
+    }
+    const lugG = hzJoin(lugs);
+    lugG.computeVertexNormals();
+    const lugMesh = new T3.Mesh(lugG, lugM);
+    for (const o of [band, wallA, wallB, bead, lugMesh]) { o.castShadow = true; tire.add(o); }
+    hzRoot.add(tire);
+    h.mats = [rubber, side, lugM, beadM];
+    h.geos = [band.geometry, wallA.geometry, wallB.geometry, bead.geometry, lugG];
+    // its print: a band all the way round, shown as it goes
+    const S = 900, pos = new Float32Array((S + 1) * 6), wet = new Float32Array((S + 1) * 2), uv = [], ang = [], idx = [], half = W * 0.5 / R;
+    for (let s = 0; s <= S; s++) {
+      for (const k of [0, 1]) { uv.push(k, s / S * TAU * R / (W * 1.1)); ang.push(s / S * TAU); }
+      if (s) { const b = s * 2; idx.push(b - 2, b - 1, b, b - 1, b + 1, b); }
+    }
+    const pg = new T3.BufferGeometry();
+    pg.setAttribute('position', new T3.BufferAttribute(pos, 3)); pg.setAttribute('uv', new T3.Float32BufferAttribute(uv, 2));
+    pg.setAttribute('aAng', new T3.Float32BufferAttribute(ang, 1)); pg.setAttribute('aWet', new T3.BufferAttribute(wet, 1));
+    pg.setIndex(idx);
+    const lay = () => {                          // the print laid along the path as it is now, on the land
+      for (let s = 0; s <= S; s++) {
+        const q = at(th0 + s / S * TAU);
+        for (const k of [0, 1]) {
+          const e = norm(add(q, scale(A, (k ? 1 : -1) * half))), gh = groundAt(e), r = R + Math.max(gh, SEA) + 0.005, j = s * 2 + k;
+          pos[j * 3] = e[0] * r; pos[j * 3 + 1] = e[1] * r; pos[j * 3 + 2] = e[2] * r; wet[j] = gh < SEA ? 1 : 0;
         }
       }
-      if ((h.next -= dt) <= 0 && h.t < h.life) {
-        h.next = H.every * hzRand(0.6, 1.4);
-        const top = cur.vmax || 0.2;
-        for (const o of hzCars()) { o.car.vy += hzSign() * H.jolt * top * k * Math.random(); o.car.r += hzSign() * H.spin * k * Math.random(); }
-        const p = hzAround(c, 0.3), at = hzAt(p, 0.005);
-        if (!hzWet(p)) for (let i = 0; i < 3; i++) emit([at.x, at.y, at.z], [p[0] * 0.06 + jitter(0.05), p[1] * 0.06 + jitter(0.05), p[2] * 0.06 + jitter(0.05)], DUST, hzRand(0.04, 0.07), hzRand(1.4, 2.2), 2.5, 0, 0.5);
-        rumble(hzRand(38, 55), 0.5, 0.06 * env);
-      }
-      return h.t < h.life + H.fade;
+      pg.attributes.position.needsUpdate = pg.attributes.aWet.needsUpdate = true;
+      pg.computeBoundingSphere();
     };
-    h.end = () => { h.cracks.forEach((g) => hzRoot.remove(g)); mat.dispose(); };
+    lay();
+    const reveal = { value: 0 }, printMat = new T3.MeshBasicMaterial({ map: K.load('tread', [1, 1]), color: col('#4a3a2e'), transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, side: T3.DoubleSide });
+    printMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uReveal = reveal;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAng;\nattribute float aWet;\nvarying float vAng;\nvarying float vWet;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAng = aAng;\nvWet = aWet;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uReveal;\nvarying float vAng;\nvarying float vWet;')
+        .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\nif (vAng > uReveal || vWet > 0.5) discard;');
+    };
+    printMat.customProgramCacheKey = () => 'hz-print';
+    const print = new T3.Mesh(pg, printMat);
+    hzRoot.add(print);
+    h.print = print;
+    let g = 0, th = th0, spin = 0, dustT = 0, boomT = 0, lastWreck = th0;
+    const up3 = new T3.Vector3();
+    h.step = (dt) => {
+      const t = h.t;
+      let height = 0, phase;
+      if (t < H.drop) {                          // falling out of the sky onto its path, and a bounce
+        const k = t / H.drop;
+        if (mode === 'race' && !h.landed) aim();
+        height = k < 0.75 ? (1 - k / 0.75) ** 2 * H.high : Math.sin((k - 0.75) / 0.25 * Math.PI) * Ro * 0.4;
+        phase = 'drop';
+        if (k >= 0.75 && !h.landed) { h.landed = true; if (mode === 'race') lay(); hz.kick = Math.max(hz.kick, 1.2); rumble(40, 1.2, 0.1); hzWreck(at(th0), half * 2.2, 'blast'); }
+      } else if (t < H.drop + roll) {            // rolling: slow to start, then on round at its pace
+        const k = (t - H.drop) / roll;
+        th = th0 + laps * (k < 0.08 ? (k * k) / 0.16 : k - 0.04) / 0.96;
+        phase = 'roll';
+      } else {                                   // off into space
+        const k = (t - H.drop - roll) / H.leave;
+        th = th0 + laps + k * 0.8;
+        height = k * k * H.high * 1.4;
+        phase = 'leave';
+      }
+      const q = at(th), gq = Math.max(groundAt(q), SEA, groundAt(norm(add(q, scale(A, half)))), groundAt(norm(sub(q, scale(A, half)))));
+      g += (gq - g) * Math.min(1, dt * 10);
+      h.at = q;
+      up3.set(q[0], q[1], q[2]);
+      tire.position.copy(up3).multiplyScalar(R + g + Ro + height);
+      spin = (th - th0) * R / Ro + (phase === 'drop' ? t * 3 : 0);   // rolling: its round the ground it has gone over
+      basisQuat(A, q, hzQ);                      // its axle along the path's axis, local Z out from the planet
+      hzQ2.setFromAxisAngle(hzY, spin);
+      tire.quaternion.copy(hzQ).multiply(hzQ2);
+      if (phase !== 'roll') {
+        reveal.value = Math.max(reveal.value, Math.min(TAU, th - th0));
+        if (phase === 'leave') tire.scale.setScalar(Math.max(0.001, 1 - smooth(0.6, 1, (t - H.drop - roll) / H.leave)));
+        return t < h.life;
+      }
+      reveal.value = Math.max(reveal.value, Math.min(TAU, th - th0));
+      // under it: everything broken and thrown out ahead and aside; cars knocked flying; dust and clods up behind
+      const fwd = norm(cross(A, q));
+      for (let s = lastWreck; s <= th; s += half * 0.8) hzWreck(at(s), half * 1.15, 'roll', null, scale(fwd, 0.6));
+      lastWreck = th;
+      for (const o of hzCars()) hzKnock(o, q, half * 1.6, H.knock, H.spin);
+      if ((dustT -= dt) <= 0) {
+        dustT = 0.03;
+        const wetHere = groundAt(q) < SEA;
+        for (const k of [-1, 1]) {
+          const e = norm(add(q, scale(A, k * half * hzRand(0.5, 1.1)))), base = hzAt(e, 0.004);
+          const v = new T3.Vector3(-fwd[0], -fwd[1], -fwd[2]).multiplyScalar(hzRand(0.15, 0.35)).addScaledVector(up3, hzRand(0.15, 0.4)).add(new T3.Vector3(A[0], A[1], A[2]).multiplyScalar(k * hzRand(0.05, 0.2)));
+          hzPuff(K.smoke, base, v, 0.02, hzRand(0.05, 0.09), wetHere ? SPRAY_HZ : DUST, wetHere ? SPRAY_HZ : DUST, hzRand(1.2, 2.2), wetHere ? -0.1 : 0.02, 1.4);
+          if (!wetHere && Math.random() < 0.5) hzBit(base, v.multiplyScalar(1.6), hzRand(0.005, 0.012), DIRT, hzRand(2, 4));
+        }
+      }
+      // it shakes the ground as it passes near
+      const near = dot(q, hzFocus());
+      hz.shake = Math.max(hz.shake, 0.55 * smooth(0.6, 0.98, near));
+      if ((boomT -= dt) <= 0) { boomT = 0.35; rumble(hzRand(32, 45), 0.5, 0.03 + 0.06 * smooth(0.5, 0.95, near)); }
+      return t < h.life;
+    };
+    h.end = () => {
+      hzRoot.remove(tire);
+      h.mats.forEach((m) => m.dispose()); h.geos.forEach((gg) => gg.dispose());
+      if (h.print) { hzRoot.remove(h.print); hzMark(h.print, H.printFade, false); h.print = null; }   // its print stays a while, then fades
+    };
   }
 
   // A volcano: a mountain pushes up out of the land beside the road, throws lava, and smokes; the lava lands in
@@ -3442,21 +3955,21 @@
       }
       if (rise > 0.6 && (h.smoke -= dt) <= 0) {   // a column of smoke, from as soon as it is up
         h.smoke = 0.07;
-        emit([crater.x, crater.y, crater.z], [up.x * 0.26 + jitter(0.05), up.y * 0.26 + jitter(0.05), up.z * 0.26 + jitter(0.05)], ASH, hzRand(0.06, 0.1), hzRand(2.6, 3.6), 3.5, 0, 0.65);
-        emit([crater.x, crater.y, crater.z], [up.x * 0.3 + jitter(0.08), up.y * 0.3 + jitter(0.08), up.z * 0.3 + jitter(0.08)], FIRE[(Math.random() * 3) | 0], 0.025, 0.5, 1, 1.5, 1);
+        emit([crater.x, crater.y, crater.z], [up.x * 0.26 + jitter(0.05), up.y * 0.26 + jitter(0.05), up.z * 0.26 + jitter(0.05)], VOLC_ASH, hzRand(0.06, 0.1), hzRand(2.6, 3.6), 3.5, 0, 0.65);
+        emit([crater.x, crater.y, crater.z], [up.x * 0.3 + jitter(0.08), up.y * 0.3 + jitter(0.08), up.z * 0.3 + jitter(0.08)], VOLC_FIRE[(Math.random() * 3) | 0], 0.025, 0.5, 1, 1.5, 1);
       }
       for (const bm of h.bombs) {
         const q = bm.m.position, len = q.length();
         bm.v.addScaledVector(q, -H.fall * dt / len);
         q.addScaledVector(bm.v, dt);
-        if (Math.random() < 0.7) emit([q.x, q.y, q.z], [0, 0, 0], FIRE[(Math.random() * 3) | 0], 0.022, 0.35, 0.8, 0, 0.9);
+        if (Math.random() < 0.7) emit([q.x, q.y, q.z], [0, 0, 0], VOLC_FIRE[(Math.random() * 3) | 0], 0.022, 0.35, 0.8, 0, 0.9);
         const p = [q.x / len, q.y / len, q.z / len];
         if (bm.v.dot(q) > 0 || len > R + Math.max(groundAt(p), SEA) + 0.004) continue;
         bm.done = true;
         hzRoot.remove(bm.m);
         const wet = hzWet(p);
-        hzBurst(p, 0.025, wet);
-        if (!wet) hzMark(p, H.splat * hzRand(0.6, 1.2), '#2e2420', H.cool, '#ff7a22');
+        volcBurst(p, 0.025, wet);
+        if (!wet) volcSplat(p, H.splat * hzRand(0.6, 1.2), '#2e2420', H.cool, '#ff7a22');
         for (const o of hzCars()) hzKnock(o, p, H.reach, H.knock, H.spin);
       }
       h.bombs = h.bombs.filter((bm) => !bm.done);
@@ -3465,117 +3978,29 @@
     h.end = () => { h.bombs.forEach((bm) => hzRoot.remove(bm.m)); hzRoot.remove(h.mesh); h.flows.geometry.dispose(); };
   }
 
-  // A thunderstorm: dark clouds gather over you, it rains, the light goes dim and the road wet; lightning strikes the
-  // ground near you, a flash and a crack of thunder, and throws a car it lands by.
-  function hzStorm(h) {
-    const H = HAZARD.storm, K = hzKit();
-    h.clouds = new T3.Group();
-    h.puffs = [];
-    const racing = mode === 'race';
-    for (let i = 0; i < H.clouds * (0.8 + 0.3 * h.power); i++) {
-      const g = hzCloud(i % 3 ? '#80888f' : '#6c737c', 1);
-      h.clouds.add(g);
-      // on the first screen they gather over you; in a race they stand round you, ahead and to the sides, out of the way
-      const a = hzRand(-1.4, 1.4), d = hzRand(H.ring[0], H.ring[1]);
-      h.puffs.push({ g, off: racing ? [Math.cos(a) * d, Math.sin(a) * d] : [hzRand(-1, 1) * H.spread, hzRand(-1, 1) * H.spread], drift: hzRand(0.2, 0.6), size: hzRand(1.1, 1.7) });
-    }
-    hzRoot.add(h.clouds);
-    // the rain: its own dots, falling from the clouds to the ground and starting again up top
-    const rain = points(H.rain, 1), fall = new Float32Array(H.rain);
-    hzRoot.add(rain.pts);
-    h.rain = rain; h.next = 1.5; h.bolts = []; h.c = hzFocus(mode === 'race' ? 0.1 : 0);
-    const drop = (i, c, spread) => {
-      const p = hzAround(c, spread), r = R + Math.max(groundAt(p), SEA);
-      fall[i] = r;
-      const hgt = r + hzRand(0.02, H.high);
-      rain.a.pos.set([p[0] * hgt, p[1] * hgt, p[2] * hgt], i * 3);
-      rain.a.col.set(HZ_SPRAY, i * 3);
-      rain.a.size[i] = (racing ? 0.005 : 0.012) * R;   // finer close up, in a race
-    };
-    for (let i = 0; i < H.rain; i++) drop(i, h.c, H.spread);
-    h.step = (dt) => {
-      const come = smooth(0, 3, h.t) * (1 - smooth(h.life - 3, h.life, h.t));
-      hz.dark = Math.min(hz.dark, 1 - (1 - HAZARD.dark) * come);
-      hz.grip = Math.min(hz.grip, 1 - (1 - HAZARD.wet) * come);
-      h.c = norm(lerp(h.c, hzFocus(mode === 'race' ? 0.1 : 0), 1 - Math.exp(-dt * 0.8)));   // the storm keeps over you
-      const t1 = racing ? norm(sub(pl.h, scale(h.c, dot(pl.h, h.c)))) : hzPerp(h.c), t2 = cross(h.c, t1);   // in a race, t1 is ahead
-      h.puffs.forEach((pf, i) => {
-        const a = pf.off[0] + Math.sin(h.t * 0.1 * pf.drift + i) * 0.03, b = pf.off[1];
-        const p = norm(add(h.c, add(scale(t1, a), scale(t2, b))));
-        hzAt(p, H.high * (0.9 + 0.2 * pf.drift), pf.g.position);
-        surfaceQuat(p, i, pf.g.quaternion);
-        pf.g.scale.setScalar(Math.max(0.001, come) * pf.size * (0.9 + 0.25 * h.power));
-        if (racing) { pf.g.getWorldPosition(hzV); pf.g.userData.mat.opacity = hzThin(hzV); }
-      });
-      const pos = rain.a.pos;
-      for (let i = 0; i < H.rain; i++) {
-        const j = i * 3, l = Math.hypot(pos[j], pos[j + 1], pos[j + 2]), s = 1 - (1.8 * dt) / l;
-        pos[j] *= s; pos[j + 1] *= s; pos[j + 2] *= s;
-        rain.a.alpha[i] = 0.55 * come;
-        if (l * s <= fall[i]) drop(i, h.c, H.spread);
-      }
-      for (const key of ['position', 'aSize', 'aAlpha', 'aColor']) rain.g.attributes[key].needsUpdate = true;
-      if (h.t > 2 && h.t < h.life - 2 && (h.next -= dt) <= 0) {
-        h.next = hzRand(H.every[0], H.every[1]) / h.power;
-        const me = mode === 'race' ? pl : car.me, at = me && Math.random() < H.near ? hzAround(norm(add(me.p, scale(me.h, 0.03))), 0.025) : hzAround(h.c, H.spread * 0.9);
-        hzBolt(h, at);
-      }
-      for (const b of h.bolts) {
-        b.t += dt;
-        b.g.visible = b.t < H.bolt && (b.t < 0.06 || b.t > 0.11);
-        if (b.t > H.bolt) { b.done = true; hzRoot.remove(b.g); }
-      }
-      h.bolts = h.bolts.filter((b) => !b.done);
-      return h.t < h.life || h.bolts.length > 0;
-    };
-    h.end = () => { hzRoot.remove(h.clouds); h.puffs.forEach((pf) => pf.g.userData.mat.dispose()); hzRoot.remove(rain.pts); rain.g.dispose(); h.bolts.forEach((b) => hzRoot.remove(b.g)); };
-  }
-  function hzBolt(h, p) {                         // a crooked line of light from the clouds down to p, with a branch or two
-    const H = HAZARD.storm, K = hzKit(), g = new T3.Group(), ground = hzAt(p), top = hzAt(p, H.high), side = hzPerp(p), side2 = cross(p, side);
-    const line = (from, to, steps, wide) => {
-      let a = from.clone();
-      for (let i = 1; i <= steps; i++) {
-        const b = from.clone().lerp(to, i / steps);
-        if (i < steps) b.add(new T3.Vector3(...add(scale(side, jitter(0.03)), scale(side2, jitter(0.03)))));
-        const m = new T3.Mesh(K.seg, K.bolt), d = b.clone().sub(a);
-        m.position.copy(a);
-        m.quaternion.setFromUnitVectors(new T3.Vector3(0, 1, 0), d.clone().normalize());
-        m.scale.set(wide, d.length(), wide);
-        g.add(m);
-        a = b;
-      }
-      return a;
-    };
-    line(top, ground, 9, 0.004);
-    const mid = top.clone().lerp(ground, hzRand(0.3, 0.55));
-    line(mid, mid.clone().lerp(ground, 0.45).add(new T3.Vector3(...scale(side, jitter(0.08)))), 4, 0.0025);
-    hzRoot.add(g);
-    h.bolts.push({ g, t: 0 });
-    hz.flash = 1;
-    hz.kick = Math.max(hz.kick, 0.3);
-    const wet = hzWet(p);
-    hzBurst(p, 0.03, wet);
-    if (!wet) hzMark(p, 0.02, '#26201c', 10, '#fff2b0');
-    for (const o of hzCars()) hzKnock(o, p, H.reach, H.knock, H.spin);
-    rumble(1400, 0.08, 0.05);
-    setTimeout(() => { rumble(55, 1.1, 0.09); rumble(80, 0.7, 0.05); }, 250 + Math.random() * 500);
-  }
-
-  const HZ_MAKE = { meteors: hzMeteors, tornado: hzTornado, quake: hzQuake, volcano: hzVolcano, storm: hzStorm };
+  const HZ_MAKE = { meteors: hzMeteors, tornado: hzTornado, volcano: hzVolcano, fire: hzFire, tire: hzTire };
   function hzStart(kind, power = 1) {
     if (!HZ_MAKE[kind] || !cur || !ground) return false;
+    if (kind === 'fire') hz.list = hz.list.filter((o) => { if (o.kind !== 'fire') return true; hzEnd(o); return false; });   // one fire at a time: a new one takes over
     while (hz.list.length >= HAZARD.most) hzEnd(hz.list.shift());
-    const h = { kind, power: clamp(power, 0.5, 1.8), t: 0, life: HAZARD[kind].secs * (0.75 + 0.25 * clamp(power, 0.5, 1.8)) };
+    const h = { kind, power: clamp(power, 0.5, 1.8), t: 0, life: HAZARD[kind].secs * (kind === 'tire' ? 1 : 0.75 + 0.25 * clamp(power, 0.5, 1.8)) };
     HZ_MAKE[kind](h);
     hz.list.push(h);
     return true;
   }
   function hzEnd(h) { if (h && h.end) h.end(); }
-  function hzClear() {
+  function hzClear() {                           // every disaster ends (what they broke and the holes they left stay)
     hz.list.forEach(hzEnd); hz.list = [];
-    hz.marks.forEach((k) => { hzRoot.remove(k.m); k.m.material.dispose(); }); hz.marks = [];
-    hz.grip = 1; hz.shake = hz.kick = hz.flash = 0; hz.dark = 1;
+    hz.rings.forEach((g) => { hzRoot.remove(g.m); g.m.material.dispose(); }); hz.rings = [];
+    if (HZM.ready) for (const pool of [HZM.smoke, HZM.flare, HZM.bits]) { pool.list = []; pool.mesh.count = 0; }
+    hz.shake = hz.kick = hz.glow = 0; hz.dark = 1;
     globe.position.set(0, 0, 0);
+  }
+  function hzWipe() {                            // and everything they left behind, for a new planet
+    hzClear();
+    hz.marks.forEach((k) => { hzRoot.remove(k.m); if (!k.shared) k.m.geometry.dispose(); k.m.material.dispose(); }); hz.marks = [];
+    dents.length = 0; hz.dirty = 0;
+    if (hzFlames) { hzRoot.remove(hzFlames.mesh); hzFlames.mesh.geometry.dispose(); hzFlames.mesh.material.dispose(); hzFlames = null; }
   }
   function hazardFrame(dt, calm) {
     hz.grip = 1; hz.shake = 0; hz.dark = 1;
@@ -3584,24 +4009,44 @@
       try { if (!h.step(dt)) h.done = true; } catch (e) { h.done = true; if ('debug' in DEV) console.error(e); }   // one that goes wrong ends; the picture goes on
     }
     hz.list = hz.list.filter((h) => { if (h.done) { try { hzEnd(h); } catch (e) { if ('debug' in DEV) console.error(e); } } return !h.done; });
+    if (HZM.ready) {
+      const lit = clamp(hemi.intensity / hemiDay, 0.3, 1);
+      puffsStep(HZM.smoke, dt, lit); puffsStep(HZM.flare, dt); bitsStep(dt);
+    }
     for (const k of hz.marks) {                    // the marks cool and fade
       k.t += dt;
       const f = k.t / k.life;
+      if (k.hot) k.m.material.color.setScalar(1 - 0.45 * smooth(0, 0.3, f));
       if (k.glow) k.m.material.color.copy(k.glow).lerp(k.base, smooth(0, 0.35, f));
-      k.m.material.opacity = 0.8 * (1 - smooth(0.6, 1, f));
-      if (f >= 1) { hzRoot.remove(k.m); k.m.material.dispose(); k.done = true; }
+      k.m.material.opacity = k.o * (1 - smooth(k.glow ? 0.6 : 0.7, 1, f));
+      if (f >= 1) { hzRoot.remove(k.m); if (!k.shared) k.m.geometry.dispose(); k.m.material.dispose(); k.done = true; }
     }
     if (hz.marks.some((k) => k.done)) hz.marks = hz.marks.filter((k) => !k.done);
-    // the planet shakes (not for reduced motion), the light dims under storm clouds, and a strike flashes
-    hz.kick *= Math.exp(-dt * 6);
+    for (const g of hz.rings) {                    // the blasts' rings run out over the ground
+      g.t += dt;
+      const k = Math.min(1, g.t / 0.7);
+      g.m.scale.setScalar(Math.max(1e-3, g.r * (1 - (1 - k) ** 3)));
+      g.m.material.opacity = 0.9 * (1 - k);
+      if (k >= 1) { hzRoot.remove(g.m); g.m.material.dispose(); g.done = true; }
+    }
+    if (hz.rings.some((g) => g.done)) hz.rings = hz.rings.filter((g) => !g.done);
+    if (built && hz.hi > 0) {                      // the buildings broken this frame, sent in one go
+      const pos = built.geometry.attributes.position;
+      pos.updateRange.offset = hz.lo * 3; pos.updateRange.count = (hz.hi - hz.lo) * 3; pos.needsUpdate = true;
+    }
+    hz.lo = Infinity; hz.hi = -1;
+    if (ground && ground.landG.attributes.aScar) groundSend(performance.now() / 1000);
+    // the planet shakes (not for reduced motion), the light dims under smoke, and fires and blasts glow on everything
+    hz.kick *= Math.exp(-dt * 5);
     const shake = calm ? 0 : HAZARD.shake * Math.min(1.6, hz.shake + hz.kick);
     if (shake > 1e-4) globe.position.set(jitter(shake), jitter(shake), jitter(shake * 0.5));
     else if (globe.position.x || globe.position.y || globe.position.z) globe.position.set(0, 0, 0);
     hz.darkNow += (hz.dark - hz.darkNow) * (1 - Math.exp(-dt * 1.5));
     sun.intensity = sunBase * hz.darkNow;
     hemi.intensity *= hz.darkNow;
-    hz.flash *= Math.exp(-dt * 9);
-    flashLight.intensity = calm ? 0 : hz.flash * 1.6;
+    hz.glowNow += (hz.glow - hz.glowNow) * (1 - Math.exp(-dt * 6));
+    hz.glow *= Math.exp(-dt * 2.5);
+    fireLight.intensity = calm ? 0 : hz.glowNow * 1.2;
   }
 
   let costJs = 0, costDraw = 0, costMax = 0;                // for tests: milliseconds a frame spends in our own code, and handing the scene over to draw
@@ -3702,7 +4147,21 @@
     build(data, hooks) { focus = null; bareShow = false; zoomGoal = Math.min(zoomGoal, ZOOM.rest); showDrawn(data); build = { phase: 'out', t: 0, step: -1, next: data, hooks }; },
     race(hooks, flying) { hzClear(); startRace(hooks, flying); },
     hazard(kind, power) { return hzStart(kind, power); },   // a disaster from the idea box (HAZARD), near your car
-    hazards() { return hz.list.map((h) => ({ kind: h.kind, t: +h.t.toFixed(1), life: +h.life.toFixed(1), power: h.power })); },
+    hazardState() {                            // for tests: what the disasters have left and have going
+      const S = ground && ground.scar;
+      return { marks: hz.marks.length, dents: dents.length, rings: hz.rings.length, scar: S ? S.reduce((a, b) => a + (b > 0.05 ? 1 : 0), 0) : 0,
+        puffs: HZM.ready ? HZM.smoke.list.length + HZM.flare.list.length : 0, bits: HZM.ready ? HZM.bits.list.length : 0,
+        gone: sets.reduce((a, st) => a + st.items.filter((it) => it.gone).length, 0), built: built ? built.userData.spans.filter((sp) => sp[3]).length : 0,
+        maps: HZM.ready ? Object.fromEntries(['crater', 'tread', 'rubberMap', 'flameMap'].map((k) => [k, !!(HZM[k] && HZM[k].image)])) : null,
+        fire: fireU.uFire.value.toArray().map((x) => +x.toFixed(3)),
+        flames: hzFlames ? { n: hzFlames.mesh.count, vis: hzFlames.mesh.visible, lit: Array.from(hzFlames.mesh.geometry.attributes.aIgnite.array).filter((x) => x < fireU.uFire.value.x && x > fireU.uFire.value.x - 12).length, size: hzFlames.mesh.geometry.attributes.aSize.array[0], parent: !!hzFlames.mesh.parent, mat: hzFlames.mesh.material.type } : null };
+    },
+    hazardDents() {                            // for tests: where on the picture (-1 to 1) each hole is, and whether it faces us
+      return dents.map((d) => { hzV.set(d.p[0], d.p[1], d.p[2]).multiplyScalar(R).applyMatrix4(globe.matrixWorld); const f = hzV.clone().sub(camera.position).dot(hzS.copy(hzV).sub(globe.getWorldPosition(hzP)).normalize()) < 0; hzV.project(camera); return { x: +hzV.x.toFixed(3), y: +hzV.y.toFixed(3), r: +d.r.toFixed(3), facing: f }; });
+    },
+    hazardImpact(nx, ny, size) { const p = hzScreen(ny, nx); if (p) hzImpact(p, size, null); return !!p; },   // for tests: a meteor comes down there
+    hazardSkip(s) { hz.list.forEach((h) => { h.t += s; }); },   // for tests: on through a disaster
+    hazards() { return hz.list.map((h) => ({ kind: h.kind, t: +h.t.toFixed(1), life: +h.life.toFixed(1), power: h.power, ...(h.at && mode === 'race' ? { gap: +hzGap(h.at, pl.p).toFixed(2), ahead: +dot(sub(h.at, pl.p), pl.h).toFixed(2) } : {}) })); },
     calm() { hzClear(); },
     country(area, quarters = [0, 1, 2, 3]) {                                    // for tests: the quarters remade as this kind of country, at once
       for (const q of quarters) { const pl = cur.plan(q, area); pl.steps.forEach((f) => f()); cur.adopt(pl.st); }

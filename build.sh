@@ -4,7 +4,7 @@
 # icons and offline worker linked in.
 set -e
 cd "$(dirname "$0")"
-cat src/00-head.html src/vendor/fonts.css src/10-style.css src/20-body.html src/vendor/three.min.js src/27-app.html src/30-base.js src/40-gen.js src/50-state.js src/55-ideas.js src/60-kit.js src/70-view.js src/80-wire.js src/90-race.js > index.html
+cat src/00-head.html src/vendor/fonts.css src/10-style.css src/20-body.html src/vendor/three.min.js src/27-app.html src/30-base.js src/40-gen.js src/50-state.js src/55-ideas.js src/56-hztex.js src/60-kit.js src/70-view.js src/80-wire.js src/90-race.js > index.html
 node -e "
 const s = require('fs').readFileSync('index.html', 'utf8');
 new Function(s.slice(s.lastIndexOf('<script>') + 8, s.lastIndexOf('</script>')));

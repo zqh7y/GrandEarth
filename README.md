@@ -74,18 +74,24 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   and Russian words are understood, "stop" (or "calm") ends them all, and an idea it has nothing for (for now, things
   like "large road" or "change lane") gets "Not on the planet yet" and the list of what there is. Works on the first
   screen and in a race; the box closes by itself a moment after an idea is taken, and in a race the keys go straight
-  back to the car (the space bar is the handbrake again). The five so far:
-  - **Meteor shower:** burning rocks come in on a slant from space; each lands in a blast that knocks nearby cars
-    away and leaves a glowing scorch.
-  - **Tornado:** a turning funnel of dust under a dark cloud wanders over the land toward you; a car it catches is
-    pulled in and spun.
-  - **Earthquake:** the planet shakes, rings of dust run out over the ground, cracks open, and the road goes loose
-    under the tyres; cars are jolted sideways.
+  back to the car (the space bar is the handbrake again). The five so far, all in 3D, their pictures (meteorite rock,
+  crater, the funnel's dust, flame, char, rubber and tread) made with Gemini:
+  - **Meteor shower:** big rocks of all shapes come in burning from space over all the face you can see, trailing fire
+    and smoke; each lands in a fireball with rock thrown out, breaks what stood there, knocks nearby cars away, and
+    leaves a hole in the ground: a scorched crater whose cracks glow, then cool.
+  - **Tornado:** a tall funnel of spinning dust under a storm cloud, snaking over the land (on the first screen it
+    roams near the planet's edge, where you see it from the side); it tears up trees, rocks and buildings and whirls
+    the bits up the funnel, scars the ground, and pulls in and spins a car it catches.
   - **Volcano:** a mountain pushes up beside the road with a glowing crater and lava running down its sides, smokes,
     throws lava bombs that land in glowing splashes and knock cars, then sinks away again.
-  - **Thunderstorm:** dark clouds gather, it rains, the light goes dim and the road wet and slippery; lightning
-    strikes near you with a flash and thunder, and throws a car it lands by.
-  In a race, clouds and the tornado thin out when they come between the view and your car.
+  - **Burning earth:** fire catches in a few small places near you, spreads ever faster and jumps to new places round
+    the planet, till about half a minute in the whole of it burns: flames, smoke and sparks, the ground black and
+    glowing behind the front, trees and buildings charred. Then it dies down and the land comes back.
+  - **Giant tire:** a huge tire (just a tire) drops out of the sky, bounces, and rolls twice round the whole planet,
+    breaking everything it rolls over and throwing dirt and dust behind it, leaving its tread pressed into the land;
+    then it bounces off into space. In a race it comes down beside the road ahead of you and rolls across in front.
+  In a race, the tornado thins out when it comes between the view and your car. The holes, char and tread marks stay
+  until they fade or you make a new planet.
 - **After a race:** run again, back to the planet, a new planet, or your records.
 
 ## Install it as an app
@@ -154,3 +160,7 @@ fixed picture quality, 0 the best, 3 the lightest; no auto quality),
 `debug` (exposes `window.pebble` for scripted checks).
 
 Training the AI drivers: the scripts and their results are in `train/` (`train/README.md`).
+
+The disasters' pictures are in `src/56-hztex.js` (small WebP images inside the page). They were made with Gemini's image
+model by `tools/hztex/gen.py` (its key is read from a header file kept out of the repo, and it stops itself before a
+set spending cap) and cut, keyed and tiled for the game by `tools/hztex/pack2.py`.

@@ -6,19 +6,19 @@
 const IDEAS = [
   { id: 'meteors', name: 'Meteor shower',
     strong: ['meteor', 'meteors', 'meteorite', 'asteroid', 'comet', 'fireball', 'shooting star', 'space rock', 'armageddon', 'impact', 'метеор', 'метеорит', 'астероид', 'комета'],
-    weak: { sky: 0.6, space: 0.9, star: 0.7, stars: 0.7, falling: 0.6, fall: 0.6, rock: 0.6, rocks: 0.7, crater: 1, fire: 0.3, rain: 0.2, hit: 0.3, небо: 0.6, космос: 0.9, камни: 0.6 } },
+    weak: { sky: 0.6, space: 0.9, star: 0.7, stars: 0.7, falling: 0.6, fall: 0.6, rock: 0.6, rocks: 0.7, crater: 1, craters: 1, hole: 0.8, holes: 0.8, hit: 0.3, небо: 0.6, космос: 0.9, камни: 0.6, дыра: 0.8 } },
   { id: 'tornado', name: 'Tornado',
     strong: ['tornado', 'twister', 'whirlwind', 'cyclone', 'hurricane', 'typhoon', 'vortex', 'funnel', 'dust devil', 'торнадо', 'смерч', 'ураган', 'вихрь', 'циклон'],
-    weak: { wind: 1.2, windy: 1.2, spin: 0.7, spinning: 0.8, swirl: 1, blow: 0.8, gust: 1, air: 0.4, suck: 0.7, ветер: 1.2 } },
-  { id: 'quake', name: 'Earthquake',
-    strong: ['earthquake', 'quake', 'tremor', 'seismic', 'aftershock', 'shake', 'shaking', 'землетрясение', 'тряска', 'трясет'],
-    weak: { ground: 0.7, crack: 1, cracks: 1, split: 0.7, rumble: 1, shake: 1.4, shaky: 1.2, wobble: 0.8, earth: 0.5, fault: 0.8, земля: 0.7, трещина: 1 } },
+    weak: { wind: 1.2, windy: 1.2, spin: 0.5, spinning: 0.5, swirl: 1, blow: 0.8, gust: 1, air: 0.4, suck: 0.7, storm: 0.8, ветер: 1.2, буря: 0.8 } },
   { id: 'volcano', name: 'Volcano',
     strong: ['volcano', 'volcanic', 'eruption', 'erupt', 'erupting', 'lava', 'magma', 'вулкан', 'лава', 'извержение', 'магма'],
     weak: { mountain: 0.8, hot: 0.5, fire: 0.6, burn: 0.5, burning: 0.5, ash: 1, smoke: 0.5, molten: 1, explode: 0.4, explosion: 0.4, огонь: 0.6, гора: 0.8 } },
-  { id: 'storm', name: 'Thunderstorm',
-    strong: ['thunderstorm', 'thunder', 'lightning', 'lighting', 'storm', 'stormy', 'bolt', 'гроза', 'молния', 'гром', 'шторм', 'буря'],
-    weak: { rain: 1.1, raining: 1.1, rainy: 1.1, cloud: 0.9, clouds: 0.9, dark: 0.4, flash: 0.7, electric: 1, zap: 1, wet: 0.7, water: 0.5, flood: 0.7, tsunami: 0.7, wave: 0.5, snow: 0.7, blizzard: 0.8, hail: 0.9, ice: 0.4, дождь: 1.1, тучи: 0.9, вода: 0.4 } }
+  { id: 'fire', name: 'Burning earth',
+    strong: ['fire', 'fires', 'burn', 'burning', 'flame', 'flames', 'wildfire', 'inferno', 'blaze', 'огонь', 'пожар', 'пламя', 'горит', 'гореть', 'сжечь'],
+    weak: { hot: 0.7, heat: 0.8, smoke: 0.8, ash: 0.6, hell: 0.8, sun: 0.3, жара: 0.8, дым: 0.8, ад: 0.8 } },
+  { id: 'tire', name: 'Giant tire',
+    strong: ['tire', 'tires', 'tyre', 'tyres', 'wheel', 'wheels', 'rubber', 'колесо', 'шина', 'покрышка', 'колеса'],
+    weak: { roll: 1, rolling: 1, round: 0.6, ring: 0.6, donut: 0.8, circle: 0.6, car: 0.4, crush: 0.8, flatten: 0.9, squash: 0.8, катится: 1, круг: 0.6 } }
 ];
 const IDEA_SIZE = {
   big: ['big', 'huge', 'giant', 'massive', 'mega', 'large', 'enormous', 'insane', 'crazy', 'extreme', 'strong', 'heavy', 'lots', 'many', 'super', 'monster', 'apocalypse', 'biggest', 'ultra', 'max', 'большой', 'огромный', 'много', 'сильный'],
@@ -75,7 +75,8 @@ function readIdea(text) {
     if (!best || score > best.score) best = { d, score };
   }
   if (!best || best.score < 0.6) return { none: true };
-  const size = (list) => words.some((w) => list.some((k) => w === k || (k.length >= 5 && editGap(w, k, 1) <= 1)));   // whole words: not light in lightning
+  const own = best.d.name.toLowerCase().split(' ');      // the name's own words are not size: "giant tire" is the tire as it comes
+  const size = (list) => words.some((w) => !own.includes(w) && list.some((k) => w === k || (k.length >= 5 && editGap(w, k, 1) <= 1)));   // whole words: not light in lightning
   const more = size(IDEA_SIZE.big), less = size(IDEA_SIZE.small);
   const power = more && !less ? 1.5 : less && !more ? 0.65 : 1;
   const said = (power > 1 ? 'Huge ' : power < 1 ? 'Small ' : '') + (power === 1 ? best.d.name : best.d.name.toLowerCase());
