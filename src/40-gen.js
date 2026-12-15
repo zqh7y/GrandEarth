@@ -1363,7 +1363,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   const offset = (p, f, x, y) => norm(add(p, add(scale(f, x), scale(across(p, f), y))));  // x ahead, y to the left
   const turnTo = (p, f) => norm(sub(f, scale(p, dot(f, p))));                             // a heading made to lie along the ground at p
   const grow = (st, within, part, r, holes = new Set()) => {
-    const decor = st.decor, CELL = 0.04, SMALL = 0.02, small = new Map(), wide = [];
+    const decor = st.decor, CELL = 0.07, SMALL = 0.035, small = new Map(), wide = [];
     // Out in the open sea nothing is built and nothing grazes: the road's strip of land there keeps only what grows on it
     // (planted along both verges first), and the boats and dolphins round it. `inside` is where anything may go.
     const wild = anyOcean(st.sectors) ? (p) => oceanOf(st.sectors, p) > 0.5 : () => false;
@@ -1388,7 +1388,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     for (const cell of st.cells) for (const sg of cell.signs) hold(sg.p, 0.015);
     for (const w of st.ways) { for (const p of w.pts) hold(p, w.w + w.walk); if (w.square) hold(w.square, LIFE.street.plaza); }
     for (const f of st.fields) for (const p of f.cover) hold(p, f.cr);
-    for (const h of st.herds) for (const p of h.spots) hold(p, 0.006);
+    for (const h of st.herds) for (const p of h.spots) hold(p, 0.015);
     const holeList = [...holes];
     const fillable = (p) => within(p) || holeList.some((g) => dot(p, g.at) > Math.cos(g.ext));
     const somewhere = (where = inside) => { for (let t = 0; t < 30; t++) { const p = unit(r); if (where(p)) return p; } return null; };
@@ -1396,8 +1396,8 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const offRoad = (g, rad) => g.d >= HW + rad + 0.0125 && !(g.d < HW + 0.07 && st.hill[g.i] > 0);
     const plain = (g) => g.h < 0.02 && g.v > 0.09, flat = (g) => g.h < 0.03 && g.v > 0.07;
     const rockLine = peak * 0.22;
-    const many = (a, b) => Math.max(1, Math.round(rint(a, b, r) * part * R * R));   // the land's room grows as the square of the radius
     const byRoad = (a, b) => Math.max(1, Math.round(rint(a, b, r) * part * R));     // and the road's length as the radius
+    const few = (a, b) => Math.round((a + r() * (b - a)) * part * R * R);         // how many of a big thing, over all the land: none in a small part
     const between = ([lo, hi]) => lo + r() * (hi - lo);           // somewhere in a [least, most] range from LIFE
     // The height a building stands at: a little above the lowest ground under it, so it never floats. Null on water.
     const baseOf = (p, rad) => {
@@ -1427,7 +1427,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         const at = site(rad, ok, around, spread, keepOut);
         if (!at) return null;
         const b = baseOf(at.p, rad);
-        if (!b || b.steep > 0.018) continue;
+        if (!b || b.steep > 0.018 * Math.max(1, rad / 0.04)) continue;      // a wide thing may stand on rougher ground: it sits down into it
         const d = Object.assign({ type, p: at.p, e: b.e, rad, yaw: r() * TAU, o: r(), s: 1 }, typeof extra === 'function' ? extra(at.p, at.g) : extra);
         decor.push(d); hold(at.p, rad);
         return d;
@@ -1484,9 +1484,9 @@ function genPlanet(seed, drawing = null, look = 'drift') {
        ponds, and shrine gates over the race road on its straighter stretches */
     const jpAt = (p) => areaOf(st.sectors, p) > AREA.japan, JP = LIFE.japan;
     stages.push(() => {
-      for (let n = many(...JP.volcano.n); n > 0; n--) raise('volcano', JP.volcano.rad, (g, p) => jpAt(p) && g.v > 0.1 && g.h < 0.03, () => ({ s: between(JP.volcano.s) }), null, 0, JP.volcano.out);
-      for (let n = many(...JP.pagoda.n); n > 0; n--) raise('pagoda', JP.pagoda.rad, (g, p) => jpAt(p) && flat(g), () => ({ s: between(JP.pagoda.s) }), null, 0, JP.pagoda.out);
-      for (let n = many(...JP.koi.n); n > 0; n--) raise('koi', JP.koi.rad, (g, p) => jpAt(p) && plain(g), {}, null, 0, JP.koi.out);
+      for (let n = few(...JP.volcano.n); n > 0; n--) raise('volcano', JP.volcano.rad, (g, p) => jpAt(p) && g.v > 0.1 && g.h < 0.03, () => ({ s: between(JP.volcano.s) }), null, 0, JP.volcano.out);
+      for (let n = few(...JP.pagoda.n); n > 0; n--) raise('pagoda', JP.pagoda.rad, (g, p) => jpAt(p) && flat(g), () => ({ s: between(JP.pagoda.s) }), null, 0, JP.pagoda.out);
+      for (let n = few(...JP.koi.n); n > 0; n--) raise('koi', JP.koi.rad, (g, p) => jpAt(p) && plain(g), {}, null, 0, JP.koi.out);
       const gates = gatesOf(st);
       for (let n = byRoad(...JP.gate.n), tries = 0; n > 0 && tries < 80 * R; tries++) {
         const i = Math.floor(r() * M), p = st.P[i];
@@ -1497,15 +1497,15 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         n--;
       }
     });
-    stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0; t > 0 && tries < 40 * R * R; tries++) {
-      const c = site(0.03, plain, null, 0, 0.08);
+    stages.push(() => { for (let t = few(...LIFE.village.n), tries = 0; t > 0 && tries < 40 * R * R; tries++) {
+      const c = site(0.1, plain, null, 0, 0.1);
       if (!c) continue;
       const f0 = turnTo(c.p, unit(r)), J = jpAt(c.p);           // a Japanese village: machiya, stone lanterns, a shrine
       let main = layStreet(c.p, f0, between(LIFE.village.main));
       if (main.length * ST.step < LIFE.village.least) continue;
-      const mid = main[Math.floor(main.length / 2)], g = group(mid, main.length * ST.step * 0.5 + 0.04, 'village');
+      const mid = main[Math.floor(main.length / 2)], g = group(mid, main.length * ST.step * 0.5 + 0.16, 'village');
       const sides = [], squares = [];
-      const crossAt = main.length > 22 ? [0.3, 0.72] : main.length > 10 ? [0.4 + r() * 0.2] : [];
+      const mainLen = main.length * ST.step, crossAt = mainLen > 52 * METRE_PR ? [0.3, 0.72] : mainLen > 32 * METRE_PR ? [0.4 + r() * 0.2] : [];
       for (const f of crossAt) {                             // cross streets, each meeting the main street at a square
         if (r() < LIFE.village.skip) continue;
         const k = Math.floor(main.length * f), q = main[k], fm = norm(sub(main[k + 1], main[k - 1]));
@@ -1529,8 +1529,8 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       for (const w of ways) { for (const p of w.pts) hold(p, ST.w + ST.walk); st.ways.push(w); }
       squares.forEach((q, k) => {                           // the first square has a fountain, the next a shade tree, standing on its paving
         const e = ground(q).h + ST.lift + ST.curb + ST.plazaLift;
-        if (k === 0) decor.push(J ? { type: 'pagoda', p: q, e, rad: 0.008, yaw: r() * TAU, o: r(), s: JP.pagoda.square, g } : { type: 'fountain', p: q, e, rad: 0.008, yaw: r() * TAU, o: r(), s: 1, g });
-        else decor.push({ type: J ? 'sakura' : 'round', p: q, e, rad: 0.006, yaw: r() * TAU, o: r(), s: ST.shade, c: rint(0, 2, r), g });
+        if (k === 0) decor.push(J ? { type: 'pagoda', p: q, e, rad: 0.03, yaw: r() * TAU, o: r(), s: JP.pagoda.square, g } : { type: 'fountain', p: q, e, rad: 0.03, yaw: r() * TAU, o: r(), s: 1, g });
+        else decor.push({ type: J ? 'sakura' : 'round', p: q, e, rad: 0.03, yaw: r() * TAU, o: r(), s: ST.shade, c: rint(0, 2, r), g });
         hold(q, ST.plaza);
       });
       // houses in a row on both sides, facing the street, now and then a garden between; lamps on the pavements
@@ -1543,19 +1543,20 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         const onSquare = (q) => squares.some((sq) => dot(q, sq) > Math.cos(ST.plaza + 0.002));
         for (let sArc = ST.step, side = 1; sArc < len - ST.step; sArc += LIFE.lampGap, side = -side) {
           const { q, fw } = frame(sArc), left = across(q, fw), p = norm(add(q, scale(left, side * (w.w + w.walk * 0.62)))), lg = ground(p);
-          if (!lg.water && inside(p) && !onSquare(p) && lg.d > HW + ST.lane.join + 0.005) decor.push({ type: J ? 'lantern' : 'lamp', p, e: lg.h, rad: 0.002, yaw: yawOf(p, scale(left, -side)), o: r(), s: 1, g });
+          if (!lg.water && inside(p) && !onSquare(p) && lg.d > HW + ST.lane.join + 0.005) decor.push({ type: J ? 'lantern' : 'lamp', p, e: lg.h, rad: 0.006, yaw: yawOf(p, scale(left, -side)), o: r(), s: 1, g });
         }
+        const from = w.square ? ST.plaza : 0;               // a cross street's houses begin past the square it leaves from
         for (const side of [1, -1]) {
-          for (let sArc = between(LIFE.house.first); sArc < len - LIFE.house.first[0];) {
+          for (let sArc = from + between(LIFE.house.first); sArc < len - LIFE.house.first[0];) {
             const hw = between(LIFE.house.w), hd = between(LIFE.house.d), hh = between(LIFE.house.h);
-            const at = frame(sArc + hw / 2), left = across(at.q, at.fw), off = w.w + w.walk + 0.0025 + hd / 2 + r() * 0.002;
+            const at = frame(sArc + hw / 2), left = across(at.q, at.fw), off = w.w + w.walk + between(LIFE.house.back) + hd / 2;
             const p = norm(add(at.q, scale(left, side * off))), rad = Math.min(hw, hd) * 0.5;
             sArc += hw + between(LIFE.house.gap) + (r() < LIFE.house.gardens ? LIFE.house.garden : 0);   // the next house, or a garden first
-            if (sArc > len + 0.005 || !inside(p) || !clear(p, rad)) continue;
+            if (sArc > len + hw * 0.6 || !inside(p) || !clear(p, rad)) continue;   // the last may stand a little past the street's end, by its pavement
             const hg = ground(p);
             if (hg.water || !offRoad(hg, rad) || hg.v < 0.05) continue;
             const b = baseOf(p, rad * 1.3);
-            if (!b || b.steep > 0.016) continue;
+            if (!b || b.steep > 0.03) continue;
             decor.push({ type: J ? 'jhouse' : 'house', p, e: b.e, rad, yaw: yawOf(p, scale(left, -side)), o: r(), w: hw * R, hh, d: hd * R, c: rint(0, 2, r), wc: rint(0, 2, r), lit: r() < 0.8, g });
             hold(p, rad);
           }
@@ -1567,35 +1568,35 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const mw = ways[0], mp = mw.pts, end = mw.ends[0] === 'cap' ? 0 : mw.ends[1] === 'cap' ? mp.length - 1 : -1;
       if (end >= 0 && mp.length > 2) {
         const inward = norm(sub(mp[end === 0 ? 2 : end - 2], mp[end])), cp = norm(add(mp[end], scale(inward, -(ST.w + ST.walk + ST.chapel))));
-        if (inside(cp) && clear(cp, 0.015)) {
-          const cg = ground(cp), b = baseOf(cp, 0.015);
-          if (!cg.water && offRoad(cg, 0.015) && b && b.steep < 0.016) {
-            decor.push({ type: J ? 'shrine' : 'chapel', p: cp, e: b.e, rad: 0.015, yaw: yawOf(cp, inward), o: r(), s: 1, g }); hold(cp, 0.015);
+        if (inside(cp) && clear(cp, 0.07)) {
+          const cg = ground(cp), b = baseOf(cp, 0.06);
+          if (!cg.water && offRoad(cg, 0.07) && b && b.steep < 0.03) {
+            decor.push({ type: J ? 'shrine' : 'chapel', p: cp, e: b.e, rad: 0.07, yaw: yawOf(cp, inward), o: r(), s: 1, g }); hold(cp, 0.07);
             if (J) {                                         // and a gate over the street's end, before the shrine
               const tp = mp[end === 0 ? 1 : end - 1];
-              decor.push({ type: 'streetTorii', p: tp, e: ground(tp).h + ST.lift, rad: 0.002, yaw: yawOf(tp, inward), o: r(), s: 1, g });
+              decor.push({ type: 'streetTorii', p: tp, e: ground(tp).h + ST.lift, rad: 0.01, yaw: yawOf(tp, inward), o: r(), s: 1, g });
             }
           }
         }
       }
-      if (r() < 0.6 && !J) { const wt = raise('waterTower', 0.009, flat, { g }, mid, 0.07); if (wt) wt.s = 0.9 + r() * 0.2; }
+      if (r() < 0.6 && !J) { const wt = raise('waterTower', 0.045, flat, { g }, mid, 0.3); if (wt) wt.s = 0.9 + r() * 0.2; }
       villages.push({ at: mid, size: main.length, g, J });
       t--;
     }
     if (villages.length && r() < 0.85 * Math.min(1, part * 1.6)) {   // a fair by the biggest village: the Ferris wheel
       const big = villages.reduce((a, b) => (b.size > a.size ? b : a));
-      if (!big.J) raise('ferris', 0.019, plain, { g: big.g }, big.at, 0.085);
+      if (!big.J) raise('ferris', 0.1, plain, { g: big.g }, big.at, 0.4);
     }
     });
 
     /* farms: a patchwork of fields with crops in rows, a barn and a silo, hay bales on the wheat, sometimes a tractor */
     const crops = biome.crops.length;
-    stages.push(() => { for (let t = many(4, 7), tries = 0; t > 0 && tries < 60 * R * R; tries++) {
-      const c = site(0.025, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 25 * R * R), null, 0, 0.05);
+    stages.push(() => { for (let t = few(0.5, 0.9), tries = 0; t > 0 && tries < 60 * R * R; tries++) {
+      const c = site(0.1, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 25 * R * R), null, 0, 0.08);
       if (!c) continue;
       const J = jpAt(c.p);                                     // in Japan: rice paddies and a farmhouse
-      const f0 = turnTo(c.p, unit(r)), ni = rint(2, 4, r), nj = rint(2, 3, r), a = 0.02 + r() * 0.0125, b = 0.014 + r() * 0.008, gap = 0.005;
-      const g = group(c.p, Math.hypot(ni * (a + gap), nj * (b + gap)) + 0.025, 'farm'), made = [];
+      const F = LIFE.field, f0 = turnTo(c.p, unit(r)), ni = rint(2, 3, r), nj = 2, a = between(F.a), b = between(F.b), gap = F.gap;
+      const g = group(c.p, Math.hypot(ni * (a + gap), nj * (b + gap)) + 0.1, 'farm'), made = [];
       for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) {
         const x = (i - (ni - 1) / 2) * (2 * a + gap), y = (j - (nj - 1) / 2) * (2 * b + gap), p = offset(c.p, f0, x, y);
         const fa = a * (0.85 + r() * 0.15), fb = b * (0.85 + r() * 0.15), fwd = turnTo(p, f0);
@@ -1606,7 +1607,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]]) {
           if (!ok) break;
           const q = offset(p, fwd, u * fa, v * fb), qg = ground(q);
-          if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.006)) ok = false;
+          if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.015)) ok = false;
         }
         if (ok) for (const q of cover) if (!clear(q, cr * 0.85)) { ok = false; break; }
         if (!ok) continue;
@@ -1620,15 +1621,15 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       for (const fl of made) {
         if (fl.crop === 0 && !fl.paddy && r() < 0.7) for (let n = rint(2, 5, r); n > 0; n--) {
           const p = offset(fl.p, fl.f, (r() - 0.5) * fl.a * 1.6, (r() - 0.5) * fl.b * 1.6), hg = ground(p);
-          decor.push({ type: 'hay', p, e: hg.h, rad: 0.003, yaw: r() * TAU, o: r(), s: 0.85 + r() * 0.3, g });
+          decor.push({ type: 'hay', p, e: hg.h, rad: 0.013, yaw: r() * TAU, o: r(), s: 0.85 + r() * 0.3, g });
         }
       }
       const worked = made.filter((fl) => fl.crop !== 0 && !fl.paddy);
-      if (worked.length && r() < 0.75) worked[0].tractor = { speed: 0.006 + r() * 0.003, phase: r() * 100 };
-      if (J) { raise('jhouse', 0.008, flat, () => ({ g, w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true }), c.p, 0.075); continue; }
-      raise('barn', 0.015, flat, { g }, c.p, 0.08);
-      raise('silo', 0.006, flat, (p) => ({ g, s: 0.9 + r() * 0.25 }), c.p, 0.08);
-      if (r() < 0.5) raise('greenhouse', 0.011, flat, { g }, c.p, 0.085);
+      if (worked.length && r() < 0.75) worked[0].tractor = { speed: (2 + r()) * METRE_PR, phase: r() * 100 };
+      if (J) { raise('jhouse', 0.065, flat, () => ({ g, w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true }), c.p, 0.35); continue; }
+      raise('barn', 0.075, flat, { g }, c.p, 0.35);
+      raise('silo', 0.035, flat, (p) => ({ g, s: 0.9 + r() * 0.25 }), c.p, 0.35);
+      if (r() < 0.5) raise('greenhouse', 0.045, flat, { g }, c.p, 0.38);
     } });
 
     /* landmarks, each where it belongs */
@@ -1641,16 +1642,16 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       }
       return wet >= 2 && wet <= 5 ? turnTo(p, norm(dir)) : null;
     };
-    const coast = (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && nearSea(p, 0.035);
+    const coast = (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && nearSea(p, 0.07);
     stages.push(() => {
-    for (let n = many(1, 2); n > 0; n--) raise('lighthouse', 0.008, coast, (p) => ({ yaw: yawOf(p, nearSea(p, 0.035)), s: 0.95 + r() * 0.2 }), null, 0, 0.06);
-    for (let n = many(1, 2); n > 0; n--) {                   // a jetty out over the water, with a crane at its end
-      raise('dock', 0.01, (g, p) => {
+    for (let n = few(0.25, 0.75); n > 0; n--) raise('lighthouse', 0.05, coast, (p) => ({ yaw: yawOf(p, nearSea(p, 0.07)), s: 0.95 + r() * 0.2 }), null, 0, 0.06);
+    for (let n = few(0.25, 0.5); n > 0; n--) {               // a jetty out over the water, with a crane at its end
+      raise('dock', 0.05, (g, p) => {
         const sea = coast(g, p);
         if (!sea) return false;
-        for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.011 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.04) return false; }
+        for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.05 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.06) return false; }
         return true;
-      }, (p) => ({ yaw: yawOf(p, nearSea(p, 0.035)) }), null, 0, 0.06);
+      }, (p) => ({ yaw: yawOf(p, nearSea(p, 0.07)) }), null, 0, 0.06);
     }
     {                                                         // the highest ground: a radio mast, an observatory, a castle
       let best = [];
@@ -1663,71 +1664,71 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       best.sort((x, y) => y.h - x.h);
       const top = (type, rad, extra, here = (p) => !jpAt(p)) => {
         for (const c of best) {
-          if (!here(c.p) || !clear(c.p, rad + 0.025)) continue;
-          const b = baseOf(c.p, rad);
-          if (!b || b.steep > (type === 'castle' || type === 'jcastle' ? 0.03 : 0.02)) continue;
+          if (!here(c.p) || !clear(c.p, rad + 0.05) || ground(c.p).d < HW + rad + 0.02) continue;
+          const b = baseOf(c.p, rad * 0.6);                    // it stands on the top, sitting down into it a little
+          if (!b || b.steep > (type === 'castle' || type === 'jcastle' ? 0.06 : 0.035)) continue;
           const d = Object.assign({ type, p: c.p, e: b.e, rad, yaw: r() * TAU, o: r(), s: 1 }, extra);
           decor.push(d); hold(c.p, rad);
           return d;
         }
         return null;
       };
-      if (r() < 0.9) top('radioMast', 0.007, {});
-      if (r() < 0.7 * part + 0.3) top('observatory', 0.013, {});
-      if (r() < 0.8) top('castle', 0.025, {});
-      if (r() < 0.8) top('jcastle', 0.025, {}, jpAt);
+      if (r() < 0.9) top('radioMast', 0.04, {});
+      if (r() < 0.7 * part + 0.3) top('observatory', 0.08, {});
+      if (r() < 0.8) top('castle', 0.17, {});
+      if (r() < 0.8) top('jcastle', 0.17, {}, jpAt);
     }
-    for (let n = many(1, 2); n > 0; n--) {                   // wind turbines along a ridge
-      const c = site(0.008, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p), null, 0, 0.05);
+    for (let n = few(0.25, 0.5); n > 0; n--) {               // wind turbines along a ridge, their blades well apart
+      const c = site(0.1, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p), null, 0, 0.1);
       if (!c) continue;
-      const g = group(c.p, 0.08, 'turbines'), f0 = turnTo(c.p, unit(r));
-      for (let k = 0, made = 0; k < 5 && made < 4; k++) {
-        const p = offset(c.p, f0, (k - 2) * 0.025, (r() - 0.5) * 0.01);
-        if (!inside(p) || !clear(p, 0.008)) continue;
-        const tg = ground(p), b = baseOf(p, 0.006);
-        if (tg.water || !offRoad(tg, 0.015) || !b) continue;
-        decor.push({ type: 'turbine', p, e: b.e, rad: 0.008, yaw: yawOf(p, f0) + Math.PI / 2, o: r(), s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5, g });
-        hold(p, 0.008); made++;
+      const g = group(c.p, 0.5, 'turbines'), f0 = turnTo(c.p, unit(r));
+      for (let k = 0, made = 0; k < 4 && made < 3; k++) {
+        const p = offset(c.p, f0, (k - 1.5) * 0.28, (r() - 0.5) * 0.04);
+        if (!inside(p) || !clear(p, 0.1)) continue;
+        const tg = ground(p), b = baseOf(p, 0.03);
+        if (tg.water || !offRoad(tg, 0.1) || !b) continue;
+        decor.push({ type: 'turbine', p, e: b.e, rad: 0.1, yaw: yawOf(p, f0) + Math.PI / 2, o: r(), s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5, g });
+        hold(p, 0.1); made++;
       }
     }
     for (let n = byRoad(1, 2); n > 0; n--) {                  // a filling station by the road, facing it
       for (let t = 0; t < 40; t++) {
         const i = Math.floor(r() * M);
         if (nearStart(i, 10) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || Math.abs(st.K[i]) > 6) continue;
-        const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.031)))), g = ground(p);
-        if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.025 || !clear(p, 0.017)) continue;
-        const b = baseOf(p, 0.015);
-        if (!b || b.steep > 0.014) continue;
-        decor.push({ type: 'station', p, e: b.e, rad: 0.017, yaw: yawOf(p, scale(st.B[i], -side)), o: r(), s: 1 });
-        hold(p, 0.017);
+        const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.085)))), g = ground(p);
+        if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.06 || !clear(p, 0.07)) continue;
+        const b = baseOf(p, 0.06);
+        if (!b || b.steep > 0.025) continue;
+        decor.push({ type: 'station', p, e: b.e, rad: 0.07, yaw: yawOf(p, scale(st.B[i], -side)), o: r(), s: 1 });
+        hold(p, 0.07);
         break;
       }
     }
-    if (r() < 0.8) raise('factory', 0.02, (g, p) => plain(g) && !jpAt(p), {}, null, 0, 0.04);
-    for (let n = many(1, 2); n > 0; n--) {                   // a campsite: tents round a fire, at the edge of a wood
-      const c = site(0.015, (g, p) => plain(g) && zoneOf(p).woods > LIFE.woods - 0.12 && zoneOf(p).woods < LIFE.woods, null, 0, 0.04) || site(0.015, plain, null, 0, 0.04);
+    if (r() < 0.8) raise('factory', 0.1, (g, p) => plain(g) && !jpAt(p), {}, null, 0, 0.05);
+    for (let n = few(0.25, 0.5); n > 0; n--) {               // a campsite: tents round a fire, at the edge of a wood
+      const c = site(0.05, (g, p) => plain(g) && zoneOf(p).woods > LIFE.woods - 0.12 && zoneOf(p).woods < LIFE.woods, null, 0, 0.04) || site(0.05, plain, null, 0, 0.04);
       if (!c) continue;
-      const g = group(c.p, 0.03, 'camp');
-      decor.push({ type: 'campfire', p: c.p, e: c.g.h, rad: 0.004, yaw: r() * TAU, o: r(), s: 1, g });
-      hold(c.p, 0.006);
+      const g = group(c.p, 0.1, 'camp');
+      decor.push({ type: 'campfire', p: c.p, e: c.g.h, rad: 0.01, yaw: r() * TAU, o: r(), s: 1, g });
+      hold(c.p, 0.015);
       const tents = rint(2, 3, r), a0 = r() * TAU;
       for (let k = 0; k < tents; k++) {
         const a = a0 + k * TAU / tents + (r() - 0.5) * 0.6, [t1, s1] = frameAt(c.p), dir = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
-        const p = norm(add(c.p, scale(dir, 0.015 + r() * 0.004))), tg = ground(p);
-        if (!inside(p) || tg.water || !offRoad(tg, 0.006) || !clear(p, 0.0055)) continue;
-        decor.push({ type: 'tent', p, e: tg.h, rad: 0.0055, yaw: yawOf(p, scale(dir, -1)), o: r(), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r), g });
-        hold(p, 0.0055);
+        const p = norm(add(c.p, scale(dir, 0.05 + r() * 0.012))), tg = ground(p);
+        if (!inside(p) || tg.water || !offRoad(tg, 0.015) || !clear(p, 0.014)) continue;
+        decor.push({ type: 'tent', p, e: tg.h, rad: 0.014, yaw: yawOf(p, scale(dir, -1)), o: r(), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r), g });
+        hold(p, 0.014);
       }
     }
-    if (r() < 0.75) raise('stones', 0.015, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p), {}, null, 0, 0.05);
-    for (let n = many(2, 4); n > 0; n--) {                   // sunshades on a beach
-      const c = site(0.004, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004, null, 0, 0.025);
+    if (r() < 0.75) raise('stones', 0.07, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p), {}, null, 0, 0.05);
+    for (let n = few(0.5, 1); n > 0; n--) {                  // sunshades on a beach
+      const c = site(0.014, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004, null, 0, 0.025);
       if (!c) continue;
       for (let k = rint(2, 4, r); k > 0; k--) {
-        const p = norm(add(c.p, scale(unit(r), 0.0125))), tg = ground(p);
-        if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.005) || !clear(p, 0.004)) continue;
-        decor.push({ type: 'parasol', p, e: tg.h, rad: 0.004, yaw: r() * TAU, o: r(), s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
-        hold(p, 0.004);
+        const p = norm(add(c.p, scale(unit(r), 0.045))), tg = ground(p);
+        if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.014) || !clear(p, 0.014)) continue;
+        decor.push({ type: 'parasol', p, e: tg.h, rad: 0.014, yaw: r() * TAU, o: r(), s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
+        hold(p, 0.014);
       }
     }
     });
@@ -1736,28 +1737,28 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const herds = st.herds;
     const grazing = (g) => g.v > 0.04;
     const herdAt = (kind, where, land = grazing) => {
-      const H = LIFE.herd[kind], c = site(0.01, where, null, 0, 0.03);
+      const H = LIFE.herd[kind], c = site(0.03, where, null, 0, 0.05);
       if (!c) return false;
       const spots = [c.p];
       for (let k = 0; k < 40 && spots.length < 10; k++) {
         const p = norm(add(c.p, scale(unit(r), H.roam))), g = ground(p);
-        if (inside(p) && !g.water && land(g) && offRoad(g, 0.01) && clear(p, 0.005)) spots.push(p);
+        if (inside(p) && !g.water && land(g) && offRoad(g, 0.03) && clear(p, 0.012)) spots.push(p);
       }
       if (spots.length < 4) return false;
       const h = { kind, home: c.p, spots, n: rint(H.n[0], H.n[1], r), o: r(), g: null, seed: Math.floor(r() * 1e9) };
-      h.g = group(c.p, H.roam + 0.015, 'herd');
+      h.g = group(c.p, H.roam + 0.04, 'herd');
       herds.push(h);
-      for (const p of spots) hold(p, 0.006);
+      for (const p of spots) hold(p, 0.015);
       return true;
     };
     const open = (g, p) => g.v > 0.08 && g.h < 0.03 && zoneOf(p).woods < LIFE.woods;
     stages.push(() => {
     const west = (g, p) => open(g, p) && !jpAt(p);              // sheep, cows and rabbits are the forest's; Japan has its tame deer
-    for (let n = many(2, 4); n > 0; n--) herdAt('sheep', west);
-    for (let n = many(2, 3); n > 0; n--) herdAt('cow', (g, p) => plain(g) && zoneOf(p).woods < LIFE.woods && !jpAt(p));
-    for (let n = many(1, 3); n > 0; n--) herdAt('deer', (g, p) => g.v > 0.08 && g.h < 0.05 && Math.abs(zoneOf(p).woods - LIFE.woods) < 0.1);
-    for (let n = many(...JP.deer); n > 0; n--) herdAt('deer', (g, p) => open(g, p) && jpAt(p));
-    for (let n = many(2, 4); n > 0; n--) herdAt('rabbit', west);
+    for (let n = few(0.5, 1); n > 0; n--) herdAt('sheep', west);
+    for (let n = few(0.25, 0.6); n > 0; n--) herdAt('cow', (g, p) => plain(g) && zoneOf(p).woods < LIFE.woods && !jpAt(p));
+    for (let n = few(0.25, 0.75); n > 0; n--) herdAt('deer', (g, p) => g.v > 0.08 && g.h < 0.05 && Math.abs(zoneOf(p).woods - LIFE.woods) < 0.1);
+    for (let n = few(...JP.deer); n > 0; n--) herdAt('deer', (g, p) => open(g, p) && jpAt(p));
+    for (let n = few(0.5, 1); n > 0; n--) herdAt('rabbit', west);
     });
 
     /* the rest of the land, place by place: forest where the woods are, a patchwork of bushes, flowers and grass on the
@@ -1796,28 +1797,28 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const z = zoneOf(p0), high = g0.h > rockLine, J = jpAt(p0);
       if (high) {                                            // up high: rocks and a few pines
         const roll = r();
-        if (roll < 0.45) { const s = 0.5 + r() * 0.8, at = tryAt(p0, 0.005, 0.015 * s); if (at) plant('rock', at.p, at.g, 0.015 * s, s); }
-        else if (roll < 0.75) { const s = 0.4 + r() * 0.25, at = tryAt(p0, 0.006, 0.008); if (at) plant('pine', at.p, at.g, 0.008, s); }
+        if (roll < 0.45) { const s = 0.5 + r() * 0.8, at = tryAt(p0, 0.005, 0.022 * s); if (at) plant('rock', at.p, at.g, 0.022 * s, s); }
+        else if (roll < 0.75) { const s = 0.4 + r() * 0.25, at = tryAt(p0, 0.01, 0.021); if (at) plant('pine', at.p, at.g, 0.021, s); }
       } else if (z.woods > LIFE.woods && J) {                // Japan's woods: cherry groves, bamboo where they are thickest
         const deep = z.woods > LIFE.woods + JP.bamboo.deep;
-        for (let k = 0, n = deep ? 2 : 2 + Math.round(smooth(LIFE.woods, LIFE.woods + 0.2, z.woods)); k < n; k++) {
-          const s = deep ? between(JP.bamboo.s) : between(JP.sakura.s), rad = deep ? JP.bamboo.rad : JP.sakura.rad, at = tryAt(p0, 0.015, rad);
+        for (let k = 0, n = deep ? 1 : 1 + Math.round(smooth(LIFE.woods, LIFE.woods + 0.2, z.woods)); k < n; k++) {
+          const s = deep ? between(JP.bamboo.s) : between(JP.sakura.s), rad = deep ? JP.bamboo.rad : JP.sakura.rad, at = tryAt(p0, 0.02, rad);
           if (at) plant(deep ? 'bamboo' : 'sakura', at.p, at.g, rad, s);
         }
       } else if (z.woods > LIFE.woods) {                     // forest: trees close together, a darker floor between them
         const thick = smooth(LIFE.woods, LIFE.woods + 0.2, z.woods);
-        for (let k = 0, n = 2 + Math.round(thick * 2); k < n; k++) {
-          const s = 0.48 + r() * 0.3, rad = 0.00825 + 0.002 * r(), at = tryAt(p0, 0.015, rad);
+        for (let k = 0, n = 1 + Math.round(thick); k < n; k++) {
+          const s = 0.48 + r() * 0.3, rad = 0.021 + 0.005 * r(), at = tryAt(p0, 0.02, rad);
           if (at) plant(z.woods > LIFE.woods + 0.15 && treeStyle === 'mixed' ? 'pine' : style(), at.p, at.g, rad, s);
         }
-        if (r() < 0.35) { const at = tryAt(p0, 0.015, 0.004); if (at) plant('bush', at.p, at.g, 0.004, 0.7 + r() * 0.4); }
+        if (r() < 0.35) { const at = tryAt(p0, 0.015, 0.008); if (at) plant('bush', at.p, at.g, 0.008, 0.7 + r() * 0.4); }
       } else {                                               // open country: a patchwork
         const roll = r(), farmland = z.farm > LIFE.farms;
-        if (roll < (farmland ? 0.06 : 0.16)) { const s = 0.55 + r() * 0.3, at = tryAt(p0, 0.0075, 0.01); if (at) plant(J ? 'sakura' : style(), at.p, at.g, 0.01, s); }
+        if (roll < (farmland ? 0.04 : 0.1)) { const s = 0.55 + r() * 0.3, at = tryAt(p0, 0.012, 0.026); if (at) plant(J ? 'sakura' : style(), at.p, at.g, 0.026, s); }
         else if (roll < (farmland ? 0.3 : 0.42)) {
-          for (let k = rint(1, 3, r); k > 0; k--) { const at = tryAt(p0, 0.011, 0.004); if (at) plant('bush', at.p, at.g, 0.004, 0.6 + r() * 0.6); }
+          for (let k = rint(1, 2, r); k > 0; k--) { const at = tryAt(p0, 0.012, 0.008); if (at) plant('bush', at.p, at.g, 0.008, 0.6 + r() * 0.6); }
         } else if (roll < (farmland ? 0.4 : 0.62)) { const at = tryAt(p0, 0.01, 0.004); if (at) plant('flowers', at.p, at.g, 0.004, 0.8 + r() * 0.5, { c: rint(0, biome.flowers.length - 1, r) }); }
-        else if (roll < 0.66 && !farmland) { const s = 0.35 + r() * 0.4, at = tryAt(p0, 0.01, 0.0125 * s); if (at) plant('rock', at.p, at.g, 0.0125 * s, s); }
+        else if (roll < 0.66 && !farmland) { const s = 0.35 + r() * 0.4, at = tryAt(p0, 0.01, 0.019 * s); if (at) plant('rock', at.p, at.g, 0.019 * s, s); }
       }
       // grass everywhere it is green
       if (!high) for (let k = z.woods > LIFE.woods ? 1 : 2; k > 0; k--) { const at = tryAt(p0, 0.015, 0.002); if (at) plant('tuft', at.p, at.g, 0.002, 0.8 + r() * 0.6); }
@@ -1830,12 +1831,12 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         const p0 = st.P[i];
         if (!within(p0) || !wild(p0) || st.E[i] !== 0 || nearStart(i)) continue;
         for (const side of [-1, 1]) {
-          const roll = r(), tree = roll < VERGE.trees, rad = tree ? 0.0085 : roll < VERGE.trees + VERGE.bushes ? 0.004 : 0.002;
-          const p = norm(add(p0, scale(st.B[i], side * (HW + rad + 0.0125 + r() * (tree ? 0.004 : 0.012)))));
+          const roll = r(), tree = roll < VERGE.trees, rad = tree ? 0.022 : roll < VERGE.trees + VERGE.bushes ? 0.008 : 0.002;
+          const p = norm(add(p0, scale(st.B[i], side * (HW + rad + 0.0125 + r() * (tree ? 0.006 : 0.012)))));
           const at = tryAt(p, 0, rad);
           if (!at) continue;
           if (tree) plant(jpAt(at.p) ? 'sakura' : style(), at.p, at.g, rad, between(VERGE.treeS));
-          else if (rad > 0.003) plant('bush', at.p, at.g, rad, 0.6 + r() * 0.6);
+          else if (rad > 0.005) plant('bush', at.p, at.g, rad, 0.6 + r() * 0.6);
           else if (r() < VERGE.flowers) plant('flowers', at.p, at.g, 0.004, 0.8 + r() * 0.5, { c: rint(0, biome.flowers.length - 1, r) });
           else plant('tuft', at.p, at.g, rad, 0.8 + r() * 0.6);
         }
@@ -1848,20 +1849,20 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const [e1, e2] = frameAt(b.p), c = Math.cos(b.rho), s = Math.sin(b.rho);
       return norm(add(scale(b.p, c), scale(add(scale(e1, Math.cos(a)), scale(e2, Math.sin(a))), s)));
     };
-    stages.push(() => { for (let want = many(3, 6), tries = 0; want > 0 && tries < 220 * R * R; tries++) {
+    stages.push(() => { for (let want = few(1, 1.5), tries = 0; want > 0 && tries < 220 * R * R; tries++) {
       const p = somewhere(within);
       if (!p) continue;
       const g = ground(p);
       if (!g.water || g.v > -0.18) continue;
-      const b = { p, rho: 0.0225 + r() * 0.04, kind: r() < 0.55 ? 'sail' : 'motor', dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
-      if (boats.some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < b.rho + o.rho + 0.02)) continue;
+      const b = { p, rho: 0.09 + r() * 0.1, kind: r() < 0.55 ? 'sail' : 'motor', dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
+      if (boats.some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < b.rho + o.rho + 0.06)) continue;
       let ok = true;
       for (let k = 0; k < 28 && ok; k++) {
         const q = roundAt(b, k * TAU / 28), qg = ground(q);
         if (!within(q) || !qg.water || qg.v > -0.07 || qg.d < HW + 0.055) ok = false;
       }
       if (!ok) continue;
-      b.s = b.kind === 'sail' ? 1.3 + r() * 0.5 : 1.1 + r() * 0.35;
+      b.s = b.kind === 'sail' ? 3.1 + r() * 1.2 : 2.2 + r() * 0.7;   // a sailing boat 7.4 to 10 m long, a motor boat 5.7 to 7.5
       b.w = LIFE.boat[b.kind] * (0.8 + r() * 0.4) / Math.sin(b.rho);   // turns a second round the course
       b.edge = Array.from({ length: 8 }, (_, k) => roundAt(b, k * TAU / 8));
       boats.push(b);
@@ -1872,14 +1873,14 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const pods = st.pods;
     stages.push(() => {
       const sand = (g) => g.v > 0 && g.v < 0.05 && g.h < 0.005, beach = (g) => sand(g);
-      for (let want = many(1, 2), tries = 0; want > 0 && tries < 24 * R * R; tries++) if (herdAt('croc', beach, sand)) want--;
-      for (let want = many(1, 3), tries = 0; want > 0 && tries < 220 * R * R; tries++) {
+      for (let want = few(0.25, 0.5), tries = 0; want > 0 && tries < 24 * R * R; tries++) if (herdAt('croc', beach, sand)) want--;
+      for (let want = few(0.5, 0.75), tries = 0; want > 0 && tries < 220 * R * R; tries++) {
         const p = somewhere(within);
         if (!p) continue;
         const g = ground(p);
         if (!g.water || g.v > -0.12) continue;
-        const d = { p, rho: 0.02 + r() * 0.025, n: rint(LIFE.pod.n[0], LIFE.pod.n[1], r), dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
-        if (boats.concat(pods).some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < d.rho + o.rho + 0.015)) continue;
+        const d = { p, rho: 0.06 + r() * 0.06, n: rint(LIFE.pod.n[0], LIFE.pod.n[1], r), dir: r() < 0.5 ? 1 : -1, phase: r() * TAU, o: r() };
+        if (boats.concat(pods).some((o) => Math.acos(clamp(dot(o.p, p), -1, 1)) < d.rho + o.rho + 0.04)) continue;
         let ok = true;
         for (let k = 0; k < 24 && ok; k++) {
           const q = roundAt(d, k * TAU / 24), qg = ground(q);
@@ -1942,26 +1943,26 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     for (let s = 0; s < 90; s++) {
       const ph = TAU * s / 90, co = Math.cos(ph), si = Math.sin(ph), f = kv * (1 - co);
       const p = norm([v[0] * co + c[0] * si + k[0] * f, v[1] * co + c[1] * si + k[1] * f, v[2] * co + c[2] * si + k[2] * f]);
-      if (terrainOf(st, p).h > bl.alt - R - 0.035) return false;
+      if (terrainOf(st, p).h > bl.alt - R - SKY_CRAFT.clear) return false;
     }
     return true;
   };
   for (let n = rint(1, 2); n > 0; n--) {
-    const bl = { at: unit(rnd), axis: unit(rnd), speed: (0.01 + rnd() * 0.015) * (rnd() < 0.5 ? -1 : 1), alt: R + 0.06 + rnd() * 0.026, s: 0.8 + rnd() * 0.3, c: rint(0, 1), phase: rnd() * TAU };
+    const bl = { at: unit(rnd), axis: unit(rnd), speed: (0.01 + rnd() * 0.015) * (rnd() < 0.5 ? -1 : 1), alt: R + 0.75 + rnd() * 0.1, s: 0.8 + rnd() * 0.3, c: rint(0, 1), phase: rnd() * TAU };
     let ok = clearRound(bl);
     for (let t = 0; t < 24 && !ok; t++) { bl.at = unit(sky); bl.axis = unit(sky); ok = clearRound(bl); }
     if (ok) balloons.push(bl);
   }
-  const birds = { at: unit(rnd), axis: unit(rnd), speed: 0.1 + rnd() * 0.06, alt: R + 0.1 + rnd() * 0.04, n: rint(3, 5) };
+  const birds = { at: unit(rnd), axis: unit(rnd), speed: 0.1 + rnd() * 0.06, alt: R + 0.5 + rnd() * 0.1, n: rint(3, 5) };   // over the trees (heights over the land in scene units: 0.5 is 18 m)
   // More birds, and a little plane that flies a round of its own above them: a draw of their own, so the rest is as it was.
   const airRnd = mulberry32(mixSeed(95, 0));
-  const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.08 + airRnd() * 0.07) * (airRnd() < 0.5 ? -1 : 1), alt: R + 0.08 + airRnd() * 0.05, n: rint(3, 6, airRnd) })));
-  const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.055 + airRnd() * 0.02, alt: R + 0.2 + airRnd() * 0.03 };
+  const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.08 + airRnd() * 0.07) * (airRnd() < 0.5 ? -1 : 1), alt: R + 0.45 + airRnd() * 0.12, n: rint(3, 6, airRnd) })));
+  const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.055 + airRnd() * 0.02, alt: R + 1.05 + airRnd() * 0.05 };   // above the tallest of the land's things
   // Two more: a little plane lower down, in a colour of its own, and an airliner above the clouds. A draw of their own too.
   const jetRnd = mulberry32(mixSeed(97, 0)), roundOf = (lo, hi) => ({ at: unit(jetRnd), axis: unit(jetRnd), speed: lo + jetRnd() * (hi - lo) });
   const planes = [Object.assign({ kind: 'prop', c: 0 }, plane),
-    Object.assign(roundOf(0.05, 0.07), { kind: 'prop', c: 1, alt: R + 0.155 + jetRnd() * 0.02 }),
-    Object.assign(roundOf(0.035, 0.045), { kind: 'jet', c: 0, alt: R + 0.3 + jetRnd() * 0.02 })];
+    Object.assign(roundOf(0.05, 0.07), { kind: 'prop', c: 1, alt: R + 0.92 + jetRnd() * 0.05 }),
+    Object.assign(roundOf(0.035, 0.045), { kind: 'jet', c: 0, alt: R + 1.4 + jetRnd() * 0.05 })];
 
   // The AI drivers of this planet.
   const names = shuffle(['KIRO', 'NOVA', 'ZETA', 'ORBI', 'LUMA', 'VEGA', 'TACT', 'ECHO', 'MIRA', 'ONYX', 'PIXL', 'RUNE', 'AXIS', 'HALO']);
@@ -2087,7 +2088,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         lamp: () => ({ type: 'lantern' }),
         castle: () => ({ type: 'jcastle' }),
         round: () => ({ type: 'sakura' }),
-        pine: (d) => (d.e > high ? undefined : { type: 'bamboo', s: d.s * 0.68 })
+        pine: (d) => (d.e > high ? undefined : { type: 'bamboo', s: d.s * 0.68 * TRUE.pine / TRUE.bamboo })
       } : {
         jhouse: () => ({ type: 'house' }),
         shrine: () => ({ type: 'chapel' }),
@@ -2095,7 +2096,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         lantern: () => ({ type: 'lamp' }),
         jcastle: () => ({ type: 'castle' }),
         sakura: () => ({ type: 'round' }),
-        bamboo: (d) => ({ type: 'pine', s: d.s / 0.68 }),
+        bamboo: (d) => ({ type: 'pine', s: d.s / 0.68 * TRUE.bamboo / TRUE.pine }),
         roadTorii: () => null, streetTorii: () => null, koi: () => null
       };
       const map = new Map(), decor = [];

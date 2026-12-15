@@ -386,7 +386,7 @@
   }
   // Where a thing stands: its foot on the ground, turned to its yaw, at its size; and a point of it in the planet's frame.
   const foot3 = new T3.Vector3(), q3 = new T3.Quaternion(), s3 = new T3.Vector3(), m4 = new T3.Matrix4();
-  function frameOf(d, up = 0, out = new T3.Matrix4(), sx = d.s || 1, sy = sx, sz = sx) {
+  function frameOf(d, up = 0, out = new T3.Matrix4(), sx = sizeOf(d), sy = sx, sz = sx) {
     return out.compose(foot3.set(d.p[0], d.p[1], d.p[2]).multiplyScalar(R + d.e - 0.002 + up), surfaceQuat(d.p, d.yaw, q3), s3.set(sx, sy, sz));
   }
   const spotOf = (d, x, y, z) => new T3.Vector3(x, y, z).applyMatrix4(frameOf(d, 0, m4));
@@ -394,15 +394,15 @@
   /* buildings and landmarks: baked into one model, so they draw at once; each grows in from its foot when the AI builds */
   const BUILT = {
     house: (d) => [[geo.house, d.w, d.hh, d.d, tone.wall[d.wc || 0], 0], [geo.roof, d.w, d.w * 0.7, d.d, tone.roof[d.c], d.hh]],
-    mill: (d) => [[geo.mill, d.s, d.s, d.s, tone.wall[0], 0]],
-    tent: (d) => [[geo.tent, d.s, d.s, d.s, tone.canvas[d.c], 0]],
-    parasol: (d) => [[geo.parasol, d.s, d.s, d.s, tone.canvas[d.c], 0]],
-    ferris: (d) => [[geo.ferrisBase, d.s, d.s, d.s, tone.white, 0]],
+    mill: (d) => [[geo.mill, sizeOf(d), sizeOf(d), sizeOf(d), tone.wall[0], 0]],
+    tent: (d) => [[geo.tent, sizeOf(d), sizeOf(d), sizeOf(d), tone.canvas[d.c], 0]],
+    parasol: (d) => [[geo.parasol, sizeOf(d), sizeOf(d), sizeOf(d), tone.canvas[d.c], 0]],
+    ferris: (d) => [[geo.ferrisBase, sizeOf(d), sizeOf(d), sizeOf(d), tone.white, 0]],
     jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]]
   };
   for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'campfire', 'stones', 'hay',
     'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano']) {
-    BUILT[kind] = (d) => [[geo[kind], d.s, d.s, d.s, tone.white, 0]];
+    BUILT[kind] = (d) => [[geo[kind], sizeOf(d), sizeOf(d), sizeOf(d), tone.white, 0]];
   }
   let built = null;
   // The buildings, baked into one mesh in `parts` steps (one a frame while racing) and a last one that shows it.
@@ -570,7 +570,7 @@
   };
   const unhang = (o, shared) => { if (!o) return; if (o.parent) o.parent.remove(o); if (!shared) o.geometry.dispose(); if (o.dispose) o.dispose(); };
   const lightBeam = (() => {                   // two crossed fans, sweeping out on both sides of the lamp
-    const pos = [], uv = [], idx = [], L = 0.34, w0 = 0.003, w1 = 0.045;
+    const pos = [], uv = [], idx = [], L = 0.075, w0 = 0.0006, w1 = 0.01;   // (drawn at the lighthouse's size: 17 m out each way)
     let n = 0;
     for (const dir of [1, -1]) for (const flat of [true, false]) {
       const a = (x, y, z, u, v) => { pos.push(x, y, z); uv.push(u, v); };
@@ -989,7 +989,7 @@
         const p = norm(lerp(line.pts[i], line.pts[i + 1], x)), hh = line.hs[i] + (line.hs[i + 1] - line.hs[i]) * x;
         const f = turnTo3(p, scale(sub(line.pts[i + 1], line.pts[i]), back ? -1 : 1));
         basisQuat(p, f, mq);
-        folk.setMatrixAt(wk.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(R + hh + Math.abs(Math.sin(run / LIFE.walker.stride)) * LIFE.walker.bob), mq, s3.setScalar(Math.max(1e-4, grownTo(pr.phase % 1) * drowned(p)))));
+        folk.setMatrixAt(wk.i, m4.compose(wk3.set(p[0], p[1], p[2]).multiplyScalar(R + hh + Math.abs(Math.sin(run / LIFE.walker.stride)) * LIFE.walker.bob), mq, s3.setScalar(Math.max(1e-4, LIFE.walker.size * grownTo(pr.phase % 1) * drowned(p)))));
         gait.setX(wk.i, 1); step.setX(wk.i, run / LIFE.walker.stride);
       }
       folk.instanceMatrix.needsUpdate = gait.needsUpdate = step.needsUpdate = true;
@@ -1267,7 +1267,7 @@
         shade(new T3.CylinderGeometry(0.012, 0.006, 0.014, 8).translate(0, 0.026, 0), 0.8, 0.9, tint),
         shade(box(0.011, 0.009, 0.011, 0, 0.0045, 0), 0.8, 1, doorTint)
       ])), mat.scenery), true, false);
-      balloon.scale.setScalar(bl.s);
+      balloon.scale.setScalar(bl.s * SKY_CRAFT.balloon);
       surfaceQuat(bl.at, 0, balloon.quaternion);
       pivot.add(balloon); g.add(pivot);
       movers.push({ obj: pivot, axis: v3(bl.axis), speed: bl.speed });
@@ -1307,7 +1307,7 @@
       craft.position.copy(v3(pl.at)).multiplyScalar(pl.alt);
       basisQuat(pl.at, norm(cross(pl.axis, pl.at)), craft.quaternion);
       craft.rotateZ(jet ? -0.08 : -0.28);       // banking into its round
-      craft.scale.setScalar(jet ? 1.5 : 1.3);
+      craft.scale.setScalar(jet ? SKY_CRAFT.jet : SKY_CRAFT.prop);
       pivot.add(craft); g.add(pivot);
       movers.push({ obj: pivot, axis, speed: pl.speed });
     }
@@ -1326,7 +1326,7 @@
   function liftFloaters(dt) {
     for (const f of floaters) {                 // a balloon over land the AI has raised since climbs to clear it
       fw.copy(f.at).applyQuaternion(f.pivot.quaternion);
-      const need = Math.max(0, R + cur.terrainOf(cur.st, [fw.x, fw.y, fw.z]).h + 0.03 - f.alt);
+      const need = Math.max(0, R + cur.terrainOf(cur.st, [fw.x, fw.y, fw.z]).h + SKY_CRAFT.clear - f.alt);
       f.lift += (need - f.lift) * (1 - Math.exp(-dt * 1.5));
       f.obj.position.copy(f.at).multiplyScalar(f.alt + f.lift + Math.sin(seaTime.value * 0.9 + f.phase) * 0.006);
     }
@@ -3369,7 +3369,7 @@
         if (small) return;
         const tree = kind !== 'rock' && kind !== 'bush';
         const colours = tree ? [it.c, it.c, col('#6b4a32')] : [it.c];
-        throwBits(it.d.p, 0.012 * (it.d.s || 1) * (tree ? 1.4 : 1), colours, tree ? 4 : 2);
+        throwBits(it.d.p, 0.012 * sizeOf(it.d) * (tree ? 1.4 : 1), colours, tree ? 4 : 2);
       });
       if (any) set.mesh.instanceMatrix.needsUpdate = true;
     }
@@ -3383,7 +3383,7 @@
         const colours = [0.2, 0.5, 0.8].map((f) => { const j = from + Math.floor(cnt * f); return new T3.Color(cl.getX(j), cl.getY(j), cl.getZ(j)); });
         for (let i = from; i < from + cnt; i++) pos.setXYZ(i, foot.getX(i), foot.getY(i), foot.getZ(i));
         hz.lo = Math.min(hz.lo, from); hz.hi = Math.max(hz.hi, from + cnt);
-        throwBits(d.p, 0.016 * (d.s || 1), colours, 6);
+        throwBits(d.p, 0.016 * sizeOf(d), colours, 6);
       }
     }
     return n;
