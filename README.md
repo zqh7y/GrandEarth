@@ -13,14 +13,18 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   Your car and an AI rival drift round the road together while you watch, both driven by the trained AI driver, in
   tandem like a drift event: neither keeps to a lane of its own; yours leads and the AI's chases close behind on the
   same line, drifting through the same bends without touching (the lead eases off if the chase falls back). The planet turns to
-  keep them in its middle (spin it yourself and it waits a few seconds before it follows them again).
+  keep them in its middle, a little below its centre and with the road ahead of them running up the screen, so the
+  cars stay clear to see from afar (spin it yourself and it waits a few seconds before it follows them again).
   Watch for a while and the country slowly changes: the sea floods in and draws back, then forest turns to Japan and
   back again. A soft, ragged line sweeps across the planet over about half a minute, and as it passes, each house, tree and field shrinks away in a puff of
   leaves or petals while its Japanese (or forest) counterpart grows up in its place, and the land takes the new colours.
   The ocean comes as a tsunami: a wave with a white crest and spray rolls across the planet, and the land, houses, trees and
   streets sink under the water behind it, all but the road's own strip of land. For about a minute the road runs through open
   sea on that strip, a few metres of grass and sand each side with bushes and trees, past boats and dolphins; then the sea draws back the other way and the land, woods and villages rise up out of it.
-- **Night:** turn the planet to its night side and the whole screen goes with it: the white paper behind the planet
+- **Day and night:** the clock belongs to the place in view, wherever the cars have driven and however the planet is
+  turned: a day of daylight lasts about 3 minutes and 20 seconds and a night about 2 minutes and 10 seconds, whole (no
+  more flicking from night to day every half lap). The sun comes up on the right and goes down on the left.
+- **Night:** at night the whole screen goes with it: the white paper behind the planet
   warms at dusk, then turns night blue with stars, and the text turns light. At night the roads have lamps along both
   edges, windows glow, fireflies swarm along the edges of the woods, and in Japanese country paper lanterns float up into
   the sky and drift on the water.
@@ -72,47 +76,64 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   one of 20 **cars**, from sports cars to supercars, hypercars and single-seaters (roadster, sports coupe, drift car,
   grand tourer, track car, spider, supercar, V12 supercar, GT racer, track supercar, electric supercar, endurance
   racer, hypercar, hybrid hypercar, speed hypercar, junior formula, classic F1, retro F1, concept racer and, the
-  rarest of all at 1 in 1,000,000, the F1 car; a lap pays 1.1 to 25 times as much), one of 6 **engines** or 5
-  **tyres** (laps 1% to 22% quicker) or one of 5 **nitros** (every 15 to 40 seconds a burst of 25% to 80% more pace,
-  with flames out of the back). The rarer, the better: Common, Uncommon, Rare, Epic, Legendary, Mythic. As it rolls,
+  rarest of all at 1 in 1,000,000, the F1 car; a lap pays 1.1 to 25 times as much), or a **tuning part**, each with
+  its real name and its own 3D model: 7 **engines** (Straight-six, V6, Flat-six, V8, V10, V12 and, at 1 in 150,000, the
+  W16), 5 **turbos** (Single turbo, Twin-scroll turbo, Supercharger, Twin turbo, Quad turbo), 5 **tyres** (Sport tyres,
+  Semi-slicks, Hard, Medium and Soft slicks) and 4 **nitros** (Nitro shot, Nitro bottle, Twin nitro bottles, Direct-port
+  nitro). Engines, turbos and tyres make laps 1% to 15% quicker each, on top of each other; a nitro gives a burst of 25%
+  to 75% more pace every 16 to 40 seconds, with flames out of the back. The rarer, the better: Common, Uncommon, Rare, Epic, Legendary, Mythic. As it rolls,
   the pictures of everything there is run through, slower and slower, for 1.3 seconds (less once rolls come faster;
   with reduced motion: the die stands there), each with its odds where the name will be ("1 in 1,500"), with grey rays
   spinning behind them; then it lands on the picture of what
   it rolled, with its name, tier and odds, and a ring of light bursts out of it. From Rare up, rays in its tier's colour
   turn slowly behind it and stars twinkle round it; from Epic up, glitter too, and its picture has an aura; Mythic in
-  every colour (the lights were drawn with Gemini; with reduced motion they stand still). With More rolls, the others of
-  the same roll show small beside it. When the roll goes on your car, its picture and "… on your car" show over the car
-  for a moment. Each car is its own 3D model on the planet: your car becomes the car you rolled, in its colour and its
-  tier's finish (glossier and more metallic the rarer, a glow from Legendary up); a paint picked in Settings after that
-  wins until the dice give a better car. From 1 in 1,000 it is shown big over everything, with no box: the screen
+  every colour (the lights were drawn with Gemini; with reduced motion they stand still). With More rolls, all of them roll
+  side by side in one row, each as big as the others, and each lands on its own picture and name. Everything rolled goes into your **bag**. Each car is its own 3D model on the planet, in its colour and its tier's
+  finish (glossier and more metallic the rarer, a glow from Legendary up); you drive the one you pick in the garage or
+  the bag (a paint picked in Settings after that wins until you pick another). From 1 in 1,000 (and from 1 in 100 the first time you get it) it is shown big over everything, in 3D, with no box: the screen
   flashes in its tier's colour, its picture slams down into its turning rays and floats there, a shockwave goes out (two
-  for Mythic), and its tier, name and odds rise in under it; the cars' name tags step aside meanwhile. Your car
-  keeps the rarest it has rolled for each slot, on its own. Every 10th roll is lucky (twice the luck). Lucky rolls are
+  for Mythic), and its tier, name and odds rise in under it; the cars' name tags step aside meanwhile. Drag it to turn it round
+  any way you like: it stays while your finger is on it, and goes a moment after you let go. Every 10th roll is lucky (twice the luck). Lucky rolls are
   bought with money in the Dice window: 10 rolls at 3 times the luck ($600), 10 at 10 times ($5,000), 5 at 50 times
   ($40,000); the luckiest go first. A roll looks at the odds from the rarest down and takes the first that comes up
   (with luck L, a "1 in N" comes up L times in N; the shop's Luck and a lucky roll multiply). With the best of the dice
   the cars run at most 3.2 times the stock pace (4.5 in a nitro). Tap the roller for the Dice window: the last roll big, your luck and your
   rarest, Auto roll (off: tap the die in the window to roll), what is on your car, the lucky rolls, and every roll
-  there is with its picture (found, or still a shadow and ?????). All of it is kept. The pictures of the dice and of
-  every car and part were made with Gemini.
-- **The shop, the dice and the settings beside the planet:** swipe left on the sky around the planet or on its name
+  there is with its picture (found, or still a shadow and ?????). All of it is kept. The pictures of the dice and of every car were made
+  with Gemini; the tuning parts' pictures are rendered from their own 3D models.
+- **The bag:** tap Bag on the planet's card (it counts what you have, and jumps as a roll lands in it). Two sections:
+  **Cars** and **Tuning parts** (engines, turbos, tyres, nitros), each thing a tile with its picture, its tier's dot and its name, and
+  "×3" on its corner when you have more than one. Tap a tile for what it is and does: **Drive it** for a car, **Fit
+  it** for a part (on the car you drive; **Take it off** once it is on).
+- **The garage:** tap Garage on the planet's card, or swipe right on the planet's screen: a plain white screen comes
+  in from the left (the planet's screen goes off to the right) with the car you drive in it, in 3D, on a soft shadow.
+  Drag it to turn it round and over, like a stone in your hand; pinch or scroll to come closer. Under it, its pace,
+  what a lap pays and its nitro, then what is on your car: its four slots (Engine, Turbo, Tyres, Nitro). Tap a slot, or that part of the
+  car, and the car opens up there: for the engine, the turbo and the nitro the body lifts off and turns to glass; for
+  the tyres the car goes up on a lift and the wheels come off. The row under it then shows the parts you have for
+  that slot: tap one and it is swapped in in front of you, the old part out, the new one in, with a flash in its
+  tier's colour. **Fit the best** fills every slot at once. A part is on one car at a time. With no slot open the row
+  is your **Cars**: tap one and it rolls in, and that is the car you drive. A dot on the Garage button means the bag
+  has something better than what is fitted. Back: the arrow, Escape, or swipe left. While the garage covers the
+  screen the cars keep driving (and paying), but the planet is not drawn. A save from before the parts had their
+  names keeps everything: each old part becomes its new one, and you drive your rarest car with your rarest parts
+  fitted.
+- **The windows beside the planet (shop, dice, bag, settings):** swipe left on the sky around the planet or on its name
   (or two fingers sideways on a trackpad). The view pans to the right as if the screen went on: the earth stays in view
   on the left and goes on behind the windows, frosted glass panes on the same sky (dark glass by night), so the planet
-  shows through, blurred, and the words stay easy to read. The car name tags fade out as you pan. The shop, the dice
-  and the settings are each a window of their own, and all can be open at once; at first the dice and the settings are
-  small buttons under the shop: tap one to open it. The settings: sound (the same switch as the one in the corner),
+  shows through, blurred, and the words stay easy to read. The car name tags fade out as you pan. The shop, the dice,
+  the bag and the settings are each a window of their own, and up to all four can be open at once, laid out for you
+  like windows snapped side by side on a computer screen, none over another. A dock under them opens and closes each,
+  goes back to the planet, and picks the layout: **tidy by itself** (the one you opened last gets the room it needs),
+  **one over another**, **side by side** (halves, or one down the left and two on the right, or quarters), or **one big,
+  the others under it** (on a phone, two to a row). The settings: sound (the same switch as the one in the corner),
   graphics (Auto, which makes the picture lighter when the phone slows down, or held at High, Medium, Low or Lowest)
   and your car's paint;
   each is kept for next time. Tap the planet, swipe back, or press Escape to return. A drag on the planet itself
   still spins it.
-- **Move or hide a window:** hold the bar under it (or its title) and drag it; let go and it eases to the nearest of
-  six places (left or right; top, middle or bottom); dropped where another window stands, the two change places.
-  Windows on one side share it, one over the other in the order they stand; the open ones share the height the small
-  buttons leave, and scroll. With a keyboard, the arrow keys on that bar move it a place at a time (up or down on a
-  shared side: past the next one). The minus button beside that bar hides it into a small button, named Shop, Dice
-  or Settings, where it stood, so you see more of the earth; tap that to have the window back (you can
-  drag it too). The window you touched last is in front. Where each stands and whether it is hidden are kept for next
-  time. On a short screen a window scrolls, and its bar stays.
+- **Move a window:** hold its title and drag it over another one: let go and the two change places. With a keyboard,
+  Alt and an arrow key moves it a place. There are no bars to hold and nothing to hide: the windows tidy themselves.
+  Which are open, in which order and how they are laid out is kept for next time. On a short screen a window scrolls.
 - **The planet's name** sits on a glass card at the foot of the screen, with your money under it, the planet going on
   under the card, blurred; the "Drag to spin the planet" line is a small glass pill just above it.
 - **Ideas (the sparkle button):** type anything into the box at the foot of the screen and press Enter; it is read as
@@ -153,7 +174,9 @@ Google's Bubblewrap tool) would point at. The icons are drawn by `tools/icons.js
 
 - An endless road: while you race, the AI remakes the far side of the planet out of sight, so the road never repeats.
 - Big corners: long C-shaped hairpins that turn the road right back, and O-shaped loops that go all the way round,
-  made for long drifts. Where the road crosses itself, it goes over on a bridge.
+  made for long drifts. Where the road crosses itself, it goes over on a bridge: a slim deck on paired columns with walled ramps, a
+  railing and lamps. Over water the road crosses on stone arches, and a long, straight enough crossing hangs from
+  two towers on cables, as a suspension bridge; in Japan they are painted vermilion. Their lanterns glow at night.
 - Three kinds of country that take turns about once a minute of driving: forest; Japanese cherry-blossom country with
   mountain-pass roads, rocky canyons to drift through, machiya villages, shrines and torii gates, pagodas, rice paddies, bamboo, koi ponds, a castle,
   a volcano and falling petals; and open ocean, where the road runs through the sea on a narrow strip of land of its own,
@@ -222,7 +245,11 @@ sheets by `tools/dice/cars.py` (with the shop's three upgrade pictures on the sa
 `tools/dice/items.py`, and the rest made from those and the earlier pictures (a plainer engine and tyre, hot slicks,
 smaller and doubled nitro bottles) and all cut out by `tools/dice/items_key.py`. The rolls' lights (`ROLL_FX`: rays, a
 star, a ring, glitter) were drawn by Gemini as white light on black by `tools/dice/fx.py` and made into masks the page
-tints in each tier's colour by `tools/dice/fx_key.py`. The 3D models of the twenty cars are `src/58-cars.js`: each is a
+tints in each tier's colour by `tools/dice/fx_key.py`. The tuning parts' 3D models (engines with their cylinders, turbos, wheels and tyres, nitro bottles) are
+`src/59-parts.js`; the garage's room (the car on its lift, opening up, swapping parts) and the 3D reveal are
+`src/65-room.js`, and the garage's screen and the bag are `src/53-garage.js`. The parts' pictures (`PART_PIC`,
+`src/57-partpic.js`) are rendered from those models by `tools/parts/snap.js` (one PNG each) and made into small WebPs by
+`tools/parts/make.py`; nothing was asked of Gemini for them. The 3D models of the twenty cars are `src/58-cars.js`: each is a
 few side profiles pushed out to the car's width (wheels where its axles are, its own wings, fins, canopies and lights).
 
 The dice's odds, what each thing does (and each car's colour), the lucky rolls, the tiers' finishes and the pace cap are

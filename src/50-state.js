@@ -47,22 +47,66 @@ let lastLap = null;               // your car's last lap: { key: the road it was
 const priceOf = (k) => (parts[k] >= levelsOf(k) ? null : roundPrice(SHOP.parts[k].cost * Math.pow(SHOP.parts[k].grow, parts[k])));   // the next level's; none once it has them all
 const lapKm = () => planet.lengthKm / planet.kmPerUnit / METRE_PR / 1000;   // the road's length at the size of the cars and the houses on it (the planet's own kilometres are bigger: its name for its size)
 
-/* ---------- the dice (DICE): what they have rolled, kept, and what it does to your car ---------- */
+/* ---------- the dice (DICE): what they have rolled, kept in your bag, and what is fitted to the car you drive ---------- */
 const DICE_ITEM = {};
 DICE.items.forEach((it) => { DICE_ITEM[it.id] = it; });
+DICE_ITEM[DICE.starter.id] = DICE.starter;
 const RAREST = DICE.items.slice().sort((a, b) => b.n - a.n);   // as a roll looks at them
+const PART_SLOTS = Object.keys(DICE.slots).filter((s) => s !== 'car');
 function keptDice(o) {
   const k = store.get('dice', null) || {};
   o.rolls = Number.isInteger(k.rolls) && k.rolls >= 0 ? k.rolls : 0;   // how many it has rolled, ever
-  o.found = {};                                                        // how many times each thing has come up
-  for (const it of DICE.items) { const c = k.found && k.found[it.id]; if (Number.isInteger(c) && c > 0) o.found[it.id] = c; }
+  o.found = {};                                                        // the bag: how many of each thing there are
+  for (const id in k.found || {}) {                                    // (a part from before they had their names counts as what it is now: DICE.old)
+    const now = Object.hasOwn(DICE.old, id) ? DICE.old[id] : id, c = k.found[id];
+    if (Object.hasOwn(DICE_ITEM, now) && now !== DICE.starter.id && Number.isInteger(c) && c > 0) o.found[now] = (o.found[now] || 0) + c;
+  }
   o.packs = DICE.packs.map((p, i) => { const c = k.packs && k.packs[i]; return Number.isInteger(c) && c > 0 ? c : 0; });   // bought rolls left, per pack
   o.auto = k.auto !== false;                                            // rolls by itself
+  // the car you drive, and what is fitted to each car you have: { car: { engine, turbo, tyres, nitro } }, never more of
+  // a part than the bag has
+  const mine = (c) => c === DICE.starter.id || (Object.hasOwn(DICE_ITEM, c) && DICE_ITEM[c].slot === 'car' && o.found[c] > 0);
+  o.fit = {};
+  const used = {};
+  if (k.fit && typeof k.fit === 'object') for (const c in k.fit) {
+    const f = k.fit[c], g = {};
+    if (!mine(c) || !f || typeof f !== 'object') continue;
+    for (const s of PART_SLOTS) {
+      const id = f[s];
+      if (typeof id !== 'string' || !Object.hasOwn(DICE_ITEM, id) || DICE_ITEM[id].slot !== s || (used[id] || 0) >= (o.found[id] || 0)) continue;
+      g[s] = id;
+      used[id] = (used[id] || 0) + 1;
+    }
+    o.fit[c] = g;
+  }
+  if (typeof k.car === 'string' && mine(k.car)) o.car = k.car;
+  else {                          // a save from before the garage (or none): its rarest car, with the rarest of each part on it, as it drove then
+    const c = RAREST.find((it) => it.slot === 'car' && o.found[it.id]);
+    o.car = c ? c.id : DICE.starter.id;
+    if (!k.fit) { const g = o.fit[o.car] = {}; for (const s of PART_SLOTS) { const it = RAREST.find((x) => x.slot === s && o.found[x.id]); if (it) g[s] = it.id; } }
+  }
   return o;
 }
 const dice = keptDice({});
-const keepDice = () => store.set('dice', { rolls: dice.rolls, found: dice.found, packs: dice.packs, auto: dice.auto });
-const wornOf = (slot) => RAREST.find((it) => it.slot === slot && dice.found[it.id]) || null;   // the rarest it has rolled for that slot
+const keepDice = () => store.set('dice', { rolls: dice.rolls, found: dice.found, packs: dice.packs, auto: dice.auto, car: dice.car, fit: dice.fit });
+const carNow = () => DICE_ITEM[dice.car] || DICE.starter;                 // the car you drive
+const fitOf = (slot, car = dice.car) => { const f = dice.fit[car]; return (f && DICE_ITEM[f[slot]]) || null; };   // what a car has fitted in a slot (none: its stock)
+const ownedCars = () => [DICE.starter, ...DICE.items.filter((it) => it.slot === 'car' && dice.found[it.id])];   // the commonest first
+const ownedParts = (slot) => RAREST.filter((it) => it.slot === slot && dice.found[it.id]);                       // the rarest first
+const fittedOn = (id) => Object.keys(dice.fit).filter((c) => dice.fit[c][DICE_ITEM[id].slot] === id);          // the cars a part is on
+const spareOf = (id) => (dice.found[id] || 0) - fittedOn(id).length;                                             // how many of a part lie in the bag, on no car
+const bagCount = () => Object.values(dice.found).reduce((s, n) => s + n, 0);
+// Fit a part to a car (none: take off what is there, back into the bag). With no spare one in the bag, it comes off
+// the car that has it.
+function fitPart(slot, id, car = dice.car) {
+  const f = dice.fit[car] || (dice.fit[car] = {});
+  if (id && f[slot] !== id && spareOf(id) < 1) { const from = fittedOn(id).find((c) => c !== car); if (from) delete dice.fit[from][slot]; }
+  if (id) f[slot] = id; else delete f[slot];
+  keepDice();
+}
+function driveCar(id) { dice.car = id; keepDice(); }
+// What the bag has that is rarer than what the car you drive has fitted, slot by slot: [{ slot, it }].
+const betterParts = () => PART_SLOTS.map((slot) => { const it = ownedParts(slot)[0], now = fitOf(slot); return it && (!now || it.n > now.n) ? { slot, it } : null; }).filter(Boolean);
 const tierOf = (n) => DICE.tiers.reduce((t, x, i) => (n >= x.n ? i : t), 0);
 const packNow = () => { let b = -1; DICE.packs.forEach((p, i) => { if (dice.packs[i] > 0 && (b < 0 || p.luck > DICE.packs[b].luck)) b = i; }); return b; };   // the bought roll the next roll uses
 const luckyNext = () => (dice.rolls + 1) % DICE.lucky === 0;
@@ -70,14 +114,16 @@ const luckNow = () => { const b = packNow(); return (1 + SHOP.parts.luck.step * 
 const rollEvery = () => DICE.every * Math.pow(SHOP.parts.faster.step, parts.faster);   // seconds from one roll to the next
 const rollSpin = () => Math.min(DICE.spin, rollEvery() * 0.45);                       // of them, spinning
 const rollsAtOnce = () => 1 + parts.more;
-const carPay = () => { const w = wornOf('car'); return w ? w.pay : 1; };
-const diceSpeed = () => { const e = wornOf('engine'), t = wornOf('tyres'); return (1 + (e ? e.speed : 0)) * (1 + (t ? t.speed : 0)); };
+const carPay = () => carNow().pay;
+const diceSpeed = (car = dice.car) => ['engine', 'turbo', 'tyres'].reduce((k, s) => { const it = fitOf(s, car); return k * (1 + (it ? it.speed : 0)); }, 1);
 const lapPay = () => Math.max(1, Math.round(SHOP.perKm * lapKm() * carPay()));
-function tuneOf() {              // for the first screen's cars (the view's tune): the dice's engine, tyres and nitro
-  const n = wornOf('nitro');
+function tuneOf() {              // for the first screen's cars (the view's tune): the engine, turbo, tyres and nitro fitted to your car
+  const n = fitOf('nitro');
   return { tempo: Math.min(DICE.cap, diceSpeed()), top: SHOP.top,
     nitro: n ? { every: n.every, secs: n.secs, gain: n.gain } : null, burst: DICE.burst };
 }
+
+const winShown = {};              // told when a window beside the planet opens or closes: winShown[key](open), set by what the window holds
 
 /* ---------- sound: short blips and ticks, only while sound is on ---------- */
 let audio = null;

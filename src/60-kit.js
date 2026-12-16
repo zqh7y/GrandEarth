@@ -311,9 +311,7 @@ function initView() {
     beacon: new T3.MeshBasicMaterial({ color: col(SCENE.beacon) }),
     spray: std(SCENE.water, { roughness: 0.1, transparent: true, opacity: 0.55, side: T3.DoubleSide, depthWrite: false }),
     flag: blown(std(SCENE.base, { roughness: 0.8, side: T3.DoubleSide }), 'pebble-flag', FLUTTER),  // takes a roof colour of the planet
-    bridge: std(SCENE.bridge, { roughness: 0.8 }),
-    bridgeRed: std(SCENE.vermilion, { roughness: 0.7 }),
-    pier: std(SCENE.pier, { roughness: 0.9 }),
+    bridge: glowsAtNight(std(SCENE.base, { vertexColors: true, roughness: 0.8 }), 'pebble-bridge', SCENE.lampLight, 1.6, true),   // a bridge, each part in its own tone; its lanterns light up at night
     tunnel: std(SCENE.tunnel, { roughness: 1 }),
     portal: std(SCENE.portal, { roughness: 0.8, side: T3.DoubleSide }),
     canyon: std(SCENE.base, { vertexColors: true, roughness: 0.95, side: T3.DoubleSide }),   // a canyon's rock walls, banded

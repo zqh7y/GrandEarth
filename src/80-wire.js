@@ -12,6 +12,7 @@ if (!view) {
 if (!view) roadless = false;       // with no planet to draw on, the AI's road
 makeShop();
 makeDice();
+makeBag();
 if (view) view.tune(tuneOf());     // your car as the dice have made it
 renderInfo();
 restStatus();
@@ -55,7 +56,7 @@ qualityBtn.addEventListener('click', () => {
 paintBtn.addEventListener('click', () => {
   paint = PAINTS[(PAINTS.indexOf(paint) + 1) % PAINTS.length];
   store.set('paint', paint.id);
-  store.set('paintOn', (wornOf('car') || {}).id || null);   // over the colour of the car the dice gave you, till they give another
+  store.set('paintOn', carNow() === DICE.starter ? null : carNow().id);   // over the colour of the car you drive, till you drive another
   applyPaint();
   wearDice();
   showSettings();
@@ -398,7 +399,7 @@ if (roadless) drawMode(true);                    // the first time: draw your ra
 
 // ---------- beside the planet: the shop and the settings ----------
 // Swipe the sky or the name to the left and the view pans right, as one wide screen: the planet stays in view on the
-// left, and the windows (the shop, the settings) come in beside it on the same sky. Back: tap the planet, swipe it back, or Escape. Two fingers
+// left (while the windows leave it room), and the windows come in beside it on the same sky. Back: tap the planet, swipe it back, or Escape. Two fingers
 // sideways on a trackpad do the same.
 const frame = $('#frame'), space = $('#space'), peek = $('#peek');
 const ASIDE = { go: 0.3, flick: 0.5, start: 10, lean: 1.4, rubber: 0.25, settle: 140 };   // go: past this share it goes on; flick: px a ms; start: px before it is clear which way; lean: how much more sideways than up and down
@@ -416,7 +417,7 @@ let panRaf = 0;
 function followPan() {
   const p = parseFloat(getComputedStyle(frame).getPropertyValue('--pan')) || 0;
   if (view) view.lookAside(p * (parseFloat(getComputedStyle(frame).getPropertyValue('--aside')) || 0.6));
-  panRaf = Math.abs(p - aside) > 1e-4 ? requestAnimationFrame(followPan) : 0;
+  panRaf = Math.abs(p - aside) > 1e-4 || performance.now() < panUntil ? requestAnimationFrame(followPan) : 0;
 }
 let asideFrom = null;              // the button that opened the window, if one did: the focus goes back to it
 function goAside(on, from) {
@@ -436,12 +437,19 @@ function swipeMove(x, y) {                       // 'pan' while it moves the scr
   const dx = x - swipe.x0, dy = y - swipe.y0;
   if (!swipe.on) {
     if (Math.hypot(dx, dy) < ASIDE.start) return 'wait';
-    if (Math.abs(dx) < ASIDE.lean * Math.abs(dy) || (!swipe.from && dx > 0)) { swipe = null; return 'no'; }   // up and down, or right on the planet's screen: a spin
+    if (Math.abs(dx) < ASIDE.lean * Math.abs(dy) || (swipe.from === 'garage' && dx > 0)) { swipe = null; return 'no'; }   // up and down: a spin (or a scroll); right in the garage: nothing
+    swipe.left = swipe.from === 'garage' || (!swipe.from && dx > 0);   // right on the planet's screen: the garage comes in from the left
     swipe.on = true;
   }
   const now = performance.now();
   swipe.v = (x - swipe.lastX) / Math.max(8, now - swipe.lastT);
   swipe.lastX = x; swipe.lastT = now;
+  if (swipe.left) {
+    let q = (swipe.from ? 1 : 0) + dx / frame.clientWidth;
+    if (q < 0) q *= ASIDE.rubber; else if (q > 1) q = 1 + (q - 1) * ASIDE.rubber;
+    setLeft(q, true);
+    return 'pan';
+  }
   let p = swipe.from - dx / asideW();
   if (p < 0) p *= ASIDE.rubber; else if (p > 1) p = 1 + (p - 1) * ASIDE.rubber;   // past either end it gives a little, and springs back
   setAside(p, true);
@@ -451,14 +459,23 @@ function swipeEnd() {
   const s = swipe;
   swipe = null;
   if (!s || !s.on) return false;
-  goAside(Math.abs(s.v) > ASIDE.flick ? s.v < 0 : aside > (s.from ? 1 - ASIDE.go : ASIDE.go));
+  if (s.left) goGarage(Math.abs(s.v) > ASIDE.flick ? s.v > 0 : left > (s.from ? 1 - ASIDE.go : ASIDE.go));
+  else goAside(Math.abs(s.v) > ASIDE.flick ? s.v < 0 : aside > (s.from ? 1 - ASIDE.go : ASIDE.go));
   return true;
 }
-function swipeCancel() { const s = swipe; swipe = null; if (s && s.on) goAside(!!s.from); }
+function swipeCancel() { const s = swipe; swipe = null; if (s && s.on) { if (s.left) goGarage(!!s.from); else goAside(!!s.from); } }
 function asideWheel(dx) {                        // past ASIDE.go it goes, and the rest of that swipe's glide does nothing
   if (!away && !canAside()) return;
   const now = performance.now();
   if (now < wheelHush) { wheelHush = now + ASIDE.settle; return; }
+  if (leftOn || (!away && aside <= 0 && (left > 0 || dx < 0))) {   // the other way on the planet's screen, or in the garage: the garage
+    const q = clamp(left - dx / frame.clientWidth, 0, 1);
+    clearTimeout(asideT);
+    if (leftOn ? q < 1 - ASIDE.go : q > ASIDE.go) { wheelHush = now + ASIDE.settle; goGarage(!leftOn); return; }
+    setLeft(q, true);
+    asideT = setTimeout(() => goGarage(leftOn), ASIDE.settle * 2);
+    return;
+  }
   const p = clamp(aside + dx / asideW(), 0, 1);
   clearTimeout(asideT);
   if (away ? p < 1 - ASIDE.go : p > ASIDE.go) { wheelHush = now + ASIDE.settle; goAside(!away); return; }
@@ -480,167 +497,246 @@ space.addEventListener('pointercancel', (e) => { if (swipe && swipe.id === e.poi
 space.addEventListener('wheel', (e) => { if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); asideWheel(e.deltaX); } }, { passive: false });
 peek.addEventListener('click', () => goAside(false));
 
-// ---------- the windows beside the planet: the shop, the dice and the settings, each on its own ----------
-// Any of them can be open at once. Each stands at one of six places: left or right, at the top, the middle or the
-// bottom. Hold its grab bar (or its title, or the small button it hides into) and move it; let go and it eases to the
-// nearest place, and if another window stood there, the two change places. Windows on one side share it, one over the
-// other in the order they stand (two: at its top and its bottom; three: at its top, middle and bottom), the open ones
-// sharing the height the small buttons of the hidden ones leave. The arrow keys on the grab bar move it a place at a
-// time (up or down on a shared side: past the next one). The minus button beside the grab bar hides it into a small
-// button, named for what it holds, where it stood: tap that to have the window back. The one last touched is in front.
-// Where each stands, and whether it is hidden, are kept for next time. The Shop button on the planet's card opens the
-// shop, in front; the die over the card, the dice.
-const winInner = $('#windowInner');
-const PLACE = { xs: [0, 1], ys: [0, 0.5, 1], xName: ['left', 'right'], yName: ['top', 'middle', 'bottom'], start: 6, hush: 350 };
-const WINS = {                    // each one's first place, and whether it starts hidden (the dice and the settings: small buttons under the shop)
-  shop: { name: 'Shop', at: { x: 1, y: 0 }, hidden: false },
-  dice: { name: 'Dice', at: { x: 1, y: 1 }, hidden: true },
-  set: { name: 'Settings', at: { x: 1, y: 2 }, hidden: true }
+// ---------- the garage, on the planet's left ----------
+// The Garage button, or a swipe to the right on the planet's screen (where a swipe left brings the windows), and the
+// main screen goes off to the right as the garage comes in from the left. Back: its arrow, Escape, or swipe it to the
+// left (on its words and its rows, not on the car, which a drag turns). It draws the car only while it is in view.
+const garage = $('#garage');
+let left = 0, leftOn = false, leftT = 0, coverT = 0, garageFrom = null;
+function setLeft(p, moving) {
+  left = p;
+  frame.classList.toggle('is-moving', moving);
+  if (p > 0) { frame.classList.add('is-garage'); garageShown(true); }
+  frame.style.setProperty('--left', p.toFixed(4));
+  clearTimeout(coverT);                           // all the way in and still: the planet under it need not be drawn
+  if (p >= 1 && !moving) coverT = setTimeout(() => { if (left >= 1 && !frame.classList.contains('is-moving') && view) view.cover(true); }, 450);
+  else if (view) view.cover(false);
+}
+function goGarage(on, from) {
+  if (on && !leftOn && !canAside()) on = false;      // (a race, a drawing, the AI building: it stays where it is)
+  if (on && away) goAside(false);
+  setLeft(on ? 1 : 0, false);
+  clearTimeout(leftT);
+  if (!on) leftT = setTimeout(() => { if (!leftOn && left === 0) { frame.classList.remove('is-garage'); garageShown(false); } }, 450);   // gone out of view: it stops drawing
+  if (on === leftOn) return;
+  leftOn = on;
+  stage.inert = on;
+  garage.inert = !on;
+  if (on) { garageFrom = from || null; if (!ideaBar.hidden) openIdeas(false, false); garage.focus({ preventScroll: true }); live.textContent = 'The garage: your ' + carNow().name + '.'; }
+  else { (garageFrom && !garageFrom.hidden ? garageFrom : canvas).focus({ preventScroll: true }); garageFrom = null; }
+  blip(on ? 560 : 520, 0.06);
+}
+garage.tabIndex = -1;
+$('#garageOpen').addEventListener('click', (e) => {
+  if (!canAside()) { if (building || drawingOn) say(building ? 'The AI is still building this planet. One moment.' : 'Finish your road first.'); return; }
+  goGarage(true, e.currentTarget);
+});
+$('#garageBack').addEventListener('click', () => goGarage(false));
+garage.addEventListener('pointerdown', (e) => {   // a swipe to the left, from anywhere but the car and the rows to slide
+  if (!leftOn || swipe || e.target.closest('.bay-view, .strip')) return;
+  swipeStart(e.clientX, e.clientY, 'garage');
+  swipe.id = e.pointerId;
+});
+garage.addEventListener('pointermove', (e) => {
+  if (!swipe || swipe.id !== e.pointerId) return;
+  if (swipeMove(e.clientX, e.clientY) === 'pan' && !garage.hasPointerCapture(e.pointerId)) garage.setPointerCapture(e.pointerId);
+});
+garage.addEventListener('pointerup', (e) => { if (swipe && swipe.id === e.pointerId) swipeEnd(); });
+garage.addEventListener('pointercancel', (e) => { if (swipe && swipe.id === e.pointerId) swipeCancel(); });
+garage.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.target.closest('.strip') && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); asideWheel(e.deltaX); } }, { passive: false });
+
+// ---------- the windows beside the planet: the shop, the dice, the bag and the settings ----------
+// Up to TILES.most of them are open at once, and they tile themselves: each has its own part of the screen beside the
+// planet, none over another. How they are laid out is one of LAYOUTS, picked on the bar (the dock) under them:
+//   auto   the script chooses: one over another while they fit so, each as tall as what it holds needs (what is left
+//          over goes to the ones that need more); four, or a screen wide enough: by the lines below;
+//   rows   one over another;
+//   split  side by side: two halves; three: one down the left, two on the right; four: quarters;
+//   focus  the first one big on top, the others side by side under it (on a phone, two to a row).
+// The windows get as much of the screen's width as they need (each has its own least width, `w`; side by side these add
+// up), from TILES.room of it up to all of it: the planet keeps the rest, and the view pans to it (--aside).
+// The dock opens and closes each window (opening a fifth closes the one used longest ago), goes back to the planet, and
+// picks the layout. A window held by its title follows the finger, and changes places with the one it is let go over;
+// Alt and an arrow key moves it a place. Closing the last one goes back to the planet. Which are open, in which order
+// and how laid out, is kept for next time.
+const winInner = $('#windowInner'), dock = $('#dock'), dockLayout = $('#dockLayout');
+const TILES = { most: 4, start: 6, room: 0.6, top: [0.56, 0.5], wide: 620 };   // start: px before a held window moves; top: the big one's share of the height (focus; with one row under it, with two); wide: px of screen from which auto lays windows side by side
+const LAYOUTS = { auto: 'tidy by itself', rows: 'one over another', split: 'side by side', focus: 'one big, the others under it' };
+const WINS = {                    // w: the least width it reads well at, h: the least height, px
+  shop: { name: 'Shop', the: 'the shop', w: 184, h: 156 },
+  dice: { name: 'Dice', the: 'the dice', w: 184, h: 156 },
+  bag: { name: 'Bag', the: 'the bag', w: 236, h: 196 },
+  set: { name: 'Settings', the: 'the settings', w: 184, h: 156 }
 };
 const WIN_LIST = Object.values(WINS);
-let grab = null, grabbedAt = 0;
-const sameAt = (a, b) => a.x === b.x && a.y === b.y;
-const sideOf = (x, but) => WIN_LIST.filter((o) => o !== but && o.at.x === x).sort((a, b) => a.at.y - b.at.y);   // the windows on a side, top to bottom
-const keepWin = (w) => store.set('win.' + w.key, { x: w.at.x, y: w.at.y, hidden: w.hidden });
-function frontWin(w) { for (const o of WIN_LIST) o.pane.classList.toggle('is-front', o === w); }
-function placeWin(w) {
-  const st = w.pane.style;
-  st.setProperty('--wx', PLACE.xs[w.at.x]);
-  st.setProperty('--dx', '0px');
-  st.setProperty('--dy', '0px');
-  layoutWins();
+let winOrder = [], winLayout = 'auto', winTick = 0, grab = null, tileRaf = 0, asideShare = TILES.room, panUntil = 0;
+const openWins = () => winOrder.map((k) => WINS[k]);
+const keepWins = () => store.set('wins', { open: winOrder, layout: winLayout });
+// The open windows' places for a layout, as rows of columns: [[w, ...], ...] (rows: every window its own row).
+function tileRows(list, layout, W) {
+  const n = list.length;
+  if (layout === 'auto') layout = n < 2 ? 'rows' : W >= TILES.wide ? (n === 2 ? 'rows' : n === 3 ? 'focus' : 'split') : n === 4 ? 'split' : 'rows';
+  if (n < 2 || layout === 'rows') return { kind: 'rows', rows: list.map((w) => [w]) };
+  if (layout === 'focus') {        // on a phone the others go two to a row: three side by side are too narrow to read
+    const rest = list.slice(1), per = W >= TILES.wide ? rest.length : 2, rows = [[list[0]]];
+    for (let i = 0; i < rest.length; i += per) rows.push(rest.slice(i, i + per));
+    return { kind: 'focus', rows };
+  }
+  return n === 3 ? { kind: 'left', rows: [[list[0], list[1]], [list[0], list[2]]] } : { kind: 'split', rows: n === 2 ? [list] : [list.slice(0, 2), list.slice(2)] };
 }
-// Where it shows: alone on its side, at its own place; with others, in their order (two: the top and the bottom).
-const shownY = (w) => { const s = sideOf(w.at.x); return s.length === 1 ? w.at.y : s.length === 2 ? s.indexOf(w) * (PLACE.ys.length - 1) : s.indexOf(w); };
 function layoutWins() {
-  if (WIN_LIST.some((w) => !w.pane)) return;
-  for (const x of PLACE.xs.keys()) {
-    const s = sideOf(x), open = s.filter((w) => !w.hidden).length, shut = s.length - open;
-    for (const w of s) {
-      // the open ones share the side's height, less the small buttons (with their grab bars) of the hidden ones and a gap between each two
-      w.pane.style.setProperty('--wmax', s.length < 2 || w.hidden ? '100%' : 'calc((100% - ' + shut + ' * var(--win-shut) - ' + (s.length - 1) + ' * var(--win-gap)) / ' + open + ')');
-      w.pane.style.setProperty('--wy', PLACE.ys[shownY(w)]);
-      w.pane.style.setProperty('--wo', '0px');
-    }
-    if (s.length === 3) {          // the middle one: down from the top one, halfway into the room the three leave
-      const [a, b, c] = s, room = winInner.clientHeight - a.pane.offsetHeight - b.pane.offsetHeight - c.pane.offsetHeight;
-      b.pane.style.setProperty('--wy', 0);
-      b.pane.style.setProperty('--wo', Math.round(a.pane.offsetHeight + Math.max(0, room / 2)) + 'px');
-    }
+  tileRaf = 0;
+  const list = openWins(), W = frame.clientWidth, box = winInner.getBoundingClientRect();
+  if (!W || !box.width) return;
+  const cs = getComputedStyle(winInner), gap = parseFloat(cs.getPropertyValue('--win-gap')) || 8, edge = (W - box.width) / 2;
+  const plan = tileRows(list, winLayout, W);
+  // the share of the screen they need: the widest row of them, side by side
+  const need = Math.max(WINS.shop.w, ...plan.rows.map((r) => r.reduce((s, w) => s + w.w, 0) + gap * (r.length - 1)));
+  const share = clamp((need + edge * 2) / W, TILES.room, 1);
+  if (Math.abs(share - asideShare) > 1e-3) { asideShare = share; frame.style.setProperty('--aside', share.toFixed(4)); panUntil = performance.now() + 600; if (!panRaf) panRaf = requestAnimationFrame(followPan); }
+  const RW = share * W - edge * 2, RH = box.height - dock.offsetHeight - gap, x0 = box.width - RW;
+  const put = (w, x, y, ww, hh) => {
+    const st = w.pane.style;
+    st.setProperty('--tx', Math.round(x0 + x) + 'px'); st.setProperty('--ty', Math.round(y) + 'px');
+    st.setProperty('--tw', Math.round(ww) + 'px'); st.setProperty('--th', Math.round(hh) + 'px');
+    w.box = { x: x0 + x, y, w: ww, h: hh };
+  };
+  if (plan.kind === 'rows') {      // the one opened last as tall as what it holds needs, the others left at least their least; then each of them as tall as it needs, while there is room
+    const room = RH - gap * (list.length - 1), want = list.map((w) => w.panel.scrollHeight + 2), h = [];
+    const least = list.map((w, i) => Math.min(want[i], w.h)), lead = list.reduce((a, w, i) => ((w.lead || 0) > (list[a].lead || 0) ? i : a), 0);
+    h[lead] = Math.max(least[lead], Math.min(want[lead], room - least.reduce((sum, v, i) => (i === lead ? sum : sum + v), 0)));
+    let left = room - h[lead], n = list.length - 1;
+    for (const i of want.map((_, i) => i).filter((i) => i !== lead).sort((p, q) => want[p] - want[q])) { h[i] = Math.min(want[i], left / n); left -= h[i]; n--; }
+    if (left > 1) h[lead] = Math.min(want[lead], h[lead] + left);
+    let y = 0;
+    list.forEach((w, i) => { put(w, 0, y, RW, h[i]); y += h[i] + gap; });
+  } else if (plan.kind === 'left') {
+    const cw = (RW - gap) / 2, ch = (RH - gap) / 2;
+    put(list[0], 0, 0, cw, RH); put(list[1], cw + gap, 0, cw, ch); put(list[2], cw + gap, ch + gap, cw, ch);
+  } else {
+    const under = Math.max(1, plan.rows.length - 1), top = TILES.top[Math.min(under, 2) - 1], low = ((1 - top) * (RH - gap) - gap * (under - 1)) / under;
+    const hs = plan.rows.length < 2 ? [RH] : plan.kind === 'focus' ? [top * (RH - gap), ...Array(under).fill(low)] : [(RH - gap) / 2, (RH - gap) / 2];
+    let y = 0;
+    plan.rows.forEach((r, j) => {
+      const cw = (RW - gap * (r.length - 1)) / r.length;
+      r.forEach((w, i) => put(w, i * (cw + gap), y, cw, hs[j]));
+      y += hs[j] + gap;
+    });
   }
 }
-function putWin(w, p, tell) {
-  const was = w.at, to = { x: clamp(p.x, 0, PLACE.xs.length - 1), y: clamp(p.y, 0, PLACE.ys.length - 1) };
-  let o = WIN_LIST.find((v) => v !== w && sameAt(v.at, to)) || null;
-  if (!o && to.x === was.x && to.y !== was.y) {   // up or down on a shared side: past the next one that way (there is no free place between)
-    const mates = sideOf(to.x, w);
-    o = (to.y > was.y ? mates.find((v) => v.at.y > was.y) : mates.reverse().find((v) => v.at.y < was.y)) || null;
-    if (o) to.y = o.at.y;
-  }
-  const moved = !sameAt(was, to), swap = moved && !!o;
-  w.at = to;
-  if (swap) { o.at = was; placeWin(o); keepWin(o); }   // another stood there: the two change places
-  placeWin(w);
-  keepWin(w);
-  if (tell && moved) live.textContent = w.name + ' moved to the ' + PLACE.yName[shownY(w)] + ' ' + PLACE.xName[to.x] + '.' + (swap ? ' ' + o.name + ' went to where it was.' : '');
-}
-function hideWin(w, hide, focus) {
-  w.hidden = hide;
-  w.panel.hidden = hide;
-  w.show.hidden = !hide;
-  w.hide.hidden = hide;
-  w.pane.classList.toggle('is-hidden', hide);
-  w.hide.setAttribute('aria-expanded', String(!hide));
-  keepWin(w);
+const tidy = () => { if (!tileRaf) tileRaf = requestAnimationFrame(layoutWins); };   // soon: after what changed has its size
+function showWin(w, on, focus) {  // open or close one; the rest make room
+  if (on === !!w.open) { if (on) { w.used = w.lead = ++winTick; tidy(); if (focus) w.pane.focus({ preventScroll: true }); } return; }   // (lead: opened or called last; it gets the room)
+  if (on && winOrder.length >= TILES.most) showWin(openWins().reduce((a, b) => (a.used < b.used ? a : b)), false, false);   // a fifth: the one used longest ago goes
+  w.open = on;
+  w.used = w.lead = ++winTick;
+  w.pane.hidden = !on;
+  w.btn.setAttribute('aria-pressed', String(on));
+  winOrder = on ? [...winOrder, w.key] : winOrder.filter((k) => k !== w.key);
+  if (on) { w.pane.classList.add('is-new'); requestAnimationFrame(() => requestAnimationFrame(() => w.pane.classList.remove('is-new'))); }
+  if (winShown[w.key]) winShown[w.key](on);
+  keepWins();
   layoutWins();
-  if (!hide) frontWin(w);
-  if (focus) (hide ? w.show : w.hide).focus({ preventScroll: true });
+  if (focus) (on ? w.pane : w.btn).focus({ preventScroll: true });
 }
-function winFocus() {            // coming in: the window in front, if it is open; else another open one; else the shop's small button
-  const w = WIN_LIST.filter((x) => !x.hidden).sort((a, b) => b.pane.classList.contains('is-front') - a.pane.classList.contains('is-front'))[0];
-  (w ? w.pane : WINS.shop.show).focus({ preventScroll: true });
+function winFocus() {            // coming in: the window last used; with none open, the shop opens
+  if (!winOrder.length) showWin(WINS.shop, true, false);
+  openWins().reduce((a, b) => (a.used > b.used ? a : b)).pane.focus({ preventScroll: true });
+}
+function moveWin(w, to) {         // to another place among the open ones: the one there takes its place
+  const i = winOrder.indexOf(w.key);
+  if (to < 0 || to >= winOrder.length || to === i) return false;
+  const o = WINS[winOrder[to]];
+  winOrder[to] = w.key; winOrder[i] = o.key;
+  keepWins();
+  layoutWins();
+  live.textContent = w.name + ' and ' + o.name + ' changed places.';
+  return true;
 }
 function grabStart(e, w) {
-  if (grab || (e.pointerType === 'mouse' && e.button !== 0)) return;
-  grab = { id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, w };
+  if (grab || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('button')) return;
+  grab = { id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, w, over: null };
   e.currentTarget.setPointerCapture(e.pointerId);
 }
 function grabMove(e) {
   if (!grab || grab.id !== e.pointerId) return;
   const dx = e.clientX - grab.x0, dy = e.clientY - grab.y0, pane = grab.w.pane;
   if (!grab.on) {
-    if (Math.hypot(dx, dy) < PLACE.start) return;
+    if (Math.hypot(dx, dy) < TILES.start) return;
     grab.on = true;
     pane.classList.add('is-grabbed');
   }
   pane.style.setProperty('--dx', dx + 'px');
   pane.style.setProperty('--dy', dy + 'px');
+  // the window under the finger: where it would go
+  const box = winInner.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
+  const over = openWins().find((o) => o !== grab.w && x >= o.box.x && x <= o.box.x + o.box.w && y >= o.box.y && y <= o.box.y + o.box.h) || null;
+  if (over !== grab.over) { if (grab.over) grab.over.pane.classList.remove('is-drop'); if (over) over.pane.classList.add('is-drop'); grab.over = over; }
 }
 function grabEnd(e, cancel) {
   if (!grab || grab.id !== e.pointerId) return;
-  const g = grab, w = g.w;
+  const g = grab;
   grab = null;
-  if (!g.on) return;                            // a tap: the button's own click does the rest
-  grabbedAt = performance.now();
-  // where the window is now, as a share of the room it has to move in, to the nearest place
-  const box = winInner.getBoundingClientRect(), r = w.pane.getBoundingClientRect();
-  const share = (at, room) => room > 1 ? clamp(at / room, 0, 1) : null;
-  const sx = share(r.left - box.left, box.width - r.width), sy = share(r.top - box.top, box.height - r.height);
-  const near = (s, list, was) => s == null ? was : list.reduce((b, v, i) => Math.abs(v - s) < Math.abs(list[b] - s) ? i : b, 0);
-  w.pane.classList.remove('is-grabbed');
-  if (cancel) { placeWin(w); return; }
-  putWin(w, { x: near(sx, PLACE.xs, w.at.x), y: near(sy, PLACE.ys, w.at.y) }, true);
-  blip(560, 0.04);
+  if (!g.on) return;
+  g.w.pane.classList.remove('is-grabbed');
+  g.w.pane.style.setProperty('--dx', '0px'); g.w.pane.style.setProperty('--dy', '0px');
+  if (g.over) g.over.pane.classList.remove('is-drop');
+  if (!cancel && g.over && moveWin(g.w, winOrder.indexOf(g.over.key))) blip(560, 0.04);
 }
 for (const k in WINS) {
   const w = WINS[k];
-  Object.assign(w, { key: k, pane: $('#' + k + 'Pane'), panel: $('#' + k + 'Panel'), show: $('#' + k + 'Show'), hide: $('#' + k + 'Hide'), grip: $('#' + k + 'Grab'), head: $('#' + k + 'Head') });
-  const kept = store.get('win.' + k, null);
-  if (kept && kept.x in PLACE.xs && kept.y in PLACE.ys) w.at = { x: kept.x, y: kept.y };
-  if (kept && typeof kept.hidden === 'boolean') w.hidden = kept.hidden;
-}
-WIN_LIST.forEach((w, i) => {      // never two at one place: one that finds its place taken goes to the nearest free one (on its own side first)
-  const taken = WIN_LIST.slice(0, i).map((v) => v.at);
-  if (!taken.some((a) => sameAt(a, w.at))) return;
-  let best = null;
-  PLACE.xs.forEach((_, x) => PLACE.ys.forEach((_, y) => {
-    const d = Math.abs(x - w.at.x) * 3 + Math.abs(y - w.at.y);
-    if (!taken.some((a) => a.x === x && a.y === y) && (!best || d < best.d)) best = { x, y, d };
-  }));
-  w.at = { x: best.x, y: best.y };
-});
-for (const k in WINS) {
-  const w = WINS[k];
-  placeWin(w);
-  hideWin(w, w.hidden, false);
-  w.hide.addEventListener('click', () => { hideWin(w, true, true); blip(480, 0.05); });
-  w.show.addEventListener('click', () => {
-    if (performance.now() - grabbedAt < PLACE.hush) return;   // that was a move, not a tap
-    hideWin(w, false, true);
-    blip(620, 0.05);
+  Object.assign(w, { key: k, open: false, used: 0, box: { x: 0, y: 0, w: 0, h: 0 }, pane: $('#' + k + 'Pane'), panel: $('#' + k + 'Panel'), hide: $('#' + k + 'Hide'), head: $('#' + k + 'Head'), btn: $('#' + k + 'Dock') });
+  w.hide.addEventListener('click', () => {
+    showWin(w, false, true);
+    blip(480, 0.05);
+    if (!winOrder.length && away) goAside(false);   // the last one: back to the planet
   });
-  for (const el of [w.grip, w.head, w.show]) {
-    el.addEventListener('pointerdown', (e) => grabStart(e, w));
-    el.addEventListener('pointermove', grabMove);
-    el.addEventListener('pointerup', (e) => grabEnd(e, false));
-    el.addEventListener('pointercancel', (e) => grabEnd(e, true));
-  }
-  w.grip.addEventListener('keydown', (e) => {
-    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  w.btn.addEventListener('click', () => {
+    showWin(w, !w.open, !w.open);
+    blip(w.open ? 620 : 480, 0.05);
+    live.textContent = w.name + (w.open ? ' is open.' : ' is closed.');
+  });
+  w.head.addEventListener('pointerdown', (e) => grabStart(e, w));
+  w.head.addEventListener('pointermove', grabMove);
+  w.head.addEventListener('pointerup', (e) => grabEnd(e, false));
+  w.head.addEventListener('pointercancel', (e) => grabEnd(e, true));
+  w.pane.addEventListener('keydown', (e) => {
+    const step = e.altKey && { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
     if (!step) return;
     e.preventDefault();
-    putWin(w, { x: w.at.x + step[0], y: w.at.y + step[1] }, true);
+    if (moveWin(w, winOrder.indexOf(k) + step)) w.pane.focus({ preventScroll: true });
   });
-  w.pane.addEventListener('pointerdown', () => frontWin(w));   // the one you touch comes to the front
-  w.pane.addEventListener('focusin', () => frontWin(w));
+  w.pane.addEventListener('pointerdown', () => { w.used = ++winTick; });
+  w.pane.addEventListener('focusin', () => { w.used = ++winTick; });
 }
-// three on one side: the middle one stands by the others' heights, which change with what they hold
-if ('ResizeObserver' in window) { const ro = new ResizeObserver(() => layoutWins()); WIN_LIST.forEach((w) => ro.observe(w.pane)); ro.observe(winInner); }
-frontWin(WINS.shop);
-for (const [btn, w] of [[shopOpen, WINS.shop], [diceOpen, WINS.dice]]) btn.addEventListener('click', () => {
+{                                 // as kept: which are open, in their order, and the layout (the first time: the shop)
+  const kept = store.get('wins', null);
+  const open = kept && Array.isArray(kept.open) ? [...new Set(kept.open)].filter((k) => Object.hasOwn(WINS, k)).slice(0, TILES.most) : ['shop'];
+  if (kept && Object.hasOwn(LAYOUTS, kept.layout)) winLayout = kept.layout;
+  for (const k of open) showWin(WINS[k], true, false);
+}
+function setLayout(l, tell) {
+  winLayout = l;
+  dockLayout.dataset.layout = l;
+  dockLayout.setAttribute('aria-label', 'Layout: ' + LAYOUTS[l] + '. Change it');
+  if (!tell) return;
+  keepWins();
+  layoutWins();
+  live.textContent = 'Layout: ' + LAYOUTS[l] + '.';
+  blip(600, 0.05);
+}
+setLayout(winLayout, false);
+dockLayout.addEventListener('click', () => { const ks = Object.keys(LAYOUTS); setLayout(ks[(ks.indexOf(winLayout) + 1) % ks.length], true); });
+$('#dockBack').addEventListener('click', () => goAside(false));
+// what a window holds changes its size, and so the others' places: tidy again
+if ('ResizeObserver' in window) new ResizeObserver(tidy).observe(winInner);
+new MutationObserver(tidy).observe(winInner, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+layoutWins();
+for (const [btn, w] of [[shopOpen, WINS.shop], [diceOpen, WINS.dice], [$('#bagOpen'), WINS.bag]]) btn.addEventListener('click', () => {
   if (!canAside()) { if (building || drawingOn) say(building ? 'The AI is still building this planet. One moment.' : 'Finish your road first.'); return; }
-  hideWin(w, false, false);
+  showWin(w, true, false);
   goAside(true, btn);
+  w.pane.focus({ preventScroll: true });
 });
 // The die rolls by itself (DICE: Auto roll), while the show runs; it is on the main screen while there is a show to watch.
 setInterval(() => {

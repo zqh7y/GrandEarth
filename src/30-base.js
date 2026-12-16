@@ -276,20 +276,23 @@ const SHOP = {
   }
 };
 // The dice. A die rolls by itself every `every` seconds (or at a tap, as often), showing its spin for `spin` of them,
-// and what it rolls goes on your car. Each thing has its odds, 1 in `n`: a roll looks at them from the rarest down and
-// takes the first that comes up (each comes up `luck` times in n), else the commonest. Your luck is 1, `luckyGain`
+// and what it rolls goes into your bag. Each thing has its odds, 1 in `n`: a roll looks at them from the rarest down
+// and takes the first that comes up (each comes up `luck` times in n), else the commonest. Your luck is 1, `luckyGain`
 // times that on every `lucky`th roll, times a bought roll's own (a pack: `rolls` rolls at `luck`, for `cost`; the
-// luckiest you have go first). Your car keeps the rarest thing it has rolled in each slot: a car (`pay`: a lap pays
-// that many times as much; yours takes its colour, `hex`, and the paint of its tier, `finish`: how rough, how metal,
-// how much it glows), its engine and its tyres (`speed`: laps that share quicker, as the shop's levels are), its
-// nitro (every `every` s, `secs` s at `gain` times the pace, flames out of the back). With every part and the best of
-// the dice the first screen's show runs at most `cap` times the stock car's pace, `burst` in a nitro (measured: the
-// script's cost a frame hardly moves up to 5.5, shop/dice/cost.js). From 1 in `big`, what is rolled is shown big over the
-// planet. The tiers name the odds from their own 1 in `n` up.
+// luckiest you have go first). The bag keeps every one, counted. In the garage you pick the car you drive (`pay`: a
+// lap pays that many times as much; its colour, `hex`, and the paint of its tier, `finish`: how rough, how metal, how
+// much it glows) and fit it with the parts you have, one in each slot: an engine, a turbo, tyres (`speed`: laps that
+// share quicker, each on top of the others) and a nitro (every `every` s, `secs` s at `gain` times the pace, flames
+// out of the back). A fitted part is on that car and no other; a car with nothing fitted has its `stock` engine and
+// tyres. `model`: the part's 3D model (partModels). With the best of everything the first screen's show runs at most
+// `cap` times the stock car's pace, `burst` in a nitro (measured: the script's cost a frame hardly moves up to 5.5,
+// shop/dice/cost.js). From 1 in `big`, what is rolled is shown big over the planet, to turn in 3D; and from 1 in `show`
+// the first time it comes. The tiers name the odds from their own 1 in `n` up.
 const DICE = {
-  every: 3, spin: 1.3, lucky: 10, luckyGain: 2, big: 1000, cap: 3.2, burst: 4.5,
+  every: 3, spin: 1.3, lucky: 10, luckyGain: 2, big: 1000, show: 100, cap: 3.2, burst: 4.5,
   tiers: [{ n: 1, name: 'Common' }, { n: 10, name: 'Uncommon' }, { n: 100, name: 'Rare' }, { n: 1000, name: 'Epic' }, { n: 10000, name: 'Legendary' }, { n: 100000, name: 'Mythic' }],
-  slots: { car: 'Car', engine: 'Engine', tyres: 'Tyres', nitro: 'Nitro' },
+  slots: { car: 'Car', engine: 'Engine', turbo: 'Turbo', tyres: 'Tyres', nitro: 'Nitro' },
+  starter: { id: 'rotary', slot: 'car', name: 'Rotary coupe', n: 1, pay: 1 },   // the car you start in: yours from the first, never rolled
   finish: [{ rough: 0.5, metal: 0 }, { rough: 0.4, metal: 0 }, { rough: 0.3, metal: 0.1 }, { rough: 0.2, metal: 0.25 }, { rough: 0.15, metal: 0.4, glow: 0.08 }, { rough: 0.1, metal: 0.5, glow: 0.2 }],
   items: [
     { id: 'roadster', slot: 'car', name: 'Roadster', n: 2, pay: 1.1, hex: '#f27aa0' },
@@ -312,32 +315,42 @@ const DICE = {
     { id: 'retrof1', slot: 'car', name: 'Retro F1', n: 60000, pay: 13, hex: '#7a1630' },
     { id: 'concept', slot: 'car', name: 'Concept racer', n: 250000, pay: 18, hex: '#c9ced6' },
     { id: 'formula', slot: 'car', name: 'F1 car', n: 1000000, pay: 25, hex: '#e0301e' },
-    { id: 'tuned', slot: 'engine', name: 'Tuned engine', n: 3, speed: 0.01 },
-    { id: 'sport', slot: 'engine', name: 'Sport engine', n: 20, speed: 0.03 },
-    { id: 'race', slot: 'engine', name: 'Race engine', n: 150, speed: 0.06 },
-    { id: 'turbo', slot: 'engine', name: 'Turbo', n: 1200, speed: 0.1 },
-    { id: 'twin', slot: 'engine', name: 'Twin turbo', n: 9000, speed: 0.15 },
-    { id: 'rocket', slot: 'engine', name: 'Rocket engine', n: 75000, speed: 0.22 },
-    { id: 'street', slot: 'tyres', name: 'Street tyres', n: 4, speed: 0.01 },
-    { id: 'grippy', slot: 'tyres', name: 'Sport tyres', n: 30, speed: 0.02 },
-    { id: 'slicks', slot: 'tyres', name: 'Slicks', n: 200, speed: 0.04 },
-    { id: 'hot', slot: 'tyres', name: 'Hot slicks', n: 1500, speed: 0.06 },
-    { id: 'magnet', slot: 'tyres', name: 'Magnet tyres', n: 30000, speed: 0.1 },
-    { id: 'spark', slot: 'nitro', name: 'Spark nitro', n: 12, every: 40, secs: 1.5, gain: 1.25 },
-    { id: 'nitro', slot: 'nitro', name: 'Nitro', n: 100, every: 30, secs: 2, gain: 1.35 },
-    { id: 'big', slot: 'nitro', name: 'Big nitro', n: 800, every: 25, secs: 2.5, gain: 1.45 },
-    { id: 'plasma', slot: 'nitro', name: 'Plasma nitro', n: 6000, every: 20, secs: 3, gain: 1.6 },
-    { id: 'hyper', slot: 'nitro', name: 'Hyperdrive', n: 50000, every: 15, secs: 3.5, gain: 1.8 }
+    { id: 'eng_i6', slot: 'engine', name: 'Straight-six', model: 'i6', n: 3, speed: 0.01 },
+    { id: 'eng_v6', slot: 'engine', name: 'V6', model: 'v6', n: 14, speed: 0.02 },
+    { id: 'eng_flat6', slot: 'engine', name: 'Flat-six', model: 'flat6', n: 70, speed: 0.035 },
+    { id: 'eng_v8', slot: 'engine', name: 'V8', model: 'v8', n: 350, speed: 0.055 },
+    { id: 'eng_v10', slot: 'engine', name: 'V10', model: 'v10', n: 2500, speed: 0.08 },
+    { id: 'eng_v12', slot: 'engine', name: 'V12', model: 'v12', n: 18000, speed: 0.11 },
+    { id: 'eng_w16', slot: 'engine', name: 'W16', model: 'w16', n: 150000, speed: 0.15 },
+    { id: 'tb_single', slot: 'turbo', name: 'Single turbo', model: 'single', n: 8, speed: 0.01 },
+    { id: 'tb_scroll', slot: 'turbo', name: 'Twin-scroll turbo', model: 'scroll', n: 90, speed: 0.025 },
+    { id: 'tb_charger', slot: 'turbo', name: 'Supercharger', model: 'charger', n: 800, speed: 0.04 },
+    { id: 'tb_twin', slot: 'turbo', name: 'Twin turbo', model: 'twin', n: 7000, speed: 0.06 },
+    { id: 'tb_quad', slot: 'turbo', name: 'Quad turbo', model: 'quad', n: 90000, speed: 0.09 },
+    { id: 'ty_sport', slot: 'tyres', name: 'Sport tyres', model: 'sport', n: 4, speed: 0.01 },
+    { id: 'ty_semi', slot: 'tyres', name: 'Semi-slicks', model: 'semi', n: 30, speed: 0.02 },
+    { id: 'ty_hard', slot: 'tyres', name: 'Hard slicks', model: 'hard', n: 220, speed: 0.035 },
+    { id: 'ty_medium', slot: 'tyres', name: 'Medium slicks', model: 'medium', n: 1600, speed: 0.05 },
+    { id: 'ty_soft', slot: 'tyres', name: 'Soft slicks', model: 'soft', n: 30000, speed: 0.08 },
+    { id: 'n2_small', slot: 'nitro', name: 'Nitro shot', model: 'small', n: 12, every: 40, secs: 1.5, gain: 1.25 },
+    { id: 'n2_big', slot: 'nitro', name: 'Nitro bottle', model: 'big', n: 160, every: 30, secs: 2, gain: 1.35 },
+    { id: 'n2_twin', slot: 'nitro', name: 'Twin nitro bottles', model: 'twin', n: 2200, every: 22, secs: 2.8, gain: 1.5 },
+    { id: 'n2_port', slot: 'nitro', name: 'Direct-port nitro', model: 'port', n: 40000, every: 16, secs: 3.5, gain: 1.75 }
   ],
+  // what every car has before anything is fitted (no thing of the dice: it cannot be rolled or taken away)
+  stock: { engine: { name: 'Inline-four', model: 'i4' }, turbo: null, tyres: { name: 'Road tyres', model: 'stock' }, nitro: null },
+  // a save from before the tuning parts had their names: what each old part counts as now
+  old: { tuned: 'eng_i6', sport: 'eng_v6', race: 'eng_v8', rocket: 'eng_v12', turbo: 'tb_single', twin: 'tb_twin', street: 'ty_sport', grippy: 'ty_semi', slicks: 'ty_hard', hot: 'ty_medium', magnet: 'ty_soft', spark: 'n2_small', nitro: 'n2_big', big: 'n2_twin', plasma: 'n2_port', hyper: 'n2_port' },
   packs: [{ luck: 3, rolls: 10, cost: 600 }, { luck: 10, rolls: 10, cost: 5000 }, { luck: 50, rolls: 5, cost: 40000 }]
 };
-// The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
+// The sky: how many seconds the daylight lasts (from 6 to 18 on the clock of the place in view) and how many the night,
+// and the seconds in the moon's month. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
 // the race, from under the readout), where its
 // ends rest down the free space on the first screen, how far back they are drawn (a share of the camera's reach), and
 // how far below the horizon they fade.
-const SKY = { day: 300, month: 95, decl: 0.28, sun: 0.13, moon: 0.085, wide: 0.42, top: -4, band: 0.34, depth: 0.92, fade: 0.08 };
+const SKY = { day: 200, night: 130, month: 95, sun: 0.13, moon: 0.085, wide: 0.42, top: -4, band: 0.34, depth: 0.92, fade: 0.08 };
 // The endless run: a clock that runs down, and a checkpoint at each quarter of the loop that adds time.
 const RUN = {
   start: 15,          // seconds on the clock at the start, on top of the drive to the first checkpoint
@@ -459,7 +472,7 @@ const SCENE = {
   cloud: '#ffffff',
   carDark: '#1c1e23', carGlass: '#2a3240', hub: '#d9dde3', lamp: '#fff3c4', tail: '#ff3b30', rivalCar: '#ffffff', carTrim: '#f4f5f7', neon: '#7fe9ff',
   foam: '#ffffff', sail: '#ffffff', window: '#4a6282', door: '#7a5238',
-  bridge: '#f1ece0', pier: '#cfc7b6', tunnel: '#2f333b', portal: '#e6dfd0', canyonWarm: '#c99a6b', pad: '#ffd23f', bird: '#3a3e46',
+  bridge: '#f1ece0', bridgeTop: '#fffdf8', bridgeUnder: '#b5ad9e', bridgeSteel: '#5b6370', pier: '#cfc7b6', tunnel: '#2f333b', portal: '#e6dfd0', canyonWarm: '#c99a6b', pad: '#ffd23f', bird: '#3a3e46',
   skid: '#202227',
   // the sky: the sun's disc and glow, its light low in the sky, the light of the night side, the sky round the car by day
   // (horizon, overhead) and by night, the moon's face and its seas, and what lights up after dark

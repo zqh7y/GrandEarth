@@ -1,27 +1,28 @@
 /* ---------- the dice (DICE): the rolls that come by themselves, what they give, and their window beside the planet ----------
    A roll comes every DICE.every seconds (sooner with the shop's faster rolls: rollEvery) while the first screen's show
    runs (with Auto roll off, at a tap on the die in the window, as often). It spins for DICE.spin s (less, if rolls come
-   sooner: rollSpin), then lands on as many things as the shop's more rolls give (rollsAtOnce): each is counted and
-   kept, and if it is rarer than what your car has for that slot, your car takes it (a car: its colour and what a lap pays; an engine or tyres: its pace; a
-   nitro). It all shows on the roller under the top bar: as it spins, the pictures of everything there is run through,
-   slower and slower, then it lands on the picture of what it rolled, with its name, tier and odds (from Epic up with its
-   aura): the rarest of them, the others small beside it. What goes on your car says so over the car for a moment. From 1 in DICE.big it is shown big over everything,
-   and the next roll waits till that has gone. The window shows the last roll, your luck, what is on your car, the lucky
-   rolls to buy, and every roll there is. */
-const diceOpen = $('#diceOpen'), rollNowBtn = $('#rollNow'), rollPop = $('#rollPop'), rollPopText = $('#rollPopText');
-const reveal = $('#reveal'), allBtn = $('#allBtn'), allRowsEl = $('#allRows'), diceAutoBtn = $('#diceAuto');
-const rollerName = $('#rollerName'), rollerTier = $('#rollerTier'), rollerOdds = $('#rollerOdds'), rollerDot = $('#rollerDot'), rollerPic = $('#rollerPic'), rollerMore = $('#rollerMore');
+   sooner: rollSpin), then lands on as many things as the shop's more rolls give (rollsAtOnce): each goes into your bag,
+   counted. It all shows on the roller under the top bar, a reel for each thing, side by side and all one size: as they
+   spin, the pictures of everything there is run through with their odds, slower and slower; then they land one after
+   another, the commonest first and the rarest last, each on the picture of what it rolled, how many of it you have now
+   on its corner (NEW the first time), its name, what it is and its odds (from Rare up in its tier's light). From 1 in
+   DICE.big (and from 1 in DICE.show the first time it comes) the rarest is shown big over everything, in 3D, to turn
+   with a finger; the next roll waits till that has gone. Nothing goes on your car by itself: that is the garage's.
+   The window shows the last roll, your luck, what your car has fitted, the lucky rolls to buy, and every roll there is. */
+const diceOpen = $('#diceOpen'), rollNowBtn = $('#rollNow'), reels = $('#reels'), rollerSayEl = $('#rollerSay'), reelTpl = $('#reelTpl');
+const reveal = $('#reveal'), revealView = $('#revealView'), allBtn = $('#allBtn'), allRowsEl = $('#allRows'), diceAutoBtn = $('#diceAuto');
 const dieBtns = [rollNowBtn];        // the die in the window, to tap for a roll
 // reel: ms the first picture stays as it spins, each next one `grow` times longer, none after `stop` ms before it
-// lands; show: seconds what goes on your car stays over it (a rare one, rare); reveal: seconds a roll shown big stays,
-// from Epic up (DICE.tiers); notes: the chime as it lands, a note more for each tier up; pips: the window's die's face
-// for each tier
+// lands; gap: seconds from one reel landing to the next, at most; reveal: seconds a roll shown big stays, from Rare up
+// (DICE.tiers), and `hold` more once a finger that turned it lets go; notes: the chime as it lands, a note more for
+// each tier up; pips: the window's die's face for each tier
 const ROLL = {
-  reel: 45, grow: 1.16, stop: 90, show: 1.8, rare: 3, reveal: [3.2, 4.2, 5.2], notes: [523, 659, 784, 988, 1175, 1568],
+  reel: 45, grow: 1.16, stop: 90, gap: 0.16, reveal: [3.4, 4, 5, 6], hold: 1.6, notes: [523, 659, 784, 988, 1175, 1568],
   pips: [[3], [0, 6], [0, 3, 6], [0, 1, 5, 6], [0, 1, 3, 5, 6], [0, 1, 2, 4, 5, 6]]
 };
 const packRows = [], wornRows = {}, allRows = {};
-let rollState = 'idle', rollReady = 0, revealUntil = 0, lastRoll = null, flickTimer = 0, popTimer = 0, revealTimer = 0, packShortTimer = 0, packShortI = -1;
+let rollState = 'idle', rollReady = 0, revealUntil = 0, lastRoll = null, flickTimer = 0, revealTimer = 0, packShortTimer = 0, packShortI = -1;
+let reelCells = [], landTimers = [];
 
 const oddsText = (n) => '1 in ' + n.toLocaleString('en-US');
 const tierName = (it) => DICE.tiers[tierOf(it.n)].name;
@@ -29,7 +30,7 @@ const numText = (x) => String(+x.toFixed(1));
 function effectText(it) {
   if (it.slot === 'car') return numText(it.pay) + '× money a lap';
   if (it.slot === 'nitro') return '+' + Math.round((it.gain - 1) * 100) + '% pace for ' + it.secs + ' s, every ' + it.every + ' s';
-  return 'Laps ' + Math.round(it.speed * 100) + '% quicker';
+  return 'Laps ' + numText(it.speed * 100) + '% quicker';
 }
 function tierOn(el, it) {          // an element's dot (and light) in the colour of the thing's tier
   const t = it ? tierOf(it.n) : 0;
@@ -46,24 +47,32 @@ function dieFace(btn, t) {         // t: the tier, shown as that many pips and o
   const on = ROLL.pips[clamp(t, 0, ROLL.pips.length - 1)];
   btn.querySelectorAll('.die circle').forEach((c, i) => { c.style.display = on.includes(i) ? '' : 'none'; });
 }
-// The roller: the picture of a thing (none: the plain die), its name, and under it its tier and odds.
-function rollerSay(tier, odds, name, it) {
-  if (it) picOn(rollerPic, it);
-  else { rollerPic.src = DICE_ART[0]; rollerPic.classList.remove('is-shiny', 'is-mythic'); }
-  rollerTier.textContent = tier;
-  rollerOdds.textContent = odds;
-  rollerName.replaceChildren(make('span', null, name));
-  tierOn(rollerDot, it);
+// The roller's reels: as many as a roll gives things (one, till the shop's more rolls).
+function setReels(n) {
+  if (reelCells.length !== n) {
+    reelCells = [];
+    reels.replaceChildren();
+    for (let i = 0; i < n; i++) {
+      const el = reelTpl.content.firstElementChild.cloneNode(true);
+      reels.append(el);
+      reelCells.push({ el, pic: $('.roller-pic', el), name: $('.reel-name', el), what: $('.reel-what', el), odds: $('.reel-odds', el), dot: $('.tier-dot', el), badge: $('.count-badge', el) });
+    }
+    diceOpen.dataset.n = n;
+  }
+  for (const c of reelCells) { c.el.classList.remove('is-rolling', 'is-landed', 'is-rare', 'is-epic'); c.badge.textContent = ''; }
+  return reelCells;
 }
-function showMore(more) {         // the roll's other things, small beside the rarest (none: none)
-  rollerMore.replaceChildren(...more.map((x, i) => {
-    const img = make('img', 'pic');
-    img.alt = ''; img.width = img.height = 28; img.decoding = 'async';
-    picOn(img, x);
-    img.style.setProperty('--i', i + 1);
-    return img;
-  }));
+// A reel: the picture of a thing (none: the plain die), its name, and under it what it is and its odds.
+function reelSay(c, what, odds, name, it) {
+  if (it) picOn(c.pic, it);
+  else { c.pic.src = DICE_ART[0]; c.pic.classList.remove('is-shiny', 'is-mythic'); }
+  c.what.textContent = what;
+  c.odds.textContent = odds;
+  c.name.replaceChildren(make('span', null, name));
+  tierOn(c.dot, it);
+  tierOn(c.el, it);
 }
+const reelWhat = (it, alone) => (alone ? tierName(it) + ' · ' : '') + DICE.slots[it.slot];   // (new: the corner of its picture says so)
 function canRoll() { return !!view && !roadless && !building && !racing && !drawingOn && !document.hidden; }
 
 function rowPic() {                // a row's picture, the size of the shop's
@@ -91,7 +100,7 @@ function makeDice() {
     $('#packRows').append(li);
     packRows.push({ left, note, btn });
   });
-  for (const slot in DICE.slots) {  // on your car: the rarest rolled for each slot
+  for (const slot in DICE.slots) {  // on your car: the car you drive, and what it has fitted in each slot
     const li = make('li'), pic = rowPic(), who = make('div', 'who'), name = make('strong'), what = make('span'), odds = make('span', 'time');
     who.append(name, what);
     li.append(pic, who, odds);
@@ -122,11 +131,12 @@ function makeDice() {
   rollNowBtn.addEventListener('click', () => {
     if (!startRoll(true)) blip(300, 0.05);   // still spinning, or not ready yet
   });
+  revealTurn();
   showDice();
   showWorn();
-  const best = RAREST.find((it) => dice.found[it.id]);   // till the first roll: your rarest, or the die and what it does
-  if (best) { rollerSay('Your rarest', oddsText(best.n), best.name, best); diceOpen.setAttribute('aria-label', 'Dice. Your rarest: ' + best.name + ', ' + oddsText(best.n) + '.'); }
-  else rollerSay('Rolls by itself', '', 'Dice', null);
+  const best = RAREST.find((it) => dice.found[it.id]), c = setReels(1)[0];   // till the first roll: your rarest, or the die and what it does
+  if (best) { reelSay(c, 'Your rarest', oddsText(best.n), best.name, best); diceOpen.setAttribute('aria-label', 'Dice. Your rarest: ' + best.name + ', ' + oddsText(best.n) + '.'); }
+  else reelSay(c, 'Rolls by itself', '', 'Dice', null);
   dieFace(rollNowBtn, 0);
   rollReady = performance.now() + rollEvery() * 1000;   // the first roll, once the ring has filled
   ringFill();
@@ -171,27 +181,31 @@ function showDice() {
   }
   allBtn.textContent = 'All rolls ' + found + '/' + DICE.items.length;
 }
-function showWorn() {              // what is on your car, slot by slot
+// A slot with nothing rolled in it: its stock part's picture (the engine, the tyres), else the commonest part's, to dim.
+const slotPic = (slot) => DICE_PIC['stock_' + slot] || DICE_PIC[RAREST.findLast((x) => x.slot === slot).id];
+function showWorn() {              // the car you drive and what it has fitted, slot by slot (nothing fitted: its stock part, or none)
   for (const slot in DICE.slots) {
-    const it = wornOf(slot), row = wornRows[slot];
-    picOn(row.pic, it || RAREST.findLast((x) => x.slot === slot), !!it);   // nothing yet: the shadow of the commonest
-    row.li.classList.toggle('is-unfound', !it);
-    row.name.textContent = it ? it.name : 'Nothing yet';
-    row.what.textContent = DICE.slots[slot] + (it ? ' · ' + effectText(it) : '');
-    if (it) rowOdds(row.odds, it); else row.odds.replaceChildren();
+    const it = slot === 'car' ? carNow() : fitOf(slot), row = wornRows[slot], stock = DICE.stock[slot], rolled = !!it && it !== DICE.starter;
+    if (it) picOn(row.pic, it); else { row.pic.src = slotPic(slot); row.pic.classList.remove('is-shiny', 'is-mythic'); }
+    row.li.classList.toggle('is-unfound', !it && !stock);   // nothing there: only a shadow
+    row.name.textContent = it ? it.name : stock ? stock.name : 'None';
+    row.what.textContent = DICE.slots[slot] + (rolled ? ' · ' + effectText(it) : it || stock ? ' · Stock' : '');
+    if (rolled) rowOdds(row.odds, it); else row.odds.replaceChildren();
   }
 }
-// Your car as the dice have made it: the colour of the car they gave you (unless you have picked a paint since) and its
-// tier's finish, its pace and nitro, what a lap pays.
+// Your car on the planet as the garage has it: the car you drive, in its colour (unless you have picked a paint since)
+// and its tier's finish, with the pace and nitro of what is fitted, and what a lap pays.
 function wearDice() {
   if (view) {
-    const c = wornOf('car'), own = c && store.get('paintOn', null) === c.id;
-    view.setFinish(c ? Object.assign({ kind: c.id, hex: own ? null : c.hex }, DICE.finish[tierOf(c.n)]) : null);   // its own model
+    const c = carNow(), stock = c === DICE.starter, own = !stock && store.get('paintOn', null) === c.id;
+    view.setFinish(stock ? null : Object.assign({ kind: c.id, hex: own ? null : c.hex }, DICE.finish[tierOf(c.n)]));   // its own model
     view.tune(tuneOf());
-    $('#setPaintNote').textContent = c ? c.name + (own ? ', in your paint.' : ', in its own colour.') : 'Rotary coupe.';   // the settings say which car, and whose colour
+    $('#setPaintNote').textContent = stock ? 'Rotary coupe.' : c.name + (own ? ', in your paint.' : ', in its own colour.');   // the settings say which car, and whose colour
   }
   showMoney();
   showWorn();
+  showBag();
+  showGarage();
 }
 
 // The ring round the die fills to its next roll (with Auto roll off: to when a tap can roll again).
@@ -207,88 +221,87 @@ function ringFill() {
 function startRoll(tapped) {
   if (rollState !== 'idle' || !canRoll() || performance.now() < Math.max(rollReady, revealUntil)) return false;
   rollState = 'spin';
-  const b = packNow(), lucky = luckyNext(), luck = luckNow();
-  if (b >= 0) dice.packs[b]--;
+  const b = packNow(), lucky = luckyNext(), luck = luckNow();   // a lucky roll is spent when it lands, so closing the page mid-spin keeps it
   const got = [];                  // what it lands on, each by itself: the rarest that comes up, else the commonest
   for (let k = rollsAtOnce(); k > 0; k--) {
     let it = RAREST[RAREST.length - 1];
     for (const x of RAREST) if (Math.random() * x.n < luck) { it = x; break; }
     got.push(it);
   }
-  got.sort((a, b) => b.n - a.n);
-  for (const btn of [...dieBtns, diceOpen]) btn.classList.add('is-rolling');
+  got.sort((a, b) => a.n - b.n);   // the commonest first: the rarest lands last
+  for (const btn of dieBtns) btn.classList.add('is-rolling');
   for (const btn of dieBtns) btn.classList.remove('is-filling');
-  diceOpen.classList.remove('is-landed');
-  tierOn(diceOpen, null);           // no tier till it lands (its dot plain as it spins)
-  showMore([]);
-  const calm = reduceMotion.matches;
-  // a bought one, or every DICE.lucky-th, says so; where the name will be, the odds of each picture as it runs by; with
-  // reduced motion no pictures run by: the die stands there, over the odds there are, from the commonest to the rarest
-  rollerSay(lucky || b >= 0 ? 'Lucky roll' : 'Rolling', luck > 1 ? 'Luck ×' + numText(luck) : '', calm ? oddsText(RAREST[RAREST.length - 1].n) + ' to ' + RAREST[0].n.toLocaleString('en-US') : '', null);
-  rollerName.firstChild.classList.add('is-odds');
-  // the pictures run by, slower and slower (and the window's die with them), each dropping in with a tick
+  const calm = reduceMotion.matches, cells = setReels(got.length);
+  // a bought one, or every DICE.lucky-th, says so; where each name will be, the odds of each picture as it runs by;
+  // with reduced motion no pictures run by: the die stands there, over the odds there are, from the commonest to the rarest
+  rollerSayEl.textContent = (lucky || b >= 0 ? 'Lucky roll' : 'Rolling') + (luck > 1 ? ' · Luck ×' + numText(luck) : '');
+  for (const c of cells) {
+    reelSay(c, '', '', calm ? oddsText(RAREST[RAREST.length - 1].n) + ' to ' + RAREST[0].n.toLocaleString('en-US') : '', null);
+    c.name.firstChild.classList.add('is-odds');
+    c.el.classList.add('is-rolling');
+    c.was = -1;
+  }
+  // the pictures run by, slower and slower (and the window's die with them), each dropping in with a tick; the reels
+  // land one after another, the last as the spin ends
   clearTimeout(flickTimer);
-  const spin = rollSpin(), end = performance.now() + spin * 1000 - ROLL.stop;
-  let gap = ROLL.reel, was = -1;
+  const spin = rollSpin(), step = got.length > 1 ? Math.min(ROLL.gap, spin * 0.5 / (got.length - 1)) : 0, t0 = performance.now(), end = t0 + spin * 1000 - ROLL.stop;
+  let gap = ROLL.reel;
   const flick = () => {
-    let i = Math.floor(Math.random() * (DICE.items.length - 1));
-    if (i >= was) i++;               // never the same picture twice running
-    was = i;
-    const x = DICE.items[i];
-    rollerPic.src = DICE_PIC[x.id];
-    rollerName.firstChild.textContent = oddsText(x.n);   // its odds where the name will be, the dot in its tier's colour
-    tierOn(rollerDot, x);
+    for (const c of cells) {
+      if (!c.el.classList.contains('is-rolling')) continue;
+      let i = Math.floor(Math.random() * (DICE.items.length - 1));
+      if (i >= c.was) i++;           // never the same picture twice running
+      c.was = i;
+      const x = DICE.items[i];
+      c.pic.src = DICE_PIC[x.id];
+      c.name.firstChild.textContent = oddsText(x.n);   // its odds where the name will be
+      c.pic.style.animation = 'none'; void c.pic.offsetWidth; c.pic.style.animation = '';   // it drops in again
+    }
     diceOpen.style.setProperty('--reel', Math.round(Math.min(gap, 160)) + 'ms');
-    rollerPic.style.animation = 'none'; void rollerPic.offsetWidth; rollerPic.style.animation = '';   // it drops in again
     for (const btn of dieBtns) dieFace(btn, Math.floor(Math.random() * ROLL.pips.length));
     tone(900 - Math.min(gap, 300), 0.02, 0.012);
     gap *= ROLL.grow;
     if (performance.now() + gap < end) flickTimer = setTimeout(flick, gap);
   };
   if (!calm) flick();
-  setTimeout(() => land(got, luck, lucky, tapped), spin * 1000);
+  setTimeout(() => land(got, luck, lucky, tapped, calm ? 0 : step, b), (spin - step * (got.length - 1)) * 1000);
   if (tapped) wakeAudio();
   return true;
 }
-function land(got, luck, lucky, tapped) {
-  clearTimeout(flickTimer);
-  const it = got[0], isNew = !dice.found[it.id], t = tierOf(it.n);
-  let on = null;                   // the rarest of them that goes on your car (rarer than what it has for its slot)
-  for (const x of got) {
-    const was = wornOf(x.slot);
-    if (!on && (!was || x.n > was.n)) on = x;
-    dice.found[x.id] = (dice.found[x.id] || 0) + 1;
-  }
-  const better = on === it;
+// It lands: everything goes into the bag at once; on the roller the reels land `step` seconds one after another.
+function land(got, luck, lucky, tapped, step = 0, pack = -1) {
+  const it = got[got.length - 1], isNew = !dice.found[it.id], t = tierOf(it.n), cells = setReels(got.length);
+  const shown = got.map((x) => { const was = dice.found[x.id] || 0; dice.found[x.id] = was + 1; return { it: x, n: was + 1 }; });   // how many of each there are, as each lands
   dice.rolls++;
+  if (pack >= 0 && dice.packs[pack] > 0) dice.packs[pack]--;
   keepDice();
-  lastRoll = { id: it.id, ids: got.map((x) => x.id), luck, lucky, isNew, better, on: on && on.id };
-  if (on) wearDice();
-  // on the roller: its picture pops in (from Epic up with its aura), its name, and under it the tier and odds
-  const show = t >= 2 ? ROLL.rare : ROLL.show;
-  for (const btn of [...dieBtns, diceOpen]) btn.classList.remove('is-rolling');
-  for (const btn of dieBtns) dieFace(btn, t);
-  rollerSay(tierName(it) + (isNew ? ' · New' : ''), oddsText(it.n), it.name, it);   // (the name says what it is for; the window says the slot)
-  showMore(got.slice(1));
-  tierOn(diceOpen, it);              // its light: a ring for any, rays and stars from Rare up, glitter from Epic up
-  diceOpen.classList.toggle('is-rare', t >= 2);
-  diceOpen.classList.toggle('is-epic', t >= 3);
-  void diceOpen.offsetWidth;
-  diceOpen.classList.add('is-landed');   // it stays till the next roll
-  diceOpen.setAttribute('aria-label', 'Dice. Last roll: ' + it.name + ', ' + oddsText(it.n) + '.');
-  // over your car, when it goes on it (the AI's tag gives it room)
-  clearTimeout(popTimer);
-  rollPop.classList.remove('is-landed');
-  if (on) {
-    rollPopText.replaceChildren(on.name + ' ', make('b', null, 'on your car'));
-    tierOn(rollPop, on);
-    picOn($('#rollPopPic'), on);
-    view.rollTag(true);
-    rollPop.style.setProperty('--roll-show', show + 's');
-    void rollPop.offsetWidth;
-    rollPop.classList.add('is-landed');
-    popTimer = setTimeout(() => { rollPop.classList.remove('is-landed'); view.rollTag(false); }, show * 1000);   // gone (with reduced motion it does not fade by itself)
-  } else view.rollTag(false);
+  lastRoll = { id: it.id, ids: got.map((x) => x.id), luck, lucky, isNew };
+  rollerSayEl.textContent = '';
+  for (const c of cells) c.el.classList.add('is-rolling');
+  landTimers.forEach(clearTimeout);
+  const alone = got.length === 1;
+  const landOne = (i) => {         // a reel: its picture pops in (from Epic up with its aura), how many, its name, what it is and its odds
+    const c = cells[i], x = shown[i].it, tx = tierOf(x.n);
+    reelSay(c, reelWhat(x, alone), oddsText(x.n), x.name, x);
+    c.badge.textContent = shown[i].n === 1 ? 'NEW' : '×' + shown[i].n;
+    c.el.classList.remove('is-rolling');
+    c.el.classList.toggle('is-rare', tx >= 2);     // its light: a ring for any, rays and stars from Rare up, glitter from Epic up
+    c.el.classList.toggle('is-epic', tx >= 3);
+    void c.el.offsetWidth;
+    c.el.classList.add('is-landed');               // it stays till the next roll
+    tone(ROLL.notes[tx], 0.09, 0.03);
+    if (i === got.length - 1) landed();
+  };
+  const landed = () => {           // the last one is down
+    clearTimeout(flickTimer);
+    for (const btn of dieBtns) { btn.classList.remove('is-rolling'); dieFace(btn, t); }
+    if (it.n >= DICE.big || (isNew && it.n >= DICE.show)) bigShow(it);
+    rollState = 'idle';
+    rollReady = performance.now() + (rollEvery() - rollSpin()) * 1000;
+    ringFill();
+  };
+  landTimers = got.map((_, i) => (step > 0 && i > 0 ? setTimeout(() => landOne(i), step * i * 1000) : (landOne(i), 0)));
+  diceOpen.setAttribute('aria-label', 'Dice. Last roll: ' + it.name + ', ' + oddsText(it.n) + (alone ? '' : ', and ' + (got.length - 1) + ' more') + '.');
   // in the window
   const roll = $('#roll');
   $('#rollName').textContent = it.name;
@@ -299,31 +312,52 @@ function land(got, luck, lucky, tapped) {
   tierOn($('#rollDot'), it);
   roll.classList.remove('is-landed'); void roll.offsetWidth; roll.classList.add('is-landed');
   showDice();
-  tone(ROLL.notes[t], 0.09, 0.03);
+  showBag(got.map((x) => x.id));     // into the bag (its button on the planet's card says so)
+  showGarage();
   // said aloud for a roll you tapped, and for Rare and up; the rolls that come by themselves every 3 s stay quiet
-  if (tapped || t >= 2) live.textContent = 'Rolled ' + it.name + ', ' + oddsText(it.n) + ', ' + tierName(it).toLowerCase() + (got.length > 1 ? ', the best of ' + got.length : '') + '.'
-    + (on ? ' Your car has ' + (better ? 'it' : on.name) + ' on now: ' + effectText(on).toLowerCase() + '.' : '');
-  if (it.n >= DICE.big) bigShow(it);
-  rollState = 'idle';
-  rollReady = performance.now() + (rollEvery() - rollSpin()) * 1000;
-  ringFill();
+  const fitted = it.slot === 'car' ? carNow() : fitOf(it.slot), better = !fitted || it.n > fitted.n;
+  if (tapped || t >= 2) live.textContent = 'Rolled ' + it.name + ', ' + oddsText(it.n) + ', ' + tierName(it).toLowerCase() + (got.length > 1 ? ', the best of ' + got.length : '') + '. It is in your bag.'
+    + (better ? (it.slot === 'car' ? ' Drive it from the garage.' : ' Fit it in the garage: ' + effectText(it).toLowerCase() + '.') : '');
 }
-// A rare roll, big over everything with no box: a flash, its picture slamming down into its tier's light, its words
-// rising in, with a rising chime: the rarer, the longer.
+// A rare roll, big over everything with no box: a flash, the thing itself slamming down into its tier's light, in 3D,
+// to turn with a finger (its picture where there is no 3D), its words rising in, with a rising chime: the rarer, the
+// longer. While a finger is on it, it stays; let go, and it stays ROLL.hold s more.
 function bigShow(it) {
-  const t = tierOf(it.n), secs = ROLL.reveal[clamp(t - 3, 0, ROLL.reveal.length - 1)];
+  const t = tierOf(it.n), secs = ROLL.reveal[clamp(t - 2, 0, ROLL.reveal.length - 1)], room = view && view.showroom;
   $('#revealTier').textContent = tierName(it) + ' · ' + DICE.slots[it.slot];
   $('#revealName').textContent = it.name;
   picOn($('#revealPic'), it);
   $('#revealOdds').textContent = oddsText(it.n);
   tierOn(reveal, it);
   reveal.style.setProperty('--reveal', secs + 's');
+  reveal.classList.remove('is-held', 'is-leaving');
   reveal.hidden = true; void reveal.offsetWidth; reveal.hidden = false;
+  const in3d = !!room && room.reveal(revealView, it);   // the thing in 3D, on the reveal's own canvas
+  revealView.hidden = !in3d;
+  $('#revealPic').hidden = in3d;
+  reveal.classList.toggle('is-flat', !in3d);
   stage.classList.add('is-revealing');   // the cars' tags step aside for it
+  revealFor(secs);
+  ROLL.notes.slice(0, t + 1).forEach((f, i) => setTimeout(() => tone(f, 0.18, 0.04), 120 * i));
+}
+function revealFor(secs) {          // it goes after this long (the next roll waits for it)
   revealUntil = performance.now() + secs * 1000;
   clearTimeout(revealTimer);
-  revealTimer = setTimeout(() => { reveal.hidden = true; stage.classList.remove('is-revealing'); }, secs * 1000);
-  ROLL.notes.slice(0, t + 1).forEach((f, i) => setTimeout(() => tone(f, 0.18, 0.04), 120 * i));
+  revealTimer = setTimeout(revealEnd, secs * 1000);
+}
+function revealEnd() {
+  clearTimeout(revealTimer);
+  reveal.hidden = true;
+  reveal.classList.remove('is-held', 'is-leaving');
+  stage.classList.remove('is-revealing');
+  revealUntil = 0;
+  if (view && view.showroom) view.showroom.reveal(null);
+}
+function revealTurn() {             // a finger on the thing: the reveal holds, and goes a moment after it lets go
+  revealView.addEventListener('pointerdown', () => { clearTimeout(revealTimer); revealUntil = Infinity; reveal.classList.add('is-held'); });
+  const up = () => { if (reveal.classList.contains('is-held')) { reveal.classList.remove('is-held'); reveal.style.setProperty('--hold', ROLL.hold + 's'); reveal.classList.add('is-leaving'); revealFor(ROLL.hold); } };
+  revealView.addEventListener('pointerup', up);
+  revealView.addEventListener('pointercancel', up);
 }
 function onNitro(secs) {           // the view: a burst of the dice's nitro has started
   tone(180, secs * 0.4, 0.025);
@@ -366,4 +400,5 @@ addEventListener('storage', (e) => {
   if (e.key !== 'pebblegp.dice') return;
   keptDice(dice);
   wearDice();
+  showDice();
 });

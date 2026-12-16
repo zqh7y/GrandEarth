@@ -274,15 +274,15 @@ window.addEventListener('blur', dropKeys);
 $('#sheetClose').addEventListener('click', closeSheet);
 scrim.addEventListener('click', closeSheet);
 
-// Escape, and the phone's Back: the window goes, a sheet closes, drawing stops (not while the AI reads), or the run pauses.
-function goBack() { if (away) goAside(false); else if (sheet.open) closeSheet(); else if (drawingOn) { if (!building) drawMode(false); } else pauseRace(); }
+// Escape, and the phone's Back: the reveal goes, the garage or the windows go, a sheet closes, drawing stops (not while the AI reads), or the run pauses.
+function goBack() { if (!reveal.hidden) revealEnd(); else if (leftOn) goGarage(false); else if (away) goAside(false); else if (sheet.open) closeSheet(); else if (drawingOn) { if (!building) drawMode(false); } else pauseRace(); }
 // In the installed app, Back is the phone's. While there is something for it to close (the window, a sheet, a run,
 // drawing), one step waits in the history for it, and is taken away again if that closes some other way; with nothing
 // open, Back leaves the app. Not in another page's frame (the preview), whose history is that page's. #app: as if installed.
 const APP = window.top === window && (DEV.app !== undefined || ['standalone', 'fullscreen', 'minimal-ui'].some((m) => matchMedia('(display-mode: ' + m + ')').matches) || document.referrer.startsWith('android-app://'));
 if (APP) {
   let armed = false, skip = false;
-  const open = () => frame.classList.contains('is-away') || sheet.open || stage.classList.contains('is-racing') || stage.classList.contains('is-drawing');
+  const open = () => !reveal.hidden || frame.classList.contains('is-away') || leftOn || sheet.open || stage.classList.contains('is-racing') || stage.classList.contains('is-drawing');
   const sync = () => {
     if (open() && !armed) { history.pushState({ grandEarth: 1 }, ''); armed = true; }
     else if (!open() && armed) { armed = false; skip = true; history.back(); }
@@ -320,8 +320,8 @@ document.addEventListener('keyup', (e) => {
 });
 
 if ('debug' in DEV) window.pebble = { view, planet: () => planet, shop: { state: () => ({ money, parts: Object.assign({}, parts), pay: lapPay(), tune: tuneOf(), lastLap }), give(n) { money = Math.max(0, money + n); store.set('money', money); showMoney(); }, lap: onLap },
-  dice: { state: () => ({ rolls: dice.rolls, found: Object.assign({}, dice.found), packs: dice.packs.slice(), auto: dice.auto, luck: luckNow(), worn: Object.fromEntries(Object.keys(DICE.slots).map((k) => [k, (wornOf(k) || {}).id || null])), last: lastRoll, state: rollState, pay: lapPay(), tune: tuneOf(), every: rollEvery(), spin: rollSpin(), many: rollsAtOnce() }),
-    land: (...ids) => land(ids.map((id) => DICE_ITEM[id]).sort((x, y) => y.n - x.n), 1, false), roll: () => startRoll(true), ready() { rollReady = revealUntil = 0; }, buy: buyPack, odds: (id) => (DICE_ITEM[id] || {}).n } };
+  dice: { state: () => ({ rolls: dice.rolls, found: Object.assign({}, dice.found), packs: dice.packs.slice(), auto: dice.auto, luck: luckNow(), car: dice.car, fit: JSON.parse(JSON.stringify(dice.fit)), fitted: Object.fromEntries(PART_SLOTS.map((k) => [k, (fitOf(k) || {}).id || null])), last: lastRoll, state: rollState, pay: lapPay(), tune: tuneOf(), every: rollEvery(), spin: rollSpin(), many: rollsAtOnce() }),
+    land: (...ids) => land(ids.map((id) => DICE_ITEM[id]).sort((x, y) => x.n - y.n), 1, false), fit: (slot, id) => swapPart(slot, id), drive: takeCar, best: fitBest, open: (k, on = true) => (k === 'garage' ? goGarage(on) : showWin(WINS[k], on, false)), layout: (l) => setLayout(l, true), tiles: () => openWins().map((w) => ({ key: w.key, ...w.box })), aside: () => asideShare, slot: (s) => openSlot(s, false), roll: () => startRoll(true), ready() { rollReady = revealUntil = 0; }, buy: buyPack, odds: (id) => (DICE_ITEM[id] || {}).n } };
 })();
 </script>
 </body>

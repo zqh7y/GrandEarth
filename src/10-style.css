@@ -33,6 +33,7 @@
   --stage-min:calc(var(--u) * 140);
   --radius-sheet:calc(var(--u) * 6);
   --radius-frame:calc(var(--u) * 8);
+  --radius-tile:calc(var(--u) * 3);   /* a tile in the bag, the garage and the roller's row; the toast */
   --pill:999px;
   --sheet-max:72%;
   --sheet-max-race:88%;
@@ -41,7 +42,7 @@
   --veil:calc(var(--u) * 16);
   --measure:44ch;
   --dim:.45;
-  --aside:.6;            /* swiped aside, how far the view pans: the share of the screen the settings get; the planet keeps the rest */
+  --aside:.6;            /* swiped aside, how far the view pans: the share of the screen the windows get (the script gives them what they need); the planet keeps the rest */
   --press:.985;
   --drop:.6;
   --hair:var(--hair-w) solid var(--line);
@@ -71,6 +72,7 @@
   --type-note:500 var(--t-body)/1.4 var(--font-body);
   --type-meta:400 var(--t-small)/1 var(--font-body);
   --type-input:500 var(--t-value)/1.2 var(--font-body);
+  --lh-two:1.15;         /* a name that may run to two lines, under a picture */
   --ls-tight:-.01em;
   --ls-text:.01em;
   --ls-mono:.04em;
@@ -152,6 +154,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* ---------- frame: the screen, one wide sky. The planet's stage fills it, and the view pans (--pan 0 to 1) to the
    settings beside it, on the same sky ---------- */
 @property --pan{syntax:'<number>';inherits:true;initial-value:0}
+@property --aside{syntax:'<number>';inherits:true;initial-value:.6}
+@property --left{syntax:'<number>';inherits:true;initial-value:0}
 @property --ink{syntax:'<color>';inherits:true;initial-value:#15171b}
 @property --mute{syntax:'<color>';inherits:true;initial-value:#646a75}
 @property --night{syntax:'<number>';inherits:true;initial-value:0}
@@ -181,7 +185,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   --card-pad:calc(var(--gutter) - var(--edge) - var(--hair-w));   /* so their words line up with the top bar's, past the card's hairline */
   --halo:0 0 var(--u) var(--paper),0 0 calc(var(--u) * 2) var(--paper),0 0 calc(var(--u) * 4) var(--paper);   /* text over the planet, on paper wherever it lands */
   background:var(--paper);
-  transition:--pan var(--slow) var(--ease-out),--night var(--slow) ease;
+  --left:0;
+  transition:--pan var(--slow) var(--ease-out),--aside var(--slow) var(--ease-out),--left var(--slow) var(--ease-out),--night var(--slow) ease;
 }
 .frame.is-moving{transition:--night var(--slow) ease}  /* the pan under the finger */
 
@@ -278,7 +283,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .stage.is-cut #scene{opacity:0}                      /* a blink while the camera jumps */
 /* while the page starts: the header at once; the planet, its name and the hint when the first picture is drawn */
 .stage.is-booting #scene,.stage.is-booting .info,.stage.is-booting .hint,.stage.is-booting .roller{opacity:0}
-.stage .info,.stage .roller{transition:opacity var(--slow) ease}
+.stage .info,.stage .roller{transition:opacity var(--slow) ease,visibility var(--slow)}
 .stage.is-racing #scene{touch-action:none;cursor:default}
 .stage.is-racing #scene:focus-visible{outline:none}  /* in a race the picture is the whole screen: no frame round it */
 @media (max-height:559px){
@@ -334,7 +339,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   letter-spacing:var(--ls-mono);
   color:var(--mute);
   white-space:nowrap;
-  transition:opacity var(--slow) ease;
+  transition:opacity var(--slow) ease,visibility var(--slow);
   padding:var(--u) calc(var(--u) * 3);
   border-radius:var(--pill);
 }
@@ -408,6 +413,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   content:"";position:absolute;left:0;right:0;top:calc(var(--hair-w) * -1);height:calc(var(--hair-w) * 2);
   background:var(--mark, var(--accent));transform:scaleX(var(--lap, 0));transform-origin:0 50%;transition:transform var(--fast) linear;
 }
+/* under the money: the ways to the windows beside the planet, three across the card */
+.apps{display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:calc(var(--u) * 2);margin-top:var(--u)}
+.apps .chip-btn{justify-content:center;padding:0 calc(var(--u) * 2)}
+.chip-btn .num{font:var(--type-tag);font-variant-numeric:tabular-nums;color:var(--mute)}
+.chip-btn .num:empty{display:none}
+.chip-btn.is-bumped{animation:bump var(--slow) var(--ease-out)}   /* a roll has just gone into the bag */
 .eyebrow-row.is-purse .eyebrow span{display:inline-block}
 .eyebrow-row.is-purse .is-paid{animation:paid var(--loop) var(--ease-out)}   /* a lap has just paid */
 /* by night the car's colour, where it marks something, is its own lighter night one (a dark paint would sink into the night) */
@@ -659,65 +670,68 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .window-inner{
   position:relative;width:100%;height:100%;
-  --win-gap:calc(var(--u) * 2);                         /* between two windows on one side */
-  --win-shut:calc(var(--tap) * 2 + var(--u) * 2);      /* a hidden one: its small button and its grab bar */
+  --win-gap:calc(var(--u) * 2);                         /* between two windows, and between them and the bar */
+  --dock-h:calc(var(--tap) + var(--u) * 2);
 }
-/* a window (the shop, the dice, the settings): it stands at one of six places (left or right; top, middle or bottom:
-   --wx, --wy; the middle one of three on a side, --wo down from the top), and the finger moves it by --dx, --dy while it
-   holds the grab bar; let go, it eases to the nearest place. On a side with others, the open ones share its height
-   (--wmax, from the script). Where two meet, the one last touched is in front */
+/* a window (the shop, the dice, the bag, the garage, the settings): the script tiles the open ones, each in its own
+   part of the screen (--tx, --ty: where; --tw, --th: how big), none over another; they ease to their places as one
+   opens or closes. Held by its title, a window follows the finger (--dx, --dy), and the one it is let go over
+   (is-drop) changes places with it */
 .window-pane{
-  position:absolute;
-  left:calc(var(--wx, 1) * 100%);top:calc(var(--wy, 0) * 100% + var(--wo, 0px));
-  translate:calc(var(--wx, 1) * -100% + var(--dx, 0px)) calc(var(--wy, 0) * -100% + var(--dy, 0px));
-  width:calc(var(--aside) * 100cqw - var(--edge) * 2);max-height:var(--wmax, 100%);
-  display:flex;flex-direction:column;                  /* the window gives way, and scrolls, when the screen is too short for it; the bar under it stays */
+  position:absolute;left:0;top:0;
+  width:var(--tw, 100%);height:var(--th, 100%);
+  translate:var(--tx, 0px) var(--ty, 0px);
+  display:flex;flex-direction:column;                  /* the window scrolls when its part of the screen is too short for it */
   pointer-events:auto;
   opacity:var(--pan);                                  /* it comes in with the view; at rest beside the main screen, it is not there */
-  transition:left var(--slow) var(--ease-out),top var(--slow) var(--ease-out),translate var(--slow) var(--ease-out);
+  transition:translate var(--slow) var(--ease-out),width var(--slow) var(--ease-out),height var(--slow) var(--ease-out);
 }
-.window-pane.is-front{z-index:1}
-.window-pane.is-grabbed{transition:none;z-index:2}
-.window-pane.is-hidden{width:auto;align-items:center}
+.window-pane[hidden]{display:none}
+.window-pane.is-new{transition:none}                  /* just opened: it is where it belongs at once, and comes in there */
+.window-pane.is-grabbed{transition:none;z-index:2;translate:calc(var(--tx, 0px) + var(--dx, 0px)) calc(var(--ty, 0px) + var(--dy, 0px))}
+.window-pane.is-grabbed .settings{box-shadow:var(--shadow-sheet)}
+.window-pane.is-drop .settings{border-color:var(--ink)}
 .window-pane:focus{outline:none}                      /* it takes the focus as it comes in, to read from; it is no control, and a ring would draw a card */
 /* a window's pane: glass over the planet, which shows through it blurred, so the words stay calm to read;
    titled level with the top bar, in a sheet's rows (no rank: the name, and its switch) */
 .settings{
+  flex:0 1 auto;min-height:0;
   padding:calc(var(--u) * 2) var(--card-pad) calc(var(--u) * 3);
   container-type:inline-size;
   overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;
-  transform-origin:calc(var(--wx, 1) * 100%) calc(var(--wy, 0) * 100%);
   animation:pane-in var(--quick) var(--ease-out);
 }
 /* where a pane scrolls: a thin line in the text's colour on no track, never the system's grey bar with its arrows */
 .settings,.sheet{scrollbar-width:thin;scrollbar-color:color-mix(in oklab, var(--ink) 26%, transparent) transparent}
 .settings::-webkit-scrollbar,.sheet::-webkit-scrollbar{width:calc(var(--u) * 1.5);background:transparent}
 .settings::-webkit-scrollbar-thumb,.sheet::-webkit-scrollbar-thumb{border-radius:var(--pill);background:color-mix(in oklab, var(--ink) 26%, transparent)}
-.settings-head{min-height:var(--tap);margin-bottom:calc(var(--u) * 2);display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 3);cursor:grab;touch-action:none}
-.settings-head .sheet-title{margin:0}
-/* hidden, a window is a small glass button where it stood, named for it: tap it to have the window back, or grab it too */
-.chip-btn.is-glass{height:var(--tap);padding:0 calc(var(--u) * 4) 0 calc(var(--u) * 3);touch-action:none;animation:pane-in var(--quick) var(--ease-out)}
-.chip-btn.is-glass svg{width:calc(var(--u) * 4);height:calc(var(--u) * 4)}
-/* under the window, as on a headset's: the grab bar in the middle (hold it and move the window), the hide button at
-   the side */
-.window-bar{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-top:calc(var(--u) * 2)}
-.window-bar .icon-btn{grid-column:3;justify-self:end}
-.grab{
-  grid-column:2;
-  width:calc(var(--u) * 20);height:var(--tap);
-  display:grid;place-items:center;
-  cursor:grab;touch-action:none;
-}
-.grab i{
-  width:calc(var(--u) * 12);height:calc(var(--u) * 2);border-radius:var(--pill);
-  background:var(--mute);
-  box-shadow:0 0 0 var(--hair-w) var(--glass);
-  transition:width var(--fast) ease,background var(--fast) ease;
-}
-.grab:hover i,.window-pane.is-grabbed .grab i{width:calc(var(--u) * 16);background:var(--ink)}
+/* its head: the title (hold it to move the window), what it counts, and the cross that closes it */
+.settings-head{min-height:var(--tap);margin-bottom:calc(var(--u) * 2);display:flex;align-items:center;gap:calc(var(--u) * 2);cursor:grab;touch-action:none}
+.settings-head .sheet-title{margin:0 auto 0 0;min-width:0}
 .window-pane.is-grabbed,.window-pane.is-grabbed *{cursor:grabbing}
-.grab:focus-visible{outline:none}
-.grab:focus-visible i{outline:var(--focus);outline-offset:calc(var(--u) * 1)}
+.icon-btn.is-plain{flex:none;border:0;background:none;margin-right:calc(var(--u) * -3)}   /* no ring round the cross: it stands in line with the pane's words */
+/* the bar under the windows, as a desktop's: back to the planet, a button for each window (inked while it is open),
+   and how they are laid out (its sign shows which way: a star for by itself, or the lines the windows meet at) */
+.dock{
+  position:absolute;left:0;right:0;bottom:0;
+  max-width:calc(var(--u) * 100);margin-inline:auto;
+  display:flex;align-items:center;gap:var(--u);
+  padding:var(--u);border-radius:var(--pill);
+  pointer-events:auto;
+  opacity:var(--pan);
+}
+.dock-btn{
+  flex:1 1 0;min-width:0;height:var(--tap);
+  display:grid;place-items:center;position:relative;
+  border-radius:var(--pill);
+  transition:background var(--fast) ease,color var(--fast) ease;
+}
+.dock-btn svg{width:calc(var(--u) * 5);height:calc(var(--u) * 5)}
+.dock-btn[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.dock-btn:focus-visible{outline-offset:calc(var(--u) * -1)}
+.dock-btn .dot{position:absolute;top:calc(var(--u) * 2);left:calc(50% + var(--u) * 2);width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--mark, var(--accent))}
+.dock-rule{flex:none;width:var(--hair-w);height:calc(var(--u) * 5);background:var(--line)}
+.dock-btn:not([data-layout="auto"]) .is-auto,.dock-btn:not([data-layout="rows"]) .is-rows,.dock-btn:not([data-layout="split"]) .is-split,.dock-btn:not([data-layout="focus"]) .is-focus{display:none}
 .rows.is-settings li{grid-template-columns:1fr auto}
 .rows.is-settings .chip-btn svg{color:var(--accent)}
 /* the shop: what a lap pays and your last lap, then a row for each part (its picture, its name and level, its price) */
@@ -754,34 +768,47 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   color:var(--ink);text-align:center;text-shadow:var(--halo);
   container-type:inline-size;
 }
-.reel{display:grid;place-items:center;width:var(--reel-size);height:var(--reel-size);--reel-size:min(calc(var(--u) * 18), 12cqh)}
+/* its reels, one for each thing a roll gives, side by side and all one size: the picture, then its name, what it is and
+   its odds. One alone is big, its name a title; the more there are, the smaller they are written */
+.reels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0, 1fr);gap:calc(var(--u) * 2);width:100%;isolation:isolate}
+.reel-cell{display:grid;justify-items:center;align-content:start;gap:var(--u);min-width:0}
+.reel{display:grid;place-items:center;position:relative;width:min(calc(var(--u) * 18), 12cqh, 100%);aspect-ratio:1}
 .roller-pic{width:100%;height:100%}
-.roller.is-rolling .roller-pic{animation:pic-flick var(--reel, var(--fast)) linear}   /* each picture drops into place */
-.roller.is-landed .roller-pic{animation:pic-pop var(--slow) var(--ease-out)}
-.roller.is-landed .roller-pic.is-shiny{animation:pic-pop var(--slow) var(--ease-out),pic-aura var(--idle) ease-in-out infinite alternate}
-.roller.is-landed .roller-pic.is-shiny.is-mythic{animation:pic-pop var(--slow) var(--ease-out),pic-rainbow var(--idle) linear infinite}
-.roller-what{display:grid;justify-items:center;gap:var(--u);max-width:100%;min-width:0}
-.roller-name{display:block;max-width:100%;min-height:1lh;font:var(--type-title);font-size:min(var(--t-title), 6.4cqw);font-stretch:var(--wide);text-transform:uppercase;white-space:nowrap}   /* a touch smaller on the smallest phones, so the longest name fits */
-.roller-name > span,.roller-tier > span{padding:calc(var(--u) * 4);margin:calc(var(--u) * -4)}   /* room inside their clip for the halo, so it fades out and no edge of it shows */
-.roller-name > span{display:block;overflow:hidden;text-overflow:ellipsis}
-.roller-name > span.is-odds{font:var(--type-value);font-size:min(var(--t-title), 6.4cqw);font-variant-numeric:tabular-nums}   /* as it rolls: the odds of each picture going by, written as odds are, at the name's size */
-.roller.is-landed .roller-name > span{animation:reel-land var(--slow) var(--ease-out)}
-.roller-tier{display:flex;align-items:center;justify-content:center;gap:calc(var(--u) * 2);max-width:100%;min-width:0;color:var(--ink)}   /* over the planet with nothing behind it: in ink, as the count is */
-.roller-tier > span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.roller-tier .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}
-.roller-tier b{flex:none;font-variant-numeric:tabular-nums}
-.roller-tier b:empty{display:none}
-/* the roll's other things (the shop's more rolls), small beside the rarest, dropping in one after another */
-.roller-more{position:absolute;left:100%;top:50%;translate:0 -50%;display:grid;grid-template-columns:repeat(2, auto);gap:var(--u);margin-left:calc(var(--u) * 2);pointer-events:none}   /* two a row, so four fit the smallest phones */
-.roller-more:empty{display:none}
-.roller-more .pic{width:min(calc(var(--u) * 7), calc((var(--reel-size) - var(--u)) / 2));height:auto;aspect-ratio:1;animation:pic-pop var(--slow) var(--ease-out) calc(var(--i) * var(--stagger)) backwards}   /* two rows of them as tall as the reel at most */
-.roller-more .pic.is-shiny{animation:pic-pop var(--slow) var(--ease-out) calc(var(--i) * var(--stagger)) backwards,pic-aura var(--idle) ease-in-out infinite alternate}
-.roller-more .pic.is-shiny.is-mythic{animation:pic-pop var(--slow) var(--ease-out) calc(var(--i) * var(--stagger)) backwards,pic-rainbow var(--idle) linear infinite}
+.reel-cell.is-rolling .roller-pic{animation:pic-flick var(--reel, var(--fast)) linear}   /* each picture drops into place */
+.reel-cell.is-landed .roller-pic{animation:pic-pop var(--slow) var(--ease-out)}
+.reel-cell.is-landed .roller-pic.is-shiny{animation:pic-pop var(--slow) var(--ease-out),pic-aura var(--idle) ease-in-out infinite alternate}
+.reel-cell.is-landed .roller-pic.is-shiny.is-mythic{animation:pic-pop var(--slow) var(--ease-out),pic-rainbow var(--idle) linear infinite}
+.reel-name{display:block;max-width:100%;min-height:1lh;font:var(--type-title);font-size:min(var(--t-title), 6.4cqw);font-stretch:var(--wide);text-transform:uppercase;white-space:nowrap}   /* a touch smaller on the smallest phones, so the longest name fits */
+.reel-name > span,.reel-line > span{padding:calc(var(--u) * 4);margin:calc(var(--u) * -4)}   /* room inside their clip for the halo, so it fades out and no edge of it shows */
+.reel-name > span{display:block;overflow:hidden;text-overflow:ellipsis}
+.reel-name > span.is-odds{font:var(--type-value);font-size:min(var(--t-title), 6.4cqw);font-variant-numeric:tabular-nums}   /* as it rolls: the odds of each picture going by, written as odds are, at the name's size */
+.reel-cell.is-landed .reel-name > span{animation:reel-land var(--slow) var(--ease-out)}
+.reel-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--u) calc(var(--u) * 2);max-width:100%;min-width:0;color:var(--ink)}   /* over the planet with nothing behind it: in ink, as the count is */
+.reel-line > span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.reel-line b{flex:none;font-variant-numeric:tabular-nums}
+.reel-line b:empty,.reel-cell.is-rolling .reel-line{display:none}
+.roller-say{color:var(--ink)}                           /* as it rolls: that it does, and how lucky this one is */
+.roller-say:empty{display:none}
+.roller:not([data-n="1"]) .reel-name{min-height:2lh;font:var(--type-strong);font-stretch:var(--wide);line-height:var(--lh-two);white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
+.roller:not([data-n="1"]) .reel-name > span.is-odds{font:var(--type-value)}
+.roller:not([data-n="1"]) .reel-line{flex-direction:column;gap:var(--u)}
+.roller:is([data-n="4"],[data-n="5"]) .reel-name,.roller:is([data-n="4"],[data-n="5"]) .reel-name > span.is-odds{font:var(--type-chip);font-stretch:var(--wide);line-height:var(--lh-two)}
+.roller:is([data-n="4"],[data-n="5"]) .reel-line{font:var(--type-label)}
+/* how many of it there are now, on the corner of its picture (NEW the first time): here, in the bag and in the garage */
+.count-badge{
+  position:absolute;top:0;right:0;translate:25% -25%;
+  min-width:calc(var(--u) * 5);height:calc(var(--u) * 5);padding:0 var(--u);
+  display:grid;place-items:center;
+  border-radius:var(--pill);background:var(--ink);color:var(--paper);
+  font:var(--type-tag);font-variant-numeric:tabular-nums;letter-spacing:var(--ls-mono);text-shadow:none;
+}
+.count-badge:empty{display:none}
+.reel-cell.is-landed .count-badge{animation:pic-pop var(--slow) var(--ease-out) var(--quick) backwards}
 /* the rolls' light (ROLL_FX: drawn with Gemini, white light made into masks), in the colour of the tier of what it
    rolled: a ring bursts out as anything lands; from Rare up (is-rare) rays turn behind it and stars twinkle round it,
    from Epic up (is-epic) in glitter; Mythic in every colour. As it rolls, the rays spin in grey. The big reveal has
    them all, bigger. With reduced motion they stand still, and no ring */
-.reel,.reveal-burst{position:relative;isolation:isolate}
+.reveal-burst{position:relative;isolation:isolate}     /* (the reels share one layer, .reels: no reel's light over its neighbour's picture) */
 .reel ~ *,.reveal-burst ~ *{position:relative}          /* the words under it stay over its light */
 .reveal-burst{display:grid;place-items:center}
 .glint{position:absolute;inset:0;pointer-events:none;opacity:0;background:var(--tier, var(--tier-0));-webkit-mask:var(--glint) center / contain no-repeat;mask:var(--glint) center / contain no-repeat}
@@ -798,11 +825,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .glint-star.is-a{left:-22%;top:-12%}
 .glint-star.is-b{right:-26%;top:18%;--glint-wait:calc(var(--idle) / -3)}
 .glint-star.is-c{left:-30%;top:46%;width:36%;height:36%;--glint-wait:calc(var(--idle) / -1.5)}
-.roller.is-rolling .glint-rays{opacity:.3;background:var(--mute);animation:turn var(--loop) linear infinite}
-.roller.is-landed .glint-ring,.reveal .glint-ring{animation:glint-burst calc(var(--slow) * 2) var(--ease-out)}
-.roller.is-landed.is-rare .glint-rays,.reveal .glint-rays{opacity:.85;animation:glint-in var(--slow) var(--ease-out),turn calc(var(--idle) * 6) linear infinite}
-.roller.is-landed.is-rare .glint-star,.reveal .glint-star{opacity:1;animation:glint-twinkle var(--idle) ease-in-out var(--glint-wait, 0s) infinite}
-.roller.is-landed.is-epic .glint-dust,.reveal .glint-dust{opacity:.8;animation:glint-in var(--slow) var(--ease-out),glint-breathe var(--idle) ease-in-out infinite alternate}
+.reel-cell.is-rolling .glint-rays{opacity:.3;background:var(--mute);animation:turn var(--loop) linear infinite}
+.reel-cell.is-landed .glint-ring,.reveal .glint-ring{animation:glint-burst calc(var(--slow) * 2) var(--ease-out)}
+.reel-cell.is-landed.is-rare .glint-rays,.reveal .glint-rays{opacity:.85;animation:glint-in var(--slow) var(--ease-out),turn calc(var(--idle) * 6) linear infinite}
+.reel-cell.is-landed.is-rare .glint-star,.reveal .glint-star{opacity:1;animation:glint-twinkle var(--idle) ease-in-out var(--glint-wait, 0s) infinite}
+.reel-cell.is-landed.is-epic .glint-dust,.reveal .glint-dust{opacity:.8;animation:glint-in var(--slow) var(--ease-out),glint-breathe var(--idle) ease-in-out infinite alternate}
+.roller:not([data-n="1"]) .glint-rays{inset:-45%}       /* side by side: each one's rays stay nearer its own picture */
+.roller:not([data-n="1"]) .glint-dust{inset:-30%}
 .reveal .glint-rays{inset:-110%;--glint-to:66%}
 .reveal .glint-ring{animation-duration:calc(var(--slow) * 3)}   /* a shockwave across the screen */
 .slot.is-tight .roller{display:none}                  /* no room while you pick the AI's reading of your drawing */
@@ -813,20 +842,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .pic.is-shiny.is-mythic{animation:pic-rainbow var(--idle) linear infinite}
 .rows .pic.is-shiny{animation:none;filter:drop-shadow(0 0 var(--u) var(--tier))}
 .rows .pic.is-shiny.is-mythic{filter:drop-shadow(0 0 var(--u) var(--glow-3))}
-/* what it rolled, over your car for a moment (the tag stands where the car is; the pill in it comes and goes) */
-.tag.is-roll{padding:0;border:0;background:none;z-index:3}
-.stage.is-revealing .tag:not(.is-roll){visibility:hidden}   /* a rare roll big over the planet: the cars' names step aside (what goes on your car still says so) */
-.roll-pop{
-  display:flex;align-items:center;gap:var(--u);
-  padding:var(--u) calc(var(--u) * 2);
-  border:var(--hair);border-radius:var(--pill);
-  background:var(--paper);
-  opacity:0;
-}
-.roll-pop.is-spinning{opacity:1;color:var(--mute)}
-.roll-pop.is-landed{animation:roll-land var(--roll-show, 1.8s) var(--ease-out) forwards}
-.roll-pop b{font-weight:var(--w-mark);color:var(--ink)}
-.roll-pop-pic{flex:none;width:calc(var(--u) * 6);height:calc(var(--u) * 6);margin:calc(var(--u) * -1) 0 calc(var(--u) * -1) calc(var(--u) * -1)}
+.stage.is-revealing .tag{visibility:hidden}             /* a rare roll big over the planet: the cars' names step aside */
+.stage.is-revealing .roller,.stage.is-revealing .hint,.stage.is-revealing .info{opacity:0;visibility:hidden;pointer-events:none}   /* and the roller's row (it says the same), the planet's hint and its card: one thing to read, one thing to drag (and no key lands on them, unseen) */
 /* the window: the last roll big, the die beside it; then luck, rolls and the rarest; then what is on your car, the
    bought rolls, and every roll there is (found, or still hidden) */
 .roll{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 3);padding:calc(var(--u) * 1) 0 calc(var(--u) * 4)}
@@ -852,6 +869,111 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .rows.is-dice .time .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}   /* how rare, by its odds */
 .rows.is-dice .is-unfound .pic{filter:contrast(0);opacity:var(--dim)}   /* not rolled yet: only its shadow */
 .dice-all{margin-top:calc(var(--u) * 3)}
+/* ---------- the bag and the garage ---------- */
+/* a thing you have, as a tile to tap: its picture, how many (the corner), its name; the one chosen has an ink edge, the
+   one in use (the car you drive, a part fitted to it) a tick in its other corner. Tiles stand in a grid that fills
+   the window's width */
+.bag-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill, minmax(calc(var(--u) * 16), 1fr));gap:calc(var(--u) * 2)}
+.cell{
+  position:relative;width:100%;height:100%;
+  display:grid;justify-items:center;align-content:start;gap:calc(var(--u) * 2);
+  padding:calc(var(--u) * 2) var(--u) calc(var(--u) * 3);
+  border:var(--hair);border-radius:var(--radius-tile);
+  background:var(--paper);
+  text-align:center;
+}
+.cell .pic{width:100%;max-width:calc(var(--u) * 14);height:auto;aspect-ratio:1}
+.cell-name{font:var(--type-chip);line-height:var(--lh-two);overflow-wrap:anywhere}
+.cell-name .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}   /* its tier, as everywhere else: a dot in its colour */
+.cell-sub{font:var(--type-label);letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--mute)}
+.cell[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 var(--hair-w) var(--ink)}
+.cell .count-badge{top:var(--u);right:var(--u);translate:none}
+.cell .tick{position:absolute;top:var(--u);left:var(--u);width:calc(var(--u) * 5);height:calc(var(--u) * 5);display:grid;place-items:center;border-radius:50%;background:var(--mark, var(--accent));color:var(--paper-day)}
+.cell .tick svg{width:calc(var(--u) * 3);height:calc(var(--u) * 3)}
+.cell.is-none .pic{opacity:var(--dim)}                 /* stock, or nothing in the slot */
+.dice-sub b,.deck-sub b{margin-left:var(--u)}
+/* the one you tapped in the bag: a row that stays at the window's foot, with what it does and the way to use it */
+.rows.is-pick{position:sticky;bottom:0;margin:calc(var(--u) * 3) calc(var(--card-pad) * -1) calc(var(--u) * -3);padding:0 var(--card-pad);background:var(--paper);border-radius:0 0 var(--radius-sheet) var(--radius-sheet)}
+.rows.is-pick li{animation:none}
+.rows.is-pick .who span:empty{display:none}
+/* ---------- the garage: a white room on the planet's left ----------
+   It comes in from the left as the main screen goes off to the right (--left, 0 to 1, the share of the way it is in).
+   Nothing in it but the car you drive, big, in 3D, to turn any way; over it its name, as big as the planet's (smaller on a short screen, so the car keeps its room); under it
+   what it does, its four slots, and a row to slide: the parts for the slot that is open, or your cars. Always by day:
+   white paper, dark ink, whatever the hour on the planet */
+.garage{
+  position:absolute;inset:0;z-index:3;
+  display:grid;grid-template-rows:auto auto minmax(0, 1fr) auto;
+  --paper:var(--paper-day);--ink:var(--ink-day);--mute:var(--mute-day);--line:var(--line-day);--hair:var(--hair-w) solid var(--line);
+  --focus:2px solid var(--ink);
+  color-scheme:light;
+  background:var(--paper);color:var(--ink);
+  translate:calc((var(--left) - 1) * 100cqw) 0;
+  visibility:hidden;
+}
+.frame.is-garage .garage,.frame.is-moving .garage{visibility:visible}
+.stage{translate:calc(var(--left) * 100cqw) 0}        /* the main screen goes off to the right as the garage comes in */
+.garage-top{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:max(calc(var(--u) * 4), env(safe-area-inset-top)) var(--gutter) 0;
+}
+.garage-car{padding:calc(var(--u) * 4) var(--gutter) 0;display:grid;gap:calc(var(--u) * 2)}
+.bay-tier{display:flex;align-items:center;gap:calc(var(--u) * 2)}
+.bay-name{margin:0;font:var(--type-name);font-size:min(var(--t-name), 11cqw);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;text-wrap:balance}
+/* the car: the canvas fills what the rest leaves */
+.bay{position:relative;min-height:0}
+.bay-view{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.bay-view:active{cursor:grabbing}
+.bay-view:focus-visible{outline-offset:calc(var(--u) * -2)}
+.bay-pic{position:absolute;inset:0;margin:auto;width:min(80%, calc(var(--u) * 60));height:auto;aspect-ratio:1}
+.bay-note{position:absolute;left:0;right:0;bottom:calc(var(--u) * 2);text-align:center;pointer-events:none;transition:opacity var(--slow) ease}
+.bay.is-turned .bay-note{opacity:0}                    /* it has been turned: no need to say how */
+/* under the car */
+.garage-deck{padding:0 var(--gutter) max(calc(var(--u) * 4), env(safe-area-inset-bottom));container-type:inline-size}
+.stats.is-garage{grid-template-columns:repeat(3, minmax(0, 1fr));margin-top:0;padding-bottom:calc(var(--u) * 3)}
+.stats.is-garage div{min-width:0}
+.deck-head{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 2);padding-top:calc(var(--u) * 3);border-top:var(--hair)}
+.sheet-note.deck-note{margin:var(--u) 0 0}
+.deck-note:empty{display:none}
+/* what is fitted, slot by slot (tap one: the car opens up there, and the row under it is the parts you have for it) */
+.slots{display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:calc(var(--u) * 2);margin-top:calc(var(--u) * 3)}
+.slots .cell{padding:calc(var(--u) * 2) var(--u)}
+.slots .cell .pic{max-width:calc(var(--u) * 12)}
+.slots .cell-name{font-size:var(--t-micro)}
+.deck-row{margin-top:calc(var(--u) * 3)}
+/* a row to slide sideways: tiles of one width, the next one showing at the edge */
+.strip{
+  list-style:none;margin:calc(var(--u) * 2) calc(var(--gutter) * -1) 0;padding:0 var(--gutter);
+  display:flex;gap:calc(var(--u) * 2);
+  overflow:auto hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding:0 var(--gutter);
+  scrollbar-width:none;touch-action:pan-x;
+}
+.strip::-webkit-scrollbar{display:none}
+.strip li{flex:0 0 calc(var(--u) * 21);scroll-snap-align:start}
+.strip .cell:focus-visible{outline-offset:calc(var(--u) * -1)}   /* the strip would cut a ring outside it */
+.strip .cell .pic{max-width:calc(var(--u) * 13)}
+/* a short screen: the car keeps most of it. The name smaller, what it does closer together, smaller tiles; the shortest
+   phones show the slots by their names alone */
+@container (max-height:780px){
+  .garage-car{padding-top:calc(var(--u) * 2);gap:var(--u)}
+  .bay-name{font-size:min(var(--t-name), 7.5cqw)}
+  .stats.is-garage{padding:calc(var(--u) * 2) 0}
+  .stats.is-garage div{gap:var(--u)}
+  .stats.is-garage dt{white-space:nowrap}
+  .stats.is-garage dd small{display:none}
+  .deck-head{padding-top:calc(var(--u) * 2)}
+  .slots,.deck-row{margin-top:calc(var(--u) * 2)}
+  .slots .cell{gap:var(--u)}
+  .slots .cell .pic{max-width:calc(var(--u) * 8)}
+  .strip{margin-top:var(--u)}
+  .strip li{flex-basis:calc(var(--u) * 18)}
+  .strip .cell{gap:var(--u);padding:var(--u) var(--u) calc(var(--u) * 2)}
+  .strip .cell .pic{max-width:calc(var(--u) * 10)}
+  .garage-deck{padding-bottom:max(calc(var(--u) * 3), env(safe-area-inset-bottom))}
+}
+@container (max-height:600px){
+  .slots .cell .pic{display:none}
+}
 /* a rare roll, big over everything with no box: its tier's light round it, a flash as it lands; it goes by itself */
 .reveal{
   position:absolute;inset:0;z-index:8;
@@ -861,6 +983,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   color:var(--ink);text-shadow:var(--halo);           /* no box behind the words: the halo the planet's words have */
 }
 .stage.is-night ~ .reveal{--ink:var(--ink-night);--mute:var(--mute-night);--paper:var(--paper-night);color-scheme:dark}   /* by night as the stage is */
+.frame.is-garage:not(.is-moving) .stage.is-night ~ .reveal{--ink:var(--ink-day);--mute:var(--mute-day);--paper:var(--paper-day);color-scheme:light}   /* but over the garage, which is always white, by day */
 .reveal::before{                                      /* the light that stays round it */
   content:"";position:absolute;inset:0;
   background:radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--tier) 55%, transparent), transparent 60%);
@@ -884,7 +1007,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .reveal-card > p{animation:reveal-rise var(--slow) var(--ease-out) var(--slow) backwards}
 .reveal-card > p:nth-of-type(2){animation-delay:calc(var(--slow) + var(--stagger) * 2)}
 .reveal-card > p:nth-of-type(3){animation-delay:calc(var(--slow) + var(--stagger) * 4)}
+.reveal-card > p:nth-of-type(4){animation-delay:calc(var(--slow) + var(--stagger) * 6)}
 .reveal-card .eyebrow{display:flex;align-items:center;gap:calc(var(--u) * 2);color:var(--ink)}   /* over the planet with nothing behind it: in ink, as the roller's tier is */
+/* the thing itself in 3D, to drag round (the only part of the reveal a finger meets); where there is no 3D, its picture */
+.reveal-view{width:min(calc(var(--u) * 64), 72cqw);height:auto;aspect-ratio:1;pointer-events:auto;touch-action:none;cursor:grab}
+.reveal-view:active{cursor:grabbing}
+.reveal-card .reveal-note{color:var(--ink)}
+.reveal.is-flat .reveal-note{display:none}
+.reveal.is-held .reveal-card,.reveal.is-held::before{animation-play-state:paused}   /* held: it stays as long as the finger is on it */
+.reveal.is-leaving .reveal-card,.reveal.is-leaving::before{animation:reveal-out var(--hold) ease forwards}   /* let go: it stays a moment, then goes */
 .reveal-pic{width:min(calc(var(--u) * 56), 62cqw);height:auto;aspect-ratio:1;animation:reveal-float var(--idle) ease-in-out calc(var(--slow) * 1.2) infinite alternate,pic-aura var(--idle) ease-in-out infinite alternate}
 .reveal.is-mythic .reveal-pic{animation:reveal-float var(--idle) ease-in-out calc(var(--slow) * 1.2) infinite alternate,pic-rainbow var(--idle) linear infinite}
 .glint-ring.is-late{display:none}
@@ -899,7 +1030,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @keyframes glint-breathe{from{scale:.9;opacity:.55}to{scale:1.05;opacity:.9}}
 @keyframes reel-land{0%{translate:0 70%;opacity:0}60%{translate:0 -10%;opacity:1}100%{translate:0 0}}
 @keyframes die-spin{0%{rotate:0deg}25%{rotate:-14deg}75%{rotate:14deg}100%{rotate:0deg}}
-@keyframes roll-land{0%{opacity:1;scale:1.25}12%{scale:1}80%{opacity:1}100%{opacity:0;translate:0 calc(var(--u) * -3)}}
+@keyframes bump{40%{scale:1.08}}
+@keyframes reveal-out{0%,55%{opacity:1}100%{opacity:0}}
 @keyframes reveal-in{0%,85%{opacity:1}100%{opacity:0;scale:1.04}}
 @keyframes reveal-flash{from{opacity:.85}to{opacity:0}}
 @keyframes reveal-slam{0%{opacity:0;scale:2.4;translate:0 -30%;filter:blur(calc(var(--u) * 2))}60%{opacity:1;scale:.94;translate:0 0;filter:blur(0)}80%{scale:1.03}100%{scale:1}}
@@ -926,6 +1058,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .roll .die-btn{grid-column:2;grid-row:1}
   .roll-name,.roll-odds{grid-column:1 / -1}
   .roll-name{font-size:min(var(--t-title), 10cqw)}
+  /* the title sized to fit beside its cross; what it counts (the money, the things in the bag) on a line under it */
+  .settings-head{display:grid;grid-template-columns:minmax(0, 1fr) auto;row-gap:0}
+  .settings-head .sheet-title{font-size:min(var(--t-title), 9.5cqw)}   /* the longest, Settings, fits beside its cross */
+  .settings-head .icon-btn{grid-column:2;grid-row:1}
+  .settings-head .sum{grid-column:1 / -1;grid-row:2}
 }
 
 /* ---------- sheet ---------- */
@@ -982,7 +1119,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   top:calc(max(calc(var(--u) * 4), env(safe-area-inset-top)) + var(--tap) + var(--u) * 3);
   margin:0;
   padding:calc(var(--u) * 3) calc(var(--u) * 4);
-  border-radius:calc(var(--u) * 3);
+  border-radius:var(--radius-tile);
   background:var(--ink);color:var(--paper);
   font:var(--type-note);
   opacity:0;transform:translateY(calc(var(--u) * -2));
@@ -1029,7 +1166,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .sketch .ghost{opacity:var(--dim)}                   /* the example loop stands still, drawn */
   .idea-chip .fx{display:none}                         /* the chips' touches would only stand still over them: none at all */
   .die-btn .ring{--roll-k:1}                           /* the die's ring stands full: no count down to the next roll */
-  .roll-pop.is-landed{opacity:1}                       /* what it rolled stands, and goes when its time is up */
   .reveal::before{opacity:.6}
   .pic.is-shiny{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--tier))}   /* the aura stands still */
   .pic.is-shiny.is-mythic{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-3))}

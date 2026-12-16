@@ -52,21 +52,26 @@
       </p>
       <div class="reads" id="reads" role="group" aria-label="How the AI read your drawing" hidden></div>
       <p class="count" id="count" aria-hidden="true" hidden></p>
-      <!-- the roller, under the top bar, with nothing behind it: as it rolls by itself the pictures of everything run by,
-           then the picture of what it rolled (in its light; the others of the same roll small beside it), its name, tier
-           and odds stay till the next roll. Tap it for the dice beside the planet -->
+      <!-- the roller, under the top bar, with nothing behind it: one reel for each thing a roll gives (the shop's more
+           rolls), side by side and all one size. As it rolls by itself the pictures of everything run by on each, then
+           each lands, one after another, on what it rolled: its picture in its tier's light, how many of it you have
+           now (or NEW), its name, what it is and its odds. They stay till the next roll. Tap it for the dice -->
       <button class="roller" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
-        <span class="reel" aria-hidden="true">
-          <span class="glint glint-rays"></span><span class="glint glint-dust"></span>
-          <img class="pic roller-pic" id="rollerPic" alt="" width="72" height="72" decoding="async">
-          <span class="glint glint-ring"></span><span class="glint glint-star is-a"></span><span class="glint glint-star is-b"></span><span class="glint glint-star is-c"></span>
-          <span class="roller-more" id="rollerMore"></span>
-        </span>
-        <span class="roller-what" aria-hidden="true">
-          <span class="roller-name" id="rollerName"><span>Dice</span></span>
-          <span class="eyebrow roller-tier"><span><i class="tier-dot" id="rollerDot"></i><span id="rollerTier">Rolls by itself</span></span><b id="rollerOdds"></b></span>
-        </span>
+        <span class="reels" id="reels" aria-hidden="true"></span>
+        <span class="eyebrow roller-say" id="rollerSay" aria-hidden="true"></span>
       </button>
+      <template id="reelTpl">
+        <span class="reel-cell">
+          <span class="reel">
+            <span class="glint glint-rays"></span><span class="glint glint-dust"></span>
+            <img class="pic roller-pic" alt="" width="72" height="72" decoding="async">
+            <span class="glint glint-ring"></span><span class="glint glint-star is-a"></span><span class="glint glint-star is-b"></span><span class="glint glint-star is-c"></span>
+            <b class="count-badge"></b>
+          </span>
+          <span class="reel-name"><span></span></span>
+          <span class="eyebrow reel-line"><i class="tier-dot"></i><span class="reel-what"></span><b class="reel-odds"></b></span>
+        </span>
+      </template>
     </div>
 
     <section class="info glass" aria-labelledby="planetName">
@@ -78,12 +83,23 @@
         </button>
       </div>
       <h2 class="planet-name" id="planetName">Planet</h2>
-      <!-- Your money: every lap your car drives pays. The line over it is your car's lap, filling as it goes round -->
+      <!-- Your money: every lap your car drives pays. The line over it is your car's lap, filling as it goes round.
+           Under it, the ways beside the planet: the shop and your bag (to the right), the garage (to the left) -->
       <div class="eyebrow-row is-purse" id="purse">
         <p class="eyebrow"><span class="sr-only">Your money: </span><b class="sum" id="purseSum">$0</b> <span id="purseRate"></span></p>
+      </div>
+      <div class="apps" role="group" aria-label="Beside the planet">
         <button class="chip-btn" id="shopOpen" type="button" aria-controls="space">
           <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 1.8h4.6l5.8 5.8-4.6 4.6-5.8-5.8z"/><circle cx="4.5" cy="4.5" r=".9"/></svg>
           Shop<i class="dot" id="shopDot" aria-hidden="true" hidden></i>
+        </button>
+        <button class="chip-btn" id="bagOpen" type="button" aria-controls="space">
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.9 4.8h8.2l.8 7.4H2.1z"/><path d="M4.9 4.8V4a2.1 2.1 0 0 1 4.2 0v.8"/></svg>
+          Bag<b class="num" id="bagNum" aria-hidden="true"></b>
+        </button>
+        <button class="chip-btn" id="garageOpen" type="button" aria-controls="garage">
+          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 1.9a2.9 2.9 0 0 0-3.4 3.8L1.9 9.4a1.2 1.2 0 0 0 0 1.7l1 1a1.2 1.2 0 0 0 1.7 0l3.7-3.7A2.9 2.9 0 0 0 12.1 5L10.3 6.8 8.7 6.4l-.4-1.6z"/></svg>
+          Garage<i class="dot" id="garageDot" aria-hidden="true" hidden></i>
         </button>
       </div>
     </section>
@@ -135,7 +151,6 @@
 
 
   <div class="tag is-you" id="tagYou" aria-hidden="true"><i></i>YOU</div>
-  <div class="tag is-roll" id="tagRoll" aria-hidden="true"><span class="roll-pop" id="rollPop"><img class="pic roll-pop-pic" id="rollPopPic" alt="" width="24" height="24" decoding="async"><span id="rollPopText"></span></span></div>
   <div class="tag" id="tagAi" aria-hidden="true"><i></i><span id="tagAiText">AI</span></div>
 
   <div class="scrim" id="scrim" hidden></div>
@@ -152,17 +167,19 @@
   <p class="toast" id="toast" role="status" aria-live="polite"></p>
 </div>
 
-<!-- Swiped to the side: the view pans right, the planet still on the left, and the shop (or the settings) beside it on the same sky -->
+<!-- Swiped to the side: the view pans right, the planet still on the left, and the windows beside it on the same sky -->
 <section class="space" id="space" aria-label="Beside the planet" inert>
   <button class="peek" id="peek" type="button" aria-label="Back to the planet"></button>
-  <!-- Three windows beside the planet, each on its own: the shop, the dice and the settings. Any of them, or all at
-       once, stand at one of six places; each hides into a small button where it stood. -->
+  <!-- Four windows beside the planet: the shop, the dice, your bag and the settings. All four can be open at
+       once, and they tile themselves: each has its own part of the screen, none over another, sized by what it holds.
+       The bar under them opens and closes each, and picks how they are laid out. -->
   <div class="window" id="window"><div class="window-inner" id="windowInner">
-    <div class="window-pane" id="shopPane" tabindex="-1" role="region" aria-labelledby="shopTitle">
+    <div class="window-pane" id="shopPane" tabindex="-1" role="region" aria-labelledby="shopTitle" aria-describedby="windowMoveNote" hidden>
       <div class="settings glass" id="shopPanel">
         <div class="settings-head" id="shopHead">
           <h2 class="sheet-title" id="shopTitle">Shop</h2>
           <p class="sum"><span class="sr-only">Your money: </span><span id="shopSum">$0</span></p>
+          <button class="icon-btn is-plain" id="shopHide" type="button" aria-label="Close the shop"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
         </div>
         <!-- what a lap pays and your last lap (the line over them is your car's lap), then the parts -->
         <dl class="stats is-shop" id="shopStats">
@@ -171,22 +188,13 @@
         </dl>
         <ul class="rows is-shop" id="shopRows"></ul>
       </div>
-      <button class="chip-btn is-glass glass" id="shopShow" type="button" aria-expanded="false" aria-controls="shopPanel" hidden>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h5.3l6.7 6.7-5.3 5.3L2 7.3z"/><circle cx="5.1" cy="5.1" r="1"/></svg>
-        <span>Shop</span>
-      </button>
-      <div class="window-bar">
-        <button class="grab" id="shopGrab" type="button" aria-label="Move the shop" aria-describedby="windowGrabNote"><i></i></button>
-        <button class="icon-btn" id="shopHide" type="button" aria-label="Hide the shop" aria-expanded="true" aria-controls="shopPanel">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5.5 10h9"/></svg>
-        </button>
-      </div>
     </div>
-    <div class="window-pane" id="dicePane" tabindex="-1" role="region" aria-labelledby="diceTitle">
+    <div class="window-pane" id="dicePane" tabindex="-1" role="region" aria-labelledby="diceTitle" aria-describedby="windowMoveNote" hidden>
       <div class="settings glass" id="dicePanel">
         <div class="settings-head" id="diceHead">
           <h2 class="sheet-title" id="diceTitle">Dice</h2>
           <p class="sum"><span class="sr-only">Your money: </span><span id="diceSum">$0</span></p>
+          <button class="icon-btn is-plain" id="diceHide" type="button" aria-label="Close the dice"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
         </div>
         <!-- the last roll: its picture, how rare and what it is for, its name and its odds; beside it the die, to tap for a roll -->
         <div class="roll" id="roll">
@@ -218,21 +226,35 @@
         <button class="chip-btn is-text dice-all" id="allBtn" type="button" aria-expanded="false" aria-controls="allRows">All rolls</button>
         <ul class="rows is-dice" id="allRows" aria-label="All rolls" hidden></ul>
       </div>
-      <button class="chip-btn is-glass glass" id="diceShow" type="button" aria-expanded="false" aria-controls="dicePanel" hidden>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.8"/><g fill="currentColor" stroke="none"><circle cx="5.6" cy="5.6" r="1.1"/><circle cx="10.4" cy="5.6" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="5.6" cy="10.4" r="1.1"/><circle cx="10.4" cy="10.4" r="1.1"/></g></svg>
-        <span>Dice</span>
-      </button>
-      <div class="window-bar">
-        <button class="grab" id="diceGrab" type="button" aria-label="Move the dice" aria-describedby="windowGrabNote"><i></i></button>
-        <button class="icon-btn" id="diceHide" type="button" aria-label="Hide the dice" aria-expanded="true" aria-controls="dicePanel">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5.5 10h9"/></svg>
-        </button>
+    </div>
+    <div class="window-pane" id="bagPane" tabindex="-1" role="region" aria-labelledby="bagTitle" aria-describedby="windowMoveNote" hidden>
+      <div class="settings glass" id="bagPanel">
+        <div class="settings-head" id="bagHead">
+          <h2 class="sheet-title" id="bagTitle">Bag</h2>
+          <p class="sum"><span class="sr-only">Things in it: </span><span id="bagSum">0</span></p>
+          <button class="icon-btn is-plain" id="bagHide" type="button" aria-label="Close the bag"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
+        </div>
+        <!-- everything the dice have given you, counted: the cars, then the tuning parts. Tap one for what it is and
+             does, and the way to drive it or fit it -->
+        <p class="sheet-note" id="bagEmpty">Nothing yet. Everything the dice roll lands here.</p>
+        <p class="eyebrow dice-sub" id="bagCarsTitle">Cars <b id="bagCarsN"></b></p>
+        <ul class="bag-grid" id="bagCars" aria-labelledby="bagCarsTitle"></ul>
+        <p class="eyebrow dice-sub" id="bagPartsTitle">Tuning parts <b id="bagPartsN"></b></p>
+        <ul class="bag-grid" id="bagParts" aria-labelledby="bagPartsTitle"></ul>
+        <ul class="rows is-dice is-pick" id="bagPick" hidden>
+          <li>
+            <img class="pic part" id="bagPickPic" alt="" width="44" height="44" decoding="async">
+            <div class="who"><strong id="bagPickName"></strong><span id="bagPickWhat"></span><span id="bagPickNote"></span></div>
+            <button class="chip-btn is-text" id="bagPickGo" type="button" aria-describedby="bagPickWhat bagPickNote">Fit it</button>
+          </li>
+        </ul>
       </div>
     </div>
-    <div class="window-pane" id="setPane" tabindex="-1" role="region" aria-labelledby="setTitle">
+    <div class="window-pane" id="setPane" tabindex="-1" role="region" aria-labelledby="setTitle" aria-describedby="windowMoveNote" hidden>
       <div class="settings glass" id="setPanel">
         <div class="settings-head" id="setHead">
           <h2 class="sheet-title" id="setTitle">Settings</h2>
+          <button class="icon-btn is-plain" id="setHide" type="button" aria-label="Close the settings"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
         </div>
         <ul class="rows is-settings" id="setView">
           <li>
@@ -258,33 +280,84 @@
           </li>
         </ul>
       </div>
-      <button class="chip-btn is-glass glass" id="setShow" type="button" aria-expanded="false" aria-controls="setPanel" hidden>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5H4M7 4.5h6.5M2.5 8H9M12 8h1.5M2.5 11.5h3M8.5 11.5h5"/><circle cx="5.5" cy="4.5" r="1.5"/><circle cx="10.5" cy="8" r="1.5"/><circle cx="7" cy="11.5" r="1.5"/></svg>
-        <span>Settings</span>
-      </button>
-      <div class="window-bar">
-        <button class="grab" id="setGrab" type="button" aria-label="Move the settings" aria-describedby="windowGrabNote"><i></i></button>
-        <button class="icon-btn" id="setHide" type="button" aria-label="Hide the settings" aria-expanded="true" aria-controls="setPanel">
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5.5 10h9"/></svg>
-        </button>
-      </div>
     </div>
-    <span class="sr-only" id="windowGrabNote">Drag it, or use the arrow keys, to move this window to another place.</span>
+    <span class="sr-only" id="windowMoveNote">Alt and an arrow key moves this window to another place.</span>
+    <!-- the bar: back to the planet, the four windows (pressed: open; a dot: something new in it), and how they are laid out -->
+    <div class="dock glass" id="dock" role="group" aria-label="Windows">
+      <button class="dock-btn" id="dockBack" type="button" aria-label="Back to the planet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.8 3.5L5.3 8l4.5 4.5"/></svg></button>
+      <i class="dock-rule" aria-hidden="true"></i>
+      <button class="dock-btn" id="shopDock" type="button" aria-pressed="false" aria-controls="shopPane" aria-label="Shop"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h5.3l6.7 6.7-5.3 5.3L2 7.3z"/><circle cx="5.1" cy="5.1" r="1"/></svg><i class="dot" id="shopDockDot" aria-hidden="true" hidden></i></button>
+      <button class="dock-btn" id="diceDock" type="button" aria-pressed="false" aria-controls="dicePane" aria-label="Dice"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.8"/><g fill="currentColor" stroke="none"><circle cx="5.6" cy="5.6" r="1.1"/><circle cx="10.4" cy="5.6" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="5.6" cy="10.4" r="1.1"/><circle cx="10.4" cy="10.4" r="1.1"/></g></svg><i class="dot" id="diceDockDot" aria-hidden="true" hidden></i></button>
+      <button class="dock-btn" id="bagDock" type="button" aria-pressed="false" aria-controls="bagPane" aria-label="Bag"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 5.5h9.6l.9 8.3H2.3z"/><path d="M5.6 5.5v-.9a2.4 2.4 0 0 1 4.8 0v.9"/></svg><i class="dot" id="bagDockDot" aria-hidden="true" hidden></i></button>
+      <button class="dock-btn" id="setDock" type="button" aria-pressed="false" aria-controls="setPane" aria-label="Settings"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5H4M7 4.5h6.5M2.5 8H9M12 8h1.5M2.5 11.5h3M8.5 11.5h5"/><circle cx="5.5" cy="4.5" r="1.5"/><circle cx="10.5" cy="8" r="1.5"/><circle cx="7" cy="11.5" r="1.5"/></svg><i class="dot" id="setDockDot" aria-hidden="true" hidden></i></button>
+      <i class="dock-rule" aria-hidden="true"></i>
+      <button class="dock-btn" id="dockLayout" type="button" aria-label="Layout: tidy by itself" data-layout="auto">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.4"/>
+          <path class="is-auto" d="M8 5l.8 2.2L11 8l-2.2.8L8 11l-.8-2.2L5 8l2.2-.8z" fill="currentColor" stroke="none"/>
+          <path class="is-rows" d="M2.2 8h11.6"/>
+          <path class="is-split" d="M8 2.2v11.6"/>
+          <path class="is-focus" d="M2.2 9h11.6M8 9v4.8"/>
+        </svg>
+      </button>
+    </div>
   </div></div>
+</section>
+<!-- Swiped the other way, the garage comes in on the planet's left: a white room, nothing in it but the car you drive,
+     big, to turn any way with a finger. Over it its name; under it what it does, then its four slots: tap one (or that
+     part of the car) and the car opens up there, with the parts you have for it in a row to tap. With none open, the
+     row is your cars. Back: the arrow, Escape, or swipe it away -->
+<section class="garage" id="garage" aria-labelledby="garageTitle" inert>
+  <header class="garage-top">
+    <h2 class="sheet-title garage-title" id="garageTitle">Garage</h2>
+    <button class="icon-btn" id="garageBack" type="button" aria-label="Back to the planet"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+  </header>
+  <div class="garage-car">
+    <p class="eyebrow bay-tier"><i class="tier-dot" id="bayDot"></i><span id="bayTier"></span></p>
+    <p class="bay-name" id="bayName"></p>
+  </div>
+  <div class="bay" id="bay">
+    <canvas class="bay-view" id="bayView" role="img" aria-label="Your car. Drag to turn it, tap a part to open it up." tabindex="0"></canvas>
+    <img class="pic bay-pic" id="bayPic" alt="" width="200" height="200" decoding="async" hidden>
+    <p class="eyebrow bay-note" id="bayNote" aria-hidden="true">Drag to turn it · Tap a part</p>
+  </div>
+  <div class="garage-deck">
+    <dl class="stats is-garage" id="bayStats">
+      <div><dt>Pace</dt><dd id="bayPace">×1</dd></div>
+      <div><dt>A lap pays</dt><dd id="bayPay">×1</dd></div>
+      <div><dt>Nitro</dt><dd id="bayNitro">-</dd></div>
+    </dl>
+    <div class="deck-head">
+      <p class="eyebrow" id="slotsTitle">On your car</p>
+      <button class="chip-btn is-text" id="fitBest" type="button" aria-describedby="fitBestNote">Fit the best</button>
+    </div>
+    <p class="sheet-note deck-note" id="fitBestNote"></p>
+    <div class="slots" id="slotRow" role="group" aria-labelledby="slotsTitle"></div>
+    <div class="deck-row" id="tray" hidden>
+      <p class="eyebrow deck-sub" id="trayTitle"></p>
+      <ul class="strip" id="trayList" aria-labelledby="trayTitle"></ul>
+    </div>
+    <div class="deck-row" id="carsBox">
+      <p class="eyebrow deck-sub" id="carsTitle">Cars</p>
+      <ul class="strip" id="carList" aria-labelledby="carsTitle"></ul>
+    </div>
+  </div>
 </section>
 <!-- said for screen readers: outside the stage, which is not there to them while the window beside it is open -->
 <p class="sr-only" id="live" role="status" aria-live="polite"></p>
-<!-- a rare roll, shown big over the planet (and over the windows): its picture, how rare, what, and its odds. Read out by #live -->
+<!-- a rare roll, shown big over the planet (and over the windows): the thing itself in 3D, to drag round (its picture where there is no 3D), how rare, what, and its odds. Read out by #live -->
 <div class="reveal" id="reveal" aria-hidden="true" hidden>
   <div class="reveal-card">
     <span class="reveal-burst">
       <span class="glint glint-rays"></span><span class="glint glint-dust"></span>
+      <canvas class="reveal-view" id="revealView" hidden></canvas>
       <img class="pic reveal-pic" id="revealPic" alt="" width="224" height="224" decoding="async">
       <span class="glint glint-ring"></span><span class="glint glint-ring is-late"></span><span class="glint glint-star is-a"></span><span class="glint glint-star is-b"></span><span class="glint glint-star is-c"></span>
     </span>
     <p class="eyebrow"><i class="tier-dot"></i><span id="revealTier"></span></p>
     <p class="reveal-name" id="revealName"></p>
     <p class="reveal-odds" id="revealOdds"></p>
+    <p class="eyebrow reveal-note" id="revealNote">Drag to turn it</p>
   </div>
 </div>
 </div>
