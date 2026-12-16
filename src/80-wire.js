@@ -12,7 +12,7 @@ if (!view) {
 if (!view) roadless = false;       // with no planet to draw on, the AI's road
 makeShop();
 makeDice();
-if (view) view.tune(tuneOf());     // your car as the shop's parts and the dice have made it
+if (view) view.tune(tuneOf());     // your car as the dice have made it
 renderInfo();
 restStatus();
 applyPaint();

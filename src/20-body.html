@@ -53,9 +53,15 @@
       <div class="reads" id="reads" role="group" aria-label="How the AI read your drawing" hidden></div>
       <p class="count" id="count" aria-hidden="true" hidden></p>
       <!-- the roller, under the top bar, with nothing behind it: as it rolls by itself the pictures of everything run by,
-           then the picture of what it rolled, its name, tier and odds stay till the next roll. Tap it for the dice beside the planet -->
+           then the picture of what it rolled (in its light; the others of the same roll small beside it), its name, tier
+           and odds stay till the next roll. Tap it for the dice beside the planet -->
       <button class="roller" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
-        <span class="reel" aria-hidden="true"><img class="pic roller-pic" id="rollerPic" alt="" width="72" height="72" decoding="async"></span>
+        <span class="reel" aria-hidden="true">
+          <span class="glint glint-rays"></span><span class="glint glint-dust"></span>
+          <img class="pic roller-pic" id="rollerPic" alt="" width="72" height="72" decoding="async">
+          <span class="glint glint-ring"></span><span class="glint glint-star is-a"></span><span class="glint glint-star is-b"></span><span class="glint glint-star is-c"></span>
+          <span class="roller-more" id="rollerMore"></span>
+        </span>
         <span class="roller-what" aria-hidden="true">
           <span class="roller-name" id="rollerName"><span>Dice</span></span>
           <span class="eyebrow roller-tier"><span><i class="tier-dot" id="rollerDot"></i><span id="rollerTier">Rolls by itself</span></span><b id="rollerOdds"></b></span>
@@ -270,8 +276,12 @@
 <p class="sr-only" id="live" role="status" aria-live="polite"></p>
 <!-- a rare roll, shown big over the planet (and over the windows): its picture, how rare, what, and its odds. Read out by #live -->
 <div class="reveal" id="reveal" aria-hidden="true" hidden>
-  <div class="reveal-card glass">
-    <img class="pic reveal-pic" id="revealPic" alt="" width="160" height="160" decoding="async">
+  <div class="reveal-card">
+    <span class="reveal-burst">
+      <span class="glint glint-rays"></span><span class="glint glint-dust"></span>
+      <img class="pic reveal-pic" id="revealPic" alt="" width="224" height="224" decoding="async">
+      <span class="glint glint-ring"></span><span class="glint glint-ring is-late"></span><span class="glint glint-star is-a"></span><span class="glint glint-star is-b"></span><span class="glint glint-star is-c"></span>
+    </span>
     <p class="eyebrow"><i class="tier-dot"></i><span id="revealTier"></span></p>
     <p class="reveal-name" id="revealName"></p>
     <p class="reveal-odds" id="revealOdds"></p>

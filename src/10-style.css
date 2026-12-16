@@ -764,12 +764,47 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .roller-name{display:block;max-width:100%;min-height:1lh;font:var(--type-title);font-size:min(var(--t-title), 6.4cqw);font-stretch:var(--wide);text-transform:uppercase;white-space:nowrap}   /* a touch smaller on the smallest phones, so the longest name fits */
 .roller-name > span,.roller-tier > span{padding:calc(var(--u) * 4);margin:calc(var(--u) * -4)}   /* room inside their clip for the halo, so it fades out and no edge of it shows */
 .roller-name > span{display:block;overflow:hidden;text-overflow:ellipsis}
+.roller-name > span.is-odds{font:var(--type-value);font-size:min(var(--t-title), 6.4cqw);font-variant-numeric:tabular-nums}   /* as it rolls: the odds of each picture going by, written as odds are, at the name's size */
 .roller.is-landed .roller-name > span{animation:reel-land var(--slow) var(--ease-out)}
 .roller-tier{display:flex;align-items:center;justify-content:center;gap:calc(var(--u) * 2);max-width:100%;min-width:0;color:var(--ink)}   /* over the planet with nothing behind it: in ink, as the count is */
 .roller-tier > span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .roller-tier .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}
 .roller-tier b{flex:none;font-variant-numeric:tabular-nums}
 .roller-tier b:empty{display:none}
+/* the roll's other things (the shop's more rolls), small beside the rarest, dropping in one after another */
+.roller-more{position:absolute;left:100%;top:50%;translate:0 -50%;display:grid;grid-template-columns:repeat(2, auto);gap:var(--u);margin-left:calc(var(--u) * 2);pointer-events:none}   /* two a row, so four fit the smallest phones */
+.roller-more:empty{display:none}
+.roller-more .pic{width:min(calc(var(--u) * 7), calc((var(--reel-size) - var(--u)) / 2));height:auto;aspect-ratio:1;animation:pic-pop var(--slow) var(--ease-out) calc(var(--i) * var(--stagger)) backwards}   /* two rows of them as tall as the reel at most */
+.roller-more .pic.is-shiny{animation:pic-pop var(--slow) var(--ease-out) calc(var(--i) * var(--stagger)) backwards,pic-aura var(--idle) ease-in-out infinite alternate}
+.roller-more .pic.is-shiny.is-mythic{animation:pic-pop var(--slow) var(--ease-out) calc(var(--i) * var(--stagger)) backwards,pic-rainbow var(--idle) linear infinite}
+/* the rolls' light (ROLL_FX: drawn with Gemini, white light made into masks), in the colour of the tier of what it
+   rolled: a ring bursts out as anything lands; from Rare up (is-rare) rays turn behind it and stars twinkle round it,
+   from Epic up (is-epic) in glitter; Mythic in every colour. As it rolls, the rays spin in grey. The big reveal has
+   them all, bigger. With reduced motion they stand still, and no ring */
+.reel,.reveal-burst{position:relative;isolation:isolate}
+.reel ~ *,.reveal-burst ~ *{position:relative}          /* the words under it stay over its light */
+.reveal-burst{display:grid;place-items:center}
+.glint{position:absolute;inset:0;pointer-events:none;opacity:0;background:var(--tier, var(--tier-0));-webkit-mask:var(--glint) center / contain no-repeat;mask:var(--glint) center / contain no-repeat}
+.glint-rays,.glint-dust{                              /* behind the picture, rising from it: gone by its foot, where the words are (after .glint, so its fade wins) */
+  z-index:-1;
+  -webkit-mask:var(--glint) center / contain no-repeat,linear-gradient(#000 45%, transparent var(--glint-to));-webkit-mask-composite:source-in;
+  mask:var(--glint) center / contain no-repeat,linear-gradient(#000 45%, transparent var(--glint-to));mask-composite:intersect;
+}
+.is-mythic .glint{background:var(--tier-all)}
+.glint-rays{--glint:var(--glint-rays);--glint-to:70%;inset:-75%}
+.glint-dust{--glint:var(--glint-dust);--glint-to:76%;inset:-45%}
+.glint-ring{--glint:var(--glint-ring);inset:-15%}
+.glint-star{--glint:var(--glint-star);inset:auto;width:50%;height:50%}
+.glint-star.is-a{left:-22%;top:-12%}
+.glint-star.is-b{right:-26%;top:18%;--glint-wait:calc(var(--idle) / -3)}
+.glint-star.is-c{left:-30%;top:46%;width:36%;height:36%;--glint-wait:calc(var(--idle) / -1.5)}
+.roller.is-rolling .glint-rays{opacity:.3;background:var(--mute);animation:turn var(--loop) linear infinite}
+.roller.is-landed .glint-ring,.reveal .glint-ring{animation:glint-burst calc(var(--slow) * 2) var(--ease-out)}
+.roller.is-landed.is-rare .glint-rays,.reveal .glint-rays{opacity:.85;animation:glint-in var(--slow) var(--ease-out),turn calc(var(--idle) * 6) linear infinite}
+.roller.is-landed.is-rare .glint-star,.reveal .glint-star{opacity:1;animation:glint-twinkle var(--idle) ease-in-out var(--glint-wait, 0s) infinite}
+.roller.is-landed.is-epic .glint-dust,.reveal .glint-dust{opacity:.8;animation:glint-in var(--slow) var(--ease-out),glint-breathe var(--idle) ease-in-out infinite alternate}
+.reveal .glint-rays{inset:-110%;--glint-to:66%}
+.reveal .glint-ring{animation-duration:calc(var(--slow) * 3)}   /* a shockwave across the screen */
 .slot.is-tight .roller{display:none}                  /* no room while you pick the AI's reading of your drawing */
 /* a roll's picture: the thing alone; from Epic up an aura round it that breathes (the mythic's going through every
    colour); in the window's lists the aura stands still */
@@ -780,6 +815,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .rows .pic.is-shiny.is-mythic{filter:drop-shadow(0 0 var(--u) var(--glow-3))}
 /* what it rolled, over your car for a moment (the tag stands where the car is; the pill in it comes and goes) */
 .tag.is-roll{padding:0;border:0;background:none;z-index:3}
+.stage.is-revealing .tag:not(.is-roll){visibility:hidden}   /* a rare roll big over the planet: the cars' names step aside (what goes on your car still says so) */
 .roll-pop{
   display:flex;align-items:center;gap:var(--u);
   padding:var(--u) calc(var(--u) * 2);
@@ -816,43 +852,61 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .rows.is-dice .time .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}   /* how rare, by its odds */
 .rows.is-dice .is-unfound .pic{filter:contrast(0);opacity:var(--dim)}   /* not rolled yet: only its shadow */
 .dice-all{margin-top:calc(var(--u) * 3)}
-/* a rare roll, big over everything: its tier's light round a glass card, a flash for the rarest; it goes by itself */
+/* a rare roll, big over everything with no box: its tier's light round it, a flash as it lands; it goes by itself */
 .reveal{
   position:absolute;inset:0;z-index:8;
   display:grid;place-items:center;
   padding:var(--gutter);
   pointer-events:none;
-  color:var(--ink);
+  color:var(--ink);text-shadow:var(--halo);           /* no box behind the words: the halo the planet's words have */
 }
-.stage.is-night ~ .reveal{--ink:var(--ink-night);--mute:var(--mute-night);color-scheme:dark}   /* by night as the stage is */
-.reveal::before{                                      /* the flash, and the light that stays round the card */
+.stage.is-night ~ .reveal{--ink:var(--ink-night);--mute:var(--mute-night);--paper:var(--paper-night);color-scheme:dark}   /* by night as the stage is */
+.reveal::before{                                      /* the light that stays round it */
   content:"";position:absolute;inset:0;
   background:radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--tier) 55%, transparent), transparent 60%);
   animation:reveal-glow var(--reveal) ease forwards;
 }
 .reveal.is-mythic::before{background:radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--glow-3) 45%, transparent), color-mix(in oklab, var(--glow-1) 25%, transparent) 35%, transparent 65%)}
+.reveal::after{                                       /* as it lands, the whole screen in its light for a blink */
+  content:"";position:absolute;inset:0;
+  background:color-mix(in oklab, var(--tier), var(--paper) 55%);
+  opacity:0;animation:reveal-flash calc(var(--slow) * 1.5) var(--ease-out);
+}
+/* no box: the thing big over the planet, slamming down out of the flash into its rays, a shockwave going out (two for
+   Mythic), then floating there; its tier, name and odds rising in under it one after another */
 .reveal-card{
   position:relative;
   display:grid;justify-items:center;gap:calc(var(--u) * 2);
-  padding:calc(var(--u) * 5) calc(var(--u) * 6);
   text-align:center;
-  box-shadow:0 0 0 calc(var(--hair-w) * 2) var(--tier),0 0 calc(var(--u) * 10) var(--tier);
-  animation:reveal-in var(--reveal) var(--ease-out) forwards;
+  animation:reveal-in var(--reveal) ease forwards;
 }
-.reveal-card .eyebrow{display:flex;align-items:center;gap:calc(var(--u) * 2)}
-.reveal-pic{width:min(calc(var(--u) * 40), 44cqw);height:auto;aspect-ratio:1;animation:pic-in var(--reveal) var(--ease-out),pic-aura var(--idle) ease-in-out infinite alternate}
-.reveal.is-mythic .reveal-pic{animation:pic-in var(--reveal) var(--ease-out),pic-rainbow var(--idle) linear infinite}
+.reveal-burst{animation:reveal-slam calc(var(--slow) * 1.2) var(--ease-out) backwards}
+.reveal-card > p{animation:reveal-rise var(--slow) var(--ease-out) var(--slow) backwards}
+.reveal-card > p:nth-of-type(2){animation-delay:calc(var(--slow) + var(--stagger) * 2)}
+.reveal-card > p:nth-of-type(3){animation-delay:calc(var(--slow) + var(--stagger) * 4)}
+.reveal-card .eyebrow{display:flex;align-items:center;gap:calc(var(--u) * 2);color:var(--ink)}   /* over the planet with nothing behind it: in ink, as the roller's tier is */
+.reveal-pic{width:min(calc(var(--u) * 56), 62cqw);height:auto;aspect-ratio:1;animation:reveal-float var(--idle) ease-in-out calc(var(--slow) * 1.2) infinite alternate,pic-aura var(--idle) ease-in-out infinite alternate}
+.reveal.is-mythic .reveal-pic{animation:reveal-float var(--idle) ease-in-out calc(var(--slow) * 1.2) infinite alternate,pic-rainbow var(--idle) linear infinite}
+.glint-ring.is-late{display:none}
+.reveal.is-mythic .glint-ring.is-late{display:block;animation-delay:calc(var(--slow) * .75)}
 .reveal-name{margin:0;font:var(--type-name);font-size:min(var(--t-name), 9cqw);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;text-wrap:balance}
 .reveal-odds{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums}
 @keyframes roll-fill{from{--roll-k:0}to{--roll-k:1}}
 @keyframes pic-flick{from{translate:0 -30%;scale:.9;opacity:.4}}
+@keyframes glint-in{from{scale:.3;opacity:0}}
+@keyframes glint-burst{0%{scale:.3;opacity:1}100%{scale:1.9;opacity:0}}
+@keyframes glint-twinkle{0%,100%{scale:.5;opacity:.25}50%{scale:1;opacity:1}}
+@keyframes glint-breathe{from{scale:.9;opacity:.55}to{scale:1.05;opacity:.9}}
 @keyframes reel-land{0%{translate:0 70%;opacity:0}60%{translate:0 -10%;opacity:1}100%{translate:0 0}}
 @keyframes die-spin{0%{rotate:0deg}25%{rotate:-14deg}75%{rotate:14deg}100%{rotate:0deg}}
 @keyframes roll-land{0%{opacity:1;scale:1.25}12%{scale:1}80%{opacity:1}100%{opacity:0;translate:0 calc(var(--u) * -3)}}
-@keyframes reveal-in{0%{opacity:0;scale:.6}10%{opacity:1;scale:1.06}16%{scale:1}85%{opacity:1;scale:1}100%{opacity:0;scale:.96}}
+@keyframes reveal-in{0%,85%{opacity:1}100%{opacity:0;scale:1.04}}
+@keyframes reveal-flash{from{opacity:.85}to{opacity:0}}
+@keyframes reveal-slam{0%{opacity:0;scale:2.4;translate:0 -30%;filter:blur(calc(var(--u) * 2))}60%{opacity:1;scale:.94;translate:0 0;filter:blur(0)}80%{scale:1.03}100%{scale:1}}
+@keyframes reveal-rise{from{opacity:0;translate:0 calc(var(--u) * 4)}}
+@keyframes reveal-float{to{translate:0 calc(var(--u) * -2)}}
 @keyframes reveal-glow{0%{opacity:0}6%{opacity:1}85%{opacity:.7}100%{opacity:0}}
 @keyframes pic-pop{0%{scale:.4;rotate:-10deg;opacity:0}60%{scale:1.12;rotate:3deg;opacity:1}100%{scale:1;rotate:0deg}}
-@keyframes pic-in{0%{scale:.3;rotate:-14deg;opacity:0}12%{scale:1.12;rotate:4deg;opacity:1}20%{scale:1;rotate:0deg}}
 @keyframes pic-aura{from{filter:drop-shadow(0 0 var(--u) var(--tier))}to{filter:drop-shadow(0 0 calc(var(--u) * 3) var(--tier))}}
 @keyframes pic-rainbow{0%,100%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-1))}20%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-2))}40%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-3))}60%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-4))}80%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-5))}}
 

@@ -61,30 +61,37 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   pace they would be driven). It is kept for next time, and shared by every open tab of the game. While the game is
   being tested every player is given $100,000 once (`SHOP.start` in `src/30-base.js`; set it to 0 for the real game).
 - **The shop:** tap Shop on the planet's card (a dot on it means there is something you can pay for), or swipe to
-  the window beside the planet. Three parts, eight levels each, every level dearer than the last: the **engine** and
-  the **tyres** each make laps 5% quicker (the engine leans the car to sliding more, the tyres to less), the
-  **sponsor** pays 30% more a lap. With every engine and tyre level a lap takes under half the time; buying
-  everything takes about half an hour of laps. A price you cannot pay yet is plain grey; tapped, the part's line says
-  how much is missing. Both cars get the parts, so they still drift together, and the planet keeps them in view beside
-  the shop. The pictures of the parts were made with Gemini.
+  the window beside the planet. It sells upgrades for the dice only, every level dearer than the last: **Faster
+  rolls** (8 levels, each makes rolls come 12% sooner: from every 3 seconds down to about 1.1), **More rolls** (4
+  levels, one more roll at once each: up to 5 at once, the rarest of them counts) and **Luck** (8 levels, +0.5 luck on
+  every roll each: up to 5 times the luck). A price you cannot pay yet is plain grey; tapped, the upgrade's line says
+  how much is missing. The pictures of the upgrades (a stopwatch with a die, a stack of dice, a four-leaf clover) were
+  made with Gemini.
 - **The dice:** the roller, under the top bar, over the planet with nothing behind it, rolls by itself every 3 seconds
   while the cars drive. Each roll gives your car something, each with its picture and its odds, shown as "1 in 2,000":
-  one of 20 **cars** (hatchback, sedan, station wagon, minivan, pickup, SUV, sports coupe, roadster, off-roader, muscle
-  car, rally car, classic car, monster truck, supercar, touring racer, endurance racer, hypercar, formula racer, rocket
-  car, hover car; from 1 in 2 to 1 in 500,000, a lap pays 1.1 to 25 times as much), one of 6 **engines** or 5
+  one of 20 **cars**, from sports cars to supercars, hypercars and single-seaters (roadster, sports coupe, drift car,
+  grand tourer, track car, spider, supercar, V12 supercar, GT racer, track supercar, electric supercar, endurance
+  racer, hypercar, hybrid hypercar, speed hypercar, junior formula, classic F1, retro F1, concept racer and, the
+  rarest of all at 1 in 1,000,000, the F1 car; a lap pays 1.1 to 25 times as much), one of 6 **engines** or 5
   **tyres** (laps 1% to 22% quicker) or one of 5 **nitros** (every 15 to 40 seconds a burst of 25% to 80% more pace,
   with flames out of the back). The rarer, the better: Common, Uncommon, Rare, Epic, Legendary, Mythic. As it rolls,
-  the pictures of everything there is run through, slower and slower, for 1.3 seconds (with reduced motion: the die
-  stands there); then it lands on the picture of what it rolled, with its name, tier and odds; from Epic up its picture
-  has an aura in its tier's colour (Mythic: every colour). When the roll goes on your car, its picture and "… on your
-  car" show over the car for a moment. Your car on the planet keeps its shape and takes the rolled car's colour and its
+  the pictures of everything there is run through, slower and slower, for 1.3 seconds (less once rolls come faster;
+  with reduced motion: the die stands there), each with its odds where the name will be ("1 in 1,500"), with grey rays
+  spinning behind them; then it lands on the picture of what
+  it rolled, with its name, tier and odds, and a ring of light bursts out of it. From Rare up, rays in its tier's colour
+  turn slowly behind it and stars twinkle round it; from Epic up, glitter too, and its picture has an aura; Mythic in
+  every colour (the lights were drawn with Gemini; with reduced motion they stand still). With More rolls, the others of
+  the same roll show small beside it. When the roll goes on your car, its picture and "… on your car" show over the car
+  for a moment. Each car is its own 3D model on the planet: your car becomes the car you rolled, in its colour and its
   tier's finish (glossier and more metallic the rarer, a glow from Legendary up); a paint picked in Settings after that
-  wins until the dice give a better car. From 1 in 1,000 it is shown big over everything, in its tier's light. Your car
+  wins until the dice give a better car. From 1 in 1,000 it is shown big over everything, with no box: the screen
+  flashes in its tier's colour, its picture slams down into its turning rays and floats there, a shockwave goes out (two
+  for Mythic), and its tier, name and odds rise in under it; the cars' name tags step aside meanwhile. Your car
   keeps the rarest it has rolled for each slot, on its own. Every 10th roll is lucky (twice the luck). Lucky rolls are
   bought with money in the Dice window: 10 rolls at 3 times the luck ($600), 10 at 10 times ($5,000), 5 at 50 times
   ($40,000); the luckiest go first. A roll looks at the odds from the rarest down and takes the first that comes up
-  (with luck L, a "1 in N" comes up L times in N). With every shop part and the best of the dice the cars run at most
-  3.2 times the stock pace (4.5 in a nitro). Tap the roller for the Dice window: the last roll big, your luck and your
+  (with luck L, a "1 in N" comes up L times in N; the shop's Luck and a lucky roll multiply). With the best of the dice
+  the cars run at most 3.2 times the stock pace (4.5 in a nitro). Tap the roller for the Dice window: the last roll big, your luck and your
   rarest, Auto roll (off: tap the die in the window to roll), what is on your car, the lucky rolls, and every roll
   there is with its picture (found, or still a shadow and ?????). All of it is kept. The pictures of the dice and of
   every car and part were made with Gemini.
@@ -203,20 +210,26 @@ Training the AI drivers: the scripts and their results are in `train/` (`train/R
 
 The disasters' pictures are in `src/56-hztex.js` (small WebP images inside the page). They were made with Gemini's image
 model by `tools/hztex/gen.py` (its key is read from a header file kept out of the repo, and it stops itself before a
-set spending cap) and cut, keyed and tiled for the game by `tools/hztex/pack2.py`. The shop's three part pictures are
-in the same file (`SHOP_ART`): asked of Gemini by `tools/shopart/gen.py` (through the same guarded tool, one ledger and
-one cap) and cut out of their green backdrop by `tools/shopart/key.py`. The dice's three pictures (`DICE_ART`) were
+set spending cap) and cut, keyed and tiled for the game by `tools/hztex/pack2.py`. The shop's first pictures (an
+engine, a tyre, a sponsor's badge, from before the shop sold upgrades for the dice) were asked of Gemini by
+`tools/shopart/gen.py` (through the same guarded tool, one ledger and one cap) and cut out of their green backdrop by
+`tools/shopart/key.py`; the dice's engines and tyres grew out of them. The shop's three upgrade pictures, in the same
+file (`SHOP_ART`), were made with the cars, below. The dice's three pictures (`DICE_ART`) were
 made the same way, as one picture of three dice, by `tools/dice/gen.py`, and cut apart by `tools/dice/key.py`. The pictures of
-everything a roll gives (`DICE_PIC`, one for each thing in `DICE.items`) were made the same way: the twenty cars as two
-sheets of ten by `tools/dice/cars.py`, cut apart by `tools/dice/cars_key.py`; nine parts by `tools/dice/items.py`, and the
-rest made from those and the shop's pictures (a plainer engine and tyre, hot slicks, smaller and doubled nitro bottles) and
-all cut out by `tools/dice/items_key.py`.
+everything a roll gives (`DICE_PIC`, one for each thing in `DICE.items`) were made the same way: the twenty cars as three
+sheets by `tools/dice/cars.py` (with the shop's three upgrade pictures on the same sheets), cut apart by
+`tools/dice/cars_key.py` (it keys out the paper by its hue, so green and white cars keep their colour); nine parts by
+`tools/dice/items.py`, and the rest made from those and the earlier pictures (a plainer engine and tyre, hot slicks,
+smaller and doubled nitro bottles) and all cut out by `tools/dice/items_key.py`. The rolls' lights (`ROLL_FX`: rays, a
+star, a ring, glitter) were drawn by Gemini as white light on black by `tools/dice/fx.py` and made into masks the page
+tints in each tier's colour by `tools/dice/fx_key.py`. The 3D models of the twenty cars are `src/58-cars.js`: each is a
+few side profiles pushed out to the car's width (wheels where its axles are, its own wings, fins, canopies and lights).
 
 The dice's odds, what each thing does (and each car's colour), the lucky rolls, the tiers' finishes and the pace cap are
 `DICE` in `src/30-base.js`; the roller and its pictures, the rolls and the Dice window are `src/52-dice.js`. Like the shop's levels, the dice make the same drive happen in less time
 (the cars do not steer any differently), so the AI drives as well; the cap of 3.2 times the stock pace (4.5 in a nitro)
 keeps the page's script at about 1.2 ms a frame there (measured; about 1.3 ms at the stock pace).
 
-How the shop's numbers were chosen (`SHOP` in `src/30-base.js`): the AI driver was measured on eight planets with the
-cars made quicker in two ways. More engine alone barely helps on roads this twisty and makes it crash, so a level
-makes the whole drive quicker instead (the same line in less time), which it drives just as well at every level.
+The shop's upgrades (`SHOP` in `src/30-base.js`) change only the rolls: how often (`rollEvery`), how many at once
+(`rollsAtOnce`) and their luck (`luckNow`, in `src/50-state.js`). A save from before keeps its money; its old engine,
+tyre and sponsor levels are dropped.

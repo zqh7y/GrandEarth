@@ -28,11 +28,12 @@ const runKey = (p) => (p.drawn && drawing ? p.seed + '-' + drawing.reduce((h, [x
 const recordOf = (s) => { const r = records[s]; return r && r.km > 0 && r.gates >= 0 && PLACES[r.place - 1] ? r : null; };   // your best run on a planet, if you have run there
 const bestRunOf = (p) => { const r = recordOf(runKey(p)); return r && r.km > p.parKm ? r.km : p.parKm; };   // yours, or the fastest AI's par
 
-/* ---------- money: every lap your car drives on the first screen pays, and buys parts in the shop (SHOP) ---------- */
+/* ---------- money: every lap your car drives on the first screen pays, and buys roll upgrades in the shop (SHOP) ---------- */
 const keptMoney = () => { const m = Number(store.get('money', 0)); return Number.isFinite(m) && m > 0 ? Math.min(SHOP.most, Math.floor(m)) : 0; };
-function keptParts(o) {           // how many times each part has been bought, as kept
+const levelsOf = (k) => SHOP.parts[k].levels || SHOP.levels;
+function keptParts(o) {           // how many times each upgrade has been bought, as kept
   const kept = store.get('parts', null);
-  for (const k in SHOP.parts) o[k] = kept && Number.isInteger(kept[k]) ? clamp(kept[k], 0, SHOP.levels) : 0;
+  for (const k in SHOP.parts) o[k] = kept && Number.isInteger(kept[k]) ? clamp(kept[k], 0, levelsOf(k)) : 0;
   return o;
 }
 let money = keptMoney();
@@ -43,7 +44,7 @@ if (store.get('given', 0) !== SHOP.start) {   // the testers' money, once (again
   store.set('given', SHOP.start);
 }
 let lastLap = null;               // your car's last lap: { key: the road it was on, secs }
-const priceOf = (k) => (parts[k] >= SHOP.levels ? null : roundPrice(SHOP.parts[k].cost * Math.pow(SHOP.parts[k].grow, parts[k])));   // the next level's; none once it has them all
+const priceOf = (k) => (parts[k] >= levelsOf(k) ? null : roundPrice(SHOP.parts[k].cost * Math.pow(SHOP.parts[k].grow, parts[k])));   // the next level's; none once it has them all
 const lapKm = () => planet.lengthKm / planet.kmPerUnit / METRE_PR / 1000;   // the road's length at the size of the cars and the houses on it (the planet's own kilometres are bigger: its name for its size)
 
 /* ---------- the dice (DICE): what they have rolled, kept, and what it does to your car ---------- */
@@ -65,13 +66,16 @@ const wornOf = (slot) => RAREST.find((it) => it.slot === slot && dice.found[it.i
 const tierOf = (n) => DICE.tiers.reduce((t, x, i) => (n >= x.n ? i : t), 0);
 const packNow = () => { let b = -1; DICE.packs.forEach((p, i) => { if (dice.packs[i] > 0 && (b < 0 || p.luck > DICE.packs[b].luck)) b = i; }); return b; };   // the bought roll the next roll uses
 const luckyNext = () => (dice.rolls + 1) % DICE.lucky === 0;
-const luckNow = () => { const b = packNow(); return (b < 0 ? 1 : DICE.packs[b].luck) * (luckyNext() ? DICE.luckyGain : 1); };
+const luckNow = () => { const b = packNow(); return (1 + SHOP.parts.luck.step * parts.luck) * (b < 0 ? 1 : DICE.packs[b].luck) * (luckyNext() ? DICE.luckyGain : 1); };
+const rollEvery = () => DICE.every * Math.pow(SHOP.parts.faster.step, parts.faster);   // seconds from one roll to the next
+const rollSpin = () => Math.min(DICE.spin, rollEvery() * 0.45);                       // of them, spinning
+const rollsAtOnce = () => 1 + parts.more;
 const carPay = () => { const w = wornOf('car'); return w ? w.pay : 1; };
 const diceSpeed = () => { const e = wornOf('engine'), t = wornOf('tyres'); return (1 + (e ? e.speed : 0)) * (1 + (t ? t.speed : 0)); };
-const lapPay = () => Math.max(1, Math.round(SHOP.perKm * lapKm() * Math.pow(SHOP.gain, parts.sponsor) * carPay()));
-function tuneOf() {              // for the first screen's cars (the view's tune): the shop's levels and the dice's engine, tyres and nitro
+const lapPay = () => Math.max(1, Math.round(SHOP.perKm * lapKm() * carPay()));
+function tuneOf() {              // for the first screen's cars (the view's tune): the dice's engine, tyres and nitro
   const n = wornOf('nitro');
-  return { tempo: Math.min(DICE.cap, Math.pow(SHOP.tempo, parts.engine + parts.tyres) * diceSpeed()), top: SHOP.top + SHOP.lean * (parts.engine - parts.tyres),
+  return { tempo: Math.min(DICE.cap, diceSpeed()), top: SHOP.top,
     nitro: n ? { every: n.every, secs: n.secs, gain: n.gain } : null, burst: DICE.burst };
 }
 
@@ -108,11 +112,11 @@ function renderInfo() {
   showMoney();                   // a lap pays by this planet's road
 }
 // Your money, on the planet's card and in the shop: what there is, what a lap pays here, your last lap, and each
-// part's level and price. A price you cannot pay yet is dimmed, and says how much is missing when tapped.
+// upgrade's level and price. A price you cannot pay yet is dimmed, and says how much is missing when tapped.
 const purseSum = $('#purseSum'), purseRate = $('#purseRate'), shopDot = $('#shopDot'), shopOpen = $('#shopOpen');
 const shopRows = {};
 let shortTimer = 0, shortK = null;
-function makeShop() {            // the shop's rows, one for each part: its picture, name, level and what it does, and its price to tap
+function makeShop() {            // the shop's rows, one for each upgrade: its picture, name, level and what it does, and its price to tap
   for (const k in SHOP.parts) {
     const def = SHOP.parts[k], li = make('li'), art = make('img', 'part'), who = make('div', 'who'), name = make('strong', null, def.name);
     const level = make('span', 'badge'), note = make('span', null, def.note), btn = make('button', 'chip-btn is-text');
@@ -140,14 +144,14 @@ function showMoney() {
   $('#shopLap').textContent = lastLap && lastLap.key === runKey(planet) && !idle ? formatLeft(lastLap.secs) : '-:--.-';
   for (const k in shopRows) {
     const row = shopRows[k], def = SHOP.parts[k], price = priceOf(k), short = price == null || money < price;
-    row.level.textContent = parts[k] + '/' + SHOP.levels;
+    row.level.textContent = parts[k] + '/' + levelsOf(k);
     row.btn.textContent = price == null ? 'Max' : formatCash(price);
     if (short) row.btn.setAttribute('aria-disabled', 'true'); else row.btn.removeAttribute('aria-disabled');
-    row.btn.setAttribute('aria-label', def.name + ', level ' + parts[k] + ' of ' + SHOP.levels + '. ' + (price == null ? 'It has every level.' : 'Next level for ' + formatCash(price) + (short ? ': you need ' + formatCash(price - money) + ' more.' : '.')));
+    row.btn.setAttribute('aria-label', def.name + ', level ' + parts[k] + ' of ' + levelsOf(k) + '. ' + (price == null ? 'It has every level.' : 'Next level for ' + formatCash(price) + (short ? ': you need ' + formatCash(price - money) + ' more.' : '.')));
     if (!short) can = true;
   }
   shopDot.hidden = !can;         // a dot on the Shop button: there is something you can pay for
-  shopOpen.setAttribute('aria-label', can ? 'Shop. You can pay for a part.' : 'Shop');
+  shopOpen.setAttribute('aria-label', can ? 'Shop. You can pay for an upgrade.' : 'Shop');
   showDice();                    // and the dice's window: the money, and the lucky rolls you can pay for
 }
 function onLap(secs) {           // your car has driven a whole lap on the first screen (the view tells)
@@ -164,7 +168,7 @@ function onLap(secs) {           // your car has driven a whole lap on the first
 function buyPart(k) {
   const def = SHOP.parts[k], price = priceOf(k);
   if (price == null) return;
-  if (money < price) {           // short of it: the part's line says how much is missing, for a moment (a message up on the planet's screen would be out of sight here)
+  if (money < price) {           // short of it: the upgrade's line says how much is missing, for a moment (a message up on the planet's screen would be out of sight here)
     const need = formatCash(price - money), note = shopRows[k].note;
     shortNote();
     note.style.minHeight = note.offsetHeight + 'px';   // the row keeps its height as the words change
@@ -172,7 +176,7 @@ function buyPart(k) {
     note.classList.add('is-short');
     shortK = k;
     shortTimer = setTimeout(shortNote, 1800);
-    live.textContent = 'You need ' + need + ' more for the ' + def.name.toLowerCase() + '.';
+    live.textContent = 'You need ' + need + ' more for the next level of ' + def.name + '.';
     blip(300, 0.08);
     return;
   }
@@ -180,13 +184,13 @@ function buyPart(k) {
   parts[k]++;
   store.set('money', money);
   store.set('parts', parts);
-  if (view) view.tune(tuneOf());
   showMoney();
-  live.textContent = def.name + ' is now level ' + parts[k] + ' of ' + SHOP.levels + '. ' + def.note;
+  if (k === 'faster') { rollReady = Math.min(rollReady, performance.now() + (rollEvery() - rollSpin()) * 1000); ringFill(); }   // the next roll comes sooner
+  live.textContent = def.name + ' is now level ' + parts[k] + ' of ' + levelsOf(k) + '. ' + def.note;
   blip(660, 0.07);
   setTimeout(() => tone(990, 0.12, 0.05), 90);
 }
-function shortNote() {           // the part's own words back, after how much was missing
+function shortNote() {           // the upgrade's own words back, after how much was missing
   clearTimeout(shortTimer);
   if (shortK == null) return;
   const note = shopRows[shortK].note;
@@ -195,12 +199,11 @@ function shortNote() {           // the part's own words back, after how much wa
   note.style.minHeight = '';
   shortK = null;
 }
-// Another tab of the game paid or bought: take its money and parts, so neither tab undoes the other's.
+// Another tab of the game paid or bought: take its money and upgrades, so neither tab undoes the other's.
 addEventListener('storage', (e) => {
   if (e.key !== 'pebblegp.money' && e.key !== 'pebblegp.parts') return;
   money = keptMoney();
   keptParts(parts);
-  if (view) view.tune(tuneOf());
   showMoney();
 });
 function applyPaint() {

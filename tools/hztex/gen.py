@@ -9,7 +9,7 @@ MODEL = os.environ.get('MODEL', 'gemini-2.5-flash-image')
 # Spending guard: every request that could make an image is counted BEFORE it is sent (and only taken back when Google
 # answers with a plain error, which is not billed). Each is priced at the dearer Gemini image rate, so the cap holds
 # even if the cheaper model is not the one that answers. Hard stop at CAP_USD.
-PRICE_USD, CAP_USD = 0.07, 2.80
+PRICE_USD, CAP_USD = 0.07, 2.94   # the owner's limit is $3: 42 pictures at the dearer rate is $2.94
 LEDGER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ledger.json')
 def ledger():
     return json.load(open(LEDGER)) if os.path.exists(LEDGER) else {'sent': 0, 'refunded': 0}

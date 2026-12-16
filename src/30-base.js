@@ -262,20 +262,17 @@ const AI_NET = [
 // past `smoke` of slide; driven in steps of `step` seconds, a puff every `puff`.
 const TANDEM = { gap: 0.09, near: 0.07, pull: 1.4, most: 0.1, wait: 4, ease: 0.4, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
 // The shop. Every lap your car drives on the first screen pays `perKm` dollars a kilometre of road (at the size of the
-// cars on it: a lap is most of a kilometre); the money buys the
-// parts, each up to `levels` times, the first for `cost`, each next one `grow` times dearer (rounded to a round price).
-// A level of the engine or of the tyres makes the whole drive `tempo` times as quick (the same line in less time: the
-// AI drives it just as well), and leans the car by `lean`: the engine to more top speed and pull than the tyres are
-// matched to (it slides more), the tyres to less (it slides less), from `top` (a share of the show's top speed) with
-// none of either. A level of the sponsor pays `gain` times as much a lap. Measured on eight planets (shop/duel.js):
-// with every part bought a lap takes under half the time, and the car is put back on the road no more often.
+// cars on it: a lap is most of a kilometre); the money buys upgrades to the dice's rolls, each up to its `levels` times
+// (`levels` here, unless its own), the first for `cost`, each next one `grow` times dearer (rounded to a round price):
+// faster rolls (each level a roll comes `step` times as soon), more rolls at once (each level one more thing on every
+// roll: all are kept, the rarest is shown), more luck (each level `step` more). The show runs at `top` of its top speed.
 const SHOP = {
-  perKm: 100, levels: 8, tempo: 1.05, lean: 0.005, top: 0.95, gain: 1.3, most: 999e12,   // most: as much money as it keeps ($999T, the last figure it can write)
+  perKm: 100, levels: 8, top: 0.95, most: 999e12,   // most: as much money as it keeps ($999T, the last figure it can write)
   start: 100000,                  // while the game is tested: money given once to every player, new or not (0 for the real game)
   parts: {
-    engine: { name: 'Engine', note: 'Laps 5% quicker. It slides more.', cost: 60, grow: 1.6 },
-    tyres: { name: 'Tyres', note: 'Laps 5% quicker. It slides less.', cost: 70, grow: 1.6 },
-    sponsor: { name: 'Sponsor', note: '30% more money a lap.', cost: 90, grow: 1.8 }
+    faster: { name: 'Faster rolls', note: 'Rolls come 12% sooner.', cost: 150, grow: 1.9, step: 0.88 },
+    more: { name: 'More rolls', note: 'One more roll at once.', cost: 500, grow: 3, levels: 4 },
+    luck: { name: 'Luck', note: '+0.5 luck on every roll.', cost: 300, grow: 2.1, step: 0.5 }
   }
 };
 // The dice. A die rolls by itself every `every` seconds (or at a tap, as often), showing its spin for `spin` of them,
@@ -295,26 +292,26 @@ const DICE = {
   slots: { car: 'Car', engine: 'Engine', tyres: 'Tyres', nitro: 'Nitro' },
   finish: [{ rough: 0.5, metal: 0 }, { rough: 0.4, metal: 0 }, { rough: 0.3, metal: 0.1 }, { rough: 0.2, metal: 0.25 }, { rough: 0.15, metal: 0.4, glow: 0.08 }, { rough: 0.1, metal: 0.5, glow: 0.2 }],
   items: [
-    { id: 'hatch', slot: 'car', name: 'Hatchback', n: 2, pay: 1.1, hex: '#f2c230' },
-    { id: 'sedan', slot: 'car', name: 'Sedan', n: 3, pay: 1.15, hex: '#5cb8d6' },
-    { id: 'wagon', slot: 'car', name: 'Station wagon', n: 5, pay: 1.2, hex: '#9c6b42' },
-    { id: 'minivan', slot: 'car', name: 'Minivan', n: 8, pay: 1.25, hex: '#d6d8da' },
-    { id: 'pickup', slot: 'car', name: 'Pickup', n: 12, pay: 1.35, hex: '#e03a2c' },
-    { id: 'suv', slot: 'car', name: 'SUV', n: 20, pay: 1.45, hex: '#24356b' },
-    { id: 'coupe', slot: 'car', name: 'Sports coupe', n: 35, pay: 1.55, hex: '#ff6a2a' },
-    { id: 'roadster', slot: 'car', name: 'Roadster', n: 50, pay: 1.65, hex: '#f27aa0' },
-    { id: 'offroad', slot: 'car', name: 'Off-roader', n: 75, pay: 1.8, hex: '#d9c49a' },
-    { id: 'muscle', slot: 'car', name: 'Muscle car', n: 120, pay: 2, hex: '#1c1d21' },
-    { id: 'rally', slot: 'car', name: 'Rally car', n: 250, pay: 2.3, hex: '#f2f3f5' },
-    { id: 'classic', slot: 'car', name: 'Classic car', n: 400, pay: 2.6, hex: '#efe4c4' },
-    { id: 'monster', slot: 'car', name: 'Monster truck', n: 700, pay: 3, hex: '#7d5ad6' },
-    { id: 'supercar', slot: 'car', name: 'Supercar', n: 1500, pay: 4, hex: '#ff9a2a' },
-    { id: 'touring', slot: 'car', name: 'Touring racer', n: 3000, pay: 5, hex: '#2a55c8' },
-    { id: 'lemans', slot: 'car', name: 'Endurance racer', n: 6000, pay: 6.5, hex: '#e22a2a' },
-    { id: 'hypercar', slot: 'car', name: 'Hypercar', n: 15000, pay: 9, hex: '#24262c' },
-    { id: 'formula', slot: 'car', name: 'Formula racer', n: 40000, pay: 12, hex: '#d61f26' },
-    { id: 'jetcar', slot: 'car', name: 'Rocket car', n: 150000, pay: 16, hex: '#c9ced6' },
-    { id: 'hover', slot: 'car', name: 'Hover car', n: 500000, pay: 25, hex: '#f2f5f8' },
+    { id: 'roadster', slot: 'car', name: 'Roadster', n: 2, pay: 1.1, hex: '#f27aa0' },
+    { id: 'coupe', slot: 'car', name: 'Sports coupe', n: 4, pay: 1.15, hex: '#ff7a2a' },
+    { id: 'drift', slot: 'car', name: 'Drift car', n: 7, pay: 1.2, hex: '#f2c230' },
+    { id: 'gt', slot: 'car', name: 'Grand tourer', n: 12, pay: 1.3, hex: '#24356b' },
+    { id: 'track', slot: 'car', name: 'Track car', n: 20, pay: 1.4, hex: '#5cc8d6' },
+    { id: 'spider', slot: 'car', name: 'Spider', n: 35, pay: 1.5, hex: '#9a6ad6' },
+    { id: 'supercar', slot: 'car', name: 'Supercar', n: 60, pay: 1.65, hex: '#9be22a' },
+    { id: 'v12', slot: 'car', name: 'V12 supercar', n: 100, pay: 1.8, hex: '#1f5e3c' },
+    { id: 'gtracer', slot: 'car', name: 'GT racer', n: 180, pay: 2, hex: '#2a5fc0' },
+    { id: 'aero', slot: 'car', name: 'Track supercar', n: 300, pay: 2.3, hex: '#a3195b' },
+    { id: 'electric', slot: 'car', name: 'Electric supercar', n: 500, pay: 2.6, hex: '#2fa395' },
+    { id: 'lemans', slot: 'car', name: 'Endurance racer', n: 900, pay: 3, hex: '#f2f3f5' },
+    { id: 'hypercar', slot: 'car', name: 'Hypercar', n: 1500, pay: 4, hex: '#24262c' },
+    { id: 'hybrid', slot: 'car', name: 'Hybrid hypercar', n: 3000, pay: 5, hex: '#c46a32' },
+    { id: 'longtail', slot: 'car', name: 'Speed hypercar', n: 6000, pay: 6.5, hex: '#cdb47a' },
+    { id: 'junior', slot: 'car', name: 'Junior formula', n: 12000, pay: 8, hex: '#7fdcae' },
+    { id: 'classicf1', slot: 'car', name: 'Classic F1', n: 25000, pay: 10, hex: '#efe8c8' },
+    { id: 'retrof1', slot: 'car', name: 'Retro F1', n: 60000, pay: 13, hex: '#7a1630' },
+    { id: 'concept', slot: 'car', name: 'Concept racer', n: 250000, pay: 18, hex: '#c9ced6' },
+    { id: 'formula', slot: 'car', name: 'F1 car', n: 1000000, pay: 25, hex: '#e0301e' },
     { id: 'tuned', slot: 'engine', name: 'Tuned engine', n: 3, speed: 0.01 },
     { id: 'sport', slot: 'engine', name: 'Sport engine', n: 20, speed: 0.03 },
     { id: 'race', slot: 'engine', name: 'Race engine', n: 150, speed: 0.06 },
@@ -460,7 +457,7 @@ const SCENE = {
   floorShadow: '21,23,27',
   road: '#2a2e36', kerb: '#f4f1ea', kerbStripe: '#e5483a', roadLine: '#ffffff', gate: '#ffffff',
   cloud: '#ffffff',
-  carDark: '#1c1e23', carGlass: '#2a3240', hub: '#d9dde3', lamp: '#fff3c4', tail: '#ff3b30', rivalCar: '#ffffff',
+  carDark: '#1c1e23', carGlass: '#2a3240', hub: '#d9dde3', lamp: '#fff3c4', tail: '#ff3b30', rivalCar: '#ffffff', carTrim: '#f4f5f7', neon: '#7fe9ff',
   foam: '#ffffff', sail: '#ffffff', window: '#4a6282', door: '#7a5238',
   bridge: '#f1ece0', pier: '#cfc7b6', tunnel: '#2f333b', portal: '#e6dfd0', canyonWarm: '#c99a6b', pad: '#ffd23f', bird: '#3a3e46',
   skid: '#202227',

@@ -1,7 +1,7 @@
   const globe = new T3.Group();       // everything the player spins
   scene.add(globe);
   scene.add(sun.target);
-  const playerCar = makeCar(mat.player, 'coupe'), aiCar = makeCar(mat.rival, 'saloon');   // yours the coupe, the AI's the saloon
+  const playerCar = makeCar(mat.player, 'rotary'), aiCar = makeCar(mat.rival, 'saloon');   // yours the rotary coupe (till the dice give you a car), the AI's the saloon
   const rivalCars = [aiCar, makeCar(mat.rival, 'saloon'), makeCar(mat.rival, 'saloon')];
   // Your car as the dice have made it (the rarest car rolled): its colour, how rough and how metal its paint is, the
   // light it gives off (`glow` of its colour); with none rolled, the paint you chose. With no light round it to mirror,
@@ -3138,7 +3138,7 @@
   // The first screen's show: your car and the AI's drift in tandem, as at a drift event: the lead drives its own line
   // and the chase follows it close behind (yours starts ahead, on its place on the grid). Both are driven by the AI, in
   // the cars of a race: the same tyres, the same walls, and they knock into each other; both leave smoke and marks.
-  // The shop's tuning (SHOP, tuneOf): both cars live `tempo` times as fast as the car the AI learned to drive, the same
+  // The dice's tuning (tuneOf): both cars live `tempo` times as fast as the car the AI learned to drive, the same
   // drive on the same line in less time (so that much more speed, and its square more grip, pull and braking: it
   // drives them just as well); `top` a little more or less top speed and pull than those tyres are matched to. A lap
   // of yours is told to the page (onLap, with the seconds it took) once it has gone the whole way round: the first
@@ -3147,13 +3147,13 @@
   // The dice's nitro (tune.nitro): every `every` seconds of the show, `secs` of it at `gain` times the pace (at most
   // tune.burst), eased in and out over NITRO.ease s, with flames out of your car's back while it lasts. now: the pace
   // the show runs at this moment.
-  const NITRO = { ease: 0.35, flicker: 0.35, len: 0.045, wide: 0.005, at: [0.0115, 0.0135, -0.0595] };
+  const NITRO = { ease: 0.35, flicker: 0.35, len: 0.045, wide: 0.005 };   // (where the flames come out is each car's own: its exhaust)
   const nitro = { t: 0, left: 0, k: 0 };
   const nitroFx = (() => {
     const g = new T3.Group(), add = (hex, w, l, op) => {
       const m = new T3.MeshBasicMaterial({ color: col(hex), transparent: true, opacity: op, depthWrite: false, blending: T3.AdditiveBlending });
       const cone = new T3.ConeGeometry(w, l, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -l / 2);   // its point out behind
-      [1, -1].forEach((sd) => { const f = new T3.Mesh(cone, m); f.position.set(sd * NITRO.at[0], NITRO.at[1], NITRO.at[2]); f.renderOrder = 3; g.add(f); });
+      [1, -1].forEach((sd) => { const f = new T3.Mesh(cone, m); f.userData.side = sd; f.renderOrder = 3; g.add(f); });
     };
     add('#ff7a1f', NITRO.wide, NITRO.len, 0.8);               // the flame
     add('#9fdcff', NITRO.wide * 0.55, NITRO.len * 0.6, 0.95); // its hot blue core
@@ -3161,6 +3161,13 @@
     playerCar.children[0].add(g);                              // in the car's own frame, at its size
     return g;
   })();
+  // Your car as the car the dice gave you (none: the rotary coupe), its nitro flames out of that car's exhausts.
+  function setModel(kind) {
+    dressCar(playerCar, kind);
+    const at = playerCar.userData.exhaust;
+    for (const f of nitroFx.children) f.position.set(f.userData.side * at[0], at[1], at[2]);
+  }
+  setModel('rotary');
   function nitroStep(dt) {          // gives the pace for this step of the show
     const n = tune.nitro;
     if (!n) { nitro.left = 0; nitro.k = Math.max(0, nitro.k - dt / NITRO.ease); }
@@ -4673,7 +4680,8 @@
     tune(t) { tune.tempo = tune.now = t.tempo; tune.top = t.top; tune.nitro = t.nitro || null; tune.burst = t.burst || t.tempo; },
     nitro() { return { on: nitro.left > 0, k: +nitro.k.toFixed(2), t: +nitro.t.toFixed(1), now: +tune.now.toFixed(3), flames: nitroFx.visible }; },   // for tests
     nitroNow() { if (tune.nitro) nitro.t = tune.nitro.every; },   // for tests: the next burst now
-    setFinish(l) { look = l; dressPlayer(); },   // the car the dice gave you: { hex, rough, metal, glow }, or none
+    setFinish(l) { look = l; setModel(l && l.kind ? l.kind : 'rotary'); dressPlayer(); },   // the car the dice gave you: { kind, hex, rough, metal, glow }, or none
+    model() { return { kind: playerCar.userData.kind, exhaust: playerCar.userData.exhaust, wheels: playerCar.userData.made.length - 1 }; },   // for tests
     rollTag(on) { rollOn = !!on; },   // the shop's tuning of the show's cars
     lapShare() { return !cur || !car.me ? 0 : reduceMotion.matches ? clamp(car.rest || 0, 0, 1) : clamp((car.me.dist - car.paidAt) / cur.L, 0, 1); },   // how far round its lap your car is
     air() { return movers.filter((m) => m.plane).map((m) => { const p = v3(m.plane.at).applyQuaternion(m.obj.quaternion); return { kind: m.plane.kind, speed: m.plane.speed, alt: m.plane.alt, at: [p.x, p.y, p.z], t: seaTime.value }; }); },   // where the planes are now, and the world's clock, for tests

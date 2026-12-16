@@ -327,6 +327,9 @@ function initView() {
     dark: std(SCENE.carDark, { roughness: 0.6 }),
     glass: std(SCENE.carGlass, { roughness: 0.2 }),
     hub: std(SCENE.hub, { roughness: 0.5 }),
+    trim: std(SCENE.carTrim, { roughness: 0.5 }),                                   // the dice's cars: white stripes and numbers,
+    accent: std(SCENE.vermilion, { roughness: 0.5 }),                               // red ones,
+    neon: new T3.MeshBasicMaterial({ color: col(SCENE.neon) }),                     // and cyan lights
     lamp: new T3.MeshBasicMaterial({ color: col(SCENE.lamp) }),
     tail: new T3.MeshBasicMaterial({ color: col(SCENE.tail) }),
     sail: std(SCENE.sail, { vertexColors: true }),
@@ -1024,7 +1027,7 @@ function initView() {
   const carGeo = {
     wheel: new T3.CylinderGeometry(0.0125, 0.0125, 0.011, 14).rotateZ(Math.PI / 2),
     hub: new T3.CylinderGeometry(0.006, 0.006, 0.0125, 10).rotateZ(Math.PI / 2),
-    coupe: {
+    rotary: {
       paint: one([
         slab([[-0.057, 0.01], [0.055, 0.01], [0.059, 0.0145], [0.057, 0.0195], [0.045, 0.0232], [0.03, 0.0248], [0.006, 0.0265], [-0.03, 0.0276], [-0.048, 0.0286], [-0.056, 0.0296], [-0.059, 0.024], [-0.058, 0.014]], 0.05, 0.005),
         ...both((sd) => slab([[0.018, 0.02], [0.054, 0.02], [0.052, 0.0242], [0.036, 0.0268], [0.022, 0.0266]], 0.012, 0.003).translate(sd * 0.019, 0, 0)),   // the front wings, over the wheels
@@ -1059,7 +1062,7 @@ function initView() {
       wheels: [0.037, -0.039], track: 0.0235
     }
   };
-  // The coupe's lamps: up where it is dark (the sun this low over the car, as a share of the way round), how long they
+  // The rotary's lamps: up where it is dark (the sun this low over the car, as a share of the way round), how long they
   // take to go up or down (seconds), and how far they turn up (radians)
   const POP = { dark: 0.04, secs: 0.5, turn: 1.45 };
   // Headlights on the road ahead, only where it is night: a fan of light that bends down with the planet.
@@ -1085,45 +1088,74 @@ function initView() {
       ' float a = across * along * nightHere * 0.5; if (a < 0.003) discard; gl_FragColor = vec4(uBeam * a, 1.0); }',
     ...GLOW
   });
-  // A car: the body rolls and pitches on its springs over the wheels; the front wheels steer. kind: 'coupe' or 'saloon'.
+  // The dice's twenty cars (carModels, 58-cars.js), each made into one shape per material the first time it is worn.
+  const DICE_CARS = carModels({ T3, box, slab, lens, both, ball }), WHEEL = { r: 0.0125, w: 0.011 };
+  const carMats = () => ({ dark: mat.dark, glass: mat.glass, lamp: mat.lamp, tail: mat.tail, chrome: mat.hub, chromeHub: mat.hub, trim: mat.trim, accent: mat.accent, neon: mat.neon });
+  function carKind(kind) {
+    if (!carGeo[kind] && DICE_CARS[kind]) {
+      const K = DICE_CARS[kind](), out = { axles: K.axles, exhaust: K.exhaust, mats: {} };
+      for (const k of ['paint', ...Object.keys(carMats())]) if (K[k] && K[k].length) out[k] = one(K[k]);
+      for (const k in K.colors || {}) out.mats[k] = std(K.colors[k], { roughness: 0.35, metalness: 0.6 });   // its own trim or accent
+      carGeo[kind] = out;
+    }
+    return carGeo[kind] || carGeo.rotary;
+  }
+  const wheelGeo = {};
+  function wheelOf(r, w) {                         // a wheel and its hub, of a size (made once)
+    const k = r + ':' + w;
+    if (!wheelGeo[k]) wheelGeo[k] = r === WHEEL.r && w === WHEEL.w ? [carGeo.wheel, carGeo.hub]
+      : [new T3.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2), new T3.CylinderGeometry(r * 0.48, r * 0.48, w + 0.0015, 10).rotateZ(Math.PI / 2)];
+    return wheelGeo[k];
+  }
+  // A car: the body rolls and pitches on its springs over the wheels; the front wheels steer. kind: 'rotary' (yours, till
+  // the dice give you a car), 'saloon' (the AI's), or one of the dice's cars (their ids in DICE.items).
   const CG = 0.018;                                // the height the body rolls and pitches about
+  const NITRO_AT = [0.0115, 0.0135, -0.0595];      // where the rotary's and the saloon's nitro flames come out
   function makeCar(bodyMat, kind) {
-    const K = carGeo[kind], car = new T3.Group(), g = new T3.Group(), body = new T3.Group(), shell = new T3.Group();
+    const car = new T3.Group(), g = new T3.Group();
     g.scale.setScalar(0.86);                       // leaves room in the lane on both sides
-    car.add(g); g.add(body); body.add(shell);
+    car.add(g);
+    const beam = new T3.Mesh(beamGeo, beamMat);
+    beam.renderOrder = 2; beam.frustumCulled = false;
+    g.add(beam);
+    car.userData = { g, bodyMat, made: [], body: null, front: [], pops: [], tilt: 0, pop: 0, popAt: 0, roll: 0, pitch: 0, steer: 0 };
+    dressCar(car, kind);
+    return car;
+  }
+  // Make a car another kind of car (its springs, lamps and beams carry on as they were).
+  function dressCar(car, kind) {
+    const u = car.userData, K = carKind(kind), g = u.g, M = Object.assign(carMats(), K.mats);
+    if (u.kind === kind) return;
+    for (const o of u.made) g.remove(o);
+    const body = new T3.Group(), shell = new T3.Group();
     body.position.y = CG; shell.position.y = -CG;
+    body.add(shell); g.add(body);
     const part = (shape, m, x = 0, y = 0, z = 0, into = shell) => { const mesh = shadowed(new T3.Mesh(shape, m)); mesh.position.set(x, y, z); into.add(mesh); return mesh; };
-    part(K.paint, bodyMat);
-    part(K.dark, mat.dark);
-    part(K.glass, mat.glass);
-    part(K.lamp, mat.lamp);
-    part(K.tail, mat.tail);
-    if (K.chrome) part(K.chrome, mat.hub);
-    const front = [], pops = [];
+    part(K.paint, u.bodyMat);
+    for (const k in M) if (K[k]) part(K[k], M[k]);
+    const made = [body], front = [], pops = [];
+    const axles = K.axles || K.wheels.map((z) => [z, WHEEL.r, WHEEL.w, K.track]);
     [1, -1].forEach((side) => {
       if (K.pop) {                                 // a lamp that lies flat in the bonnet, its glass underneath, and turns up on its back edge
         const hinge = new T3.Group();
         hinge.position.set(side * K.pop.at[0], K.pop.at[1], K.pop.at[2]);
         hinge.rotation.x = K.pop.tilt;              // down the bonnet's slope
         shell.add(hinge);
-        part(K.pop.lid, bodyMat, 0, 0, 0, hinge);
+        part(K.pop.lid, u.bodyMat, 0, 0, 0, hinge);
         part(K.pop.lamp, mat.lamp, 0, 0, 0, hinge);
         pops.push(hinge);
       }
-      K.wheels.forEach((z) => {
-        const hub = new T3.Group();
-        hub.position.set(side * K.track, 0.0125, z);
+      axles.forEach(([z, r, w, track]) => {
+        const hub = new T3.Group(), [wg, hg] = wheelOf(r, w);
+        hub.position.set(side * track, r, z);
         g.add(hub);
-        part(carGeo.wheel, mat.dark, 0, 0, 0, hub);
-        part(carGeo.hub, mat.hub, side * 0.0006, 0, 0, hub);
+        part(wg, mat.dark, 0, 0, 0, hub);
+        part(hg, mat.hub, side * 0.0006, 0, 0, hub);
+        made.push(hub);
         if (z > 0) front.push(hub);
       });
     });
-    const beam = new T3.Mesh(beamGeo, beamMat);
-    beam.renderOrder = 2; beam.frustumCulled = false;
-    g.add(beam);
-    car.userData = { body, front, pops, tilt: K.pop ? K.pop.tilt : 0, pop: 0, popAt: 0, roll: 0, pitch: 0, steer: 0 };
-    return car;
+    Object.assign(u, { kind, made, body, front, pops, tilt: K.pop ? K.pop.tilt : 0, pop: 0, exhaust: K.exhaust || NITRO_AT });
   }
   // The coupe's lamps go up where it is dark and fold away by day; sun: the sun's direction in the car's own frame
   // of reference (where the cars stand on the planet), as the car's place is.
