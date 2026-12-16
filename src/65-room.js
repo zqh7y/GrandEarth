@@ -5,9 +5,10 @@
      metal mirroring soft boxes; it turns slowly by itself till a finger turns it: drag sideways to turn it round, up
      and down to tip it, pinch (or the wheel) to come closer; a flick keeps it turning a moment.
      In the garage the car you drive stands with what is fitted inside it: its engine (and the turbo or blower bolted
-     on), its nitro, its wheels on their brakes. Open a slot (service) and the car opens up there: for the engine, the
-     turbo and the nitro the body lifts off and turns to glass and the part rises on its hoist; for the tyres the car
-     goes up on the lift and the wheels come off. A part swapped (swap) goes up and away and the new one drops in, with
+     on), its nitro, its wheels on their brakes. Open a slot (service) and the car opens up there: for the engine and the
+     turbo its bonnet (or its engine cover) swings up on its hinge, for the nitro its boot lid (a single-seater has no
+     room for one at its nose: its body lifts off and turns to glass), and the part rises a little in its bay; for the
+     tyres the car goes up on the lift and the wheels come off. A part swapped (swap) goes up and away and the new one drops in, with
      a flash; another car (bay) rolls in. A tap on the car opens the slot under the finger (onPick). */
   const ROOM = {
     fov: 26, dpr: 2, idle: 2.5, turn: 0.4, drag: 0.011, flick: 0.9, tip: [-0.3, 1.2], tipFree: [-1.25, 1.25], zoom: [0.55, 1.5],
@@ -145,20 +146,361 @@
   // A short animation: f(k) for k from 0 to 1 over secs, then done().
   const anim = (v, secs, f, done) => { const a = { t: 0, secs: reduceMotion.matches ? 0 : secs, f, done }; v.anims.push(a); f(a.secs ? 0 : 1); if (!a.secs) { v.anims.splice(v.anims.indexOf(a), 1); if (done) done(); } return a; };
 
+  // ---------- the car opened up: its bonnet, its engine cover or its boot lid swings up on a hinge ----------
+  // Worked out once for each kind of car, from its own shapes (openingsOf). Its solids are told apart (piecesOf): its
+  // big painted shapes are its deck; the rest lie flat on it (stripes, vents), stand up on it (the glass, fins, humps,
+  // wings) or keep under it (lamps, grilles). At the engine's end, and at the nitro's, the bay (bayOf) is the biggest
+  // box over the deck that keeps inside the side walls and off the wheels, short of the lamps and the glass, and cuts
+  // nothing that stands up but what the lid can take along (most of a fin or a hump: cut, and closed where cut). Every
+  // shape is cut by the box exactly (cutCar): what is inside is the lid, the rest stays, and the two meet on the same
+  // points, so shut it is the car as it was. Open, a dark bay under it, its walls down from the cut's edges. And where
+  // a tyre stands up through the body, the body gets an arch over it (archesOf).
+  const BAY = { d: 0.0005, gx: 0.042, gz: 0.078, flat: 0.0004, tall: 0.0013, gap: 0.0006, tyre: 0.0016, narrow: 0.0072, least: 0.006,
+    long: { engine: 0.02, nitro: 0.012 }, hatch: 0.034, lip: 0.0006, turn: 1.25, arch: [0.0012, 0.0008] };
+  // d: the height map's step; gx, gz: half its width and its length; flat: how much the deck may rise or fall across a
+  // lid; tall: higher than this over the deck, a thing stands up; gap: kept from what the lid must not cut; tyre: kept
+  // from a tyre; narrow: a deck flat across less than this each side is a single-seater's narrow body; least: the
+  // narrowest lid, half its width; long: the shortest bay for each part; hatch: the longest lid cut through glass;
+  // lip: how thick a lid's edge looks; turn: how far a lid opens, in rad; arch: an arch's height over its tyre, and
+  // how round its edges are
+  const bayMat = std('#2b2e35', { roughness: 0.7, metalness: 0.25, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  const lidIn = std('#3b3f47', { roughness: 0.65, metalness: 0.2, side: T3.BackSide });   // a lid's underside
+  const v3a = new T3.Vector3();
+  // A shape's separate solids (its triangles that share corners), each with its box and its size.
+  function piecesOf(g, mat) {
+    const p = g.attributes.position.array, n = p.length / 3, up = new Int32Array(n), seen = new Map(), out = new Map();
+    const root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    const tie = (a, b) => { a = root(a); b = root(b); if (a !== b) up[a] = b; };
+    for (let i = 0; i < n; i++) {
+      up[i] = i;
+      const k = Math.round(p[i * 3] * 1e7) + ' ' + Math.round(p[i * 3 + 1] * 1e7) + ' ' + Math.round(p[i * 3 + 2] * 1e7), j = seen.get(k);
+      if (j === undefined) seen.set(k, i); else tie(i, j);
+    }
+    for (let t = 0; t < n; t += 3) { tie(t, t + 1); tie(t, t + 2); }
+    for (let t = 0; t < n; t += 3) { const r = root(t); if (!out.has(r)) out.set(r, []); out.get(r).push(t); }
+    return [...out.values()].map((tri) => {
+      const box = new T3.Box3();
+      for (const t of tri) for (let k = 0; k < 3; k++) box.expandByPoint(v3a.fromArray(p, (t + k) * 3));
+      const s = box.getSize(v3a);
+      return { mat, g, tri, box, vol: s.x * s.y * s.z };
+    });
+  }
+  // The top (low: the bottom) of some solids seen from above, on a grid; at(x, z): its height there, -1 for nothing.
+  function heightMap(list, low) {
+    const d = BAY.d, nx = Math.round(2 * BAY.gx / d) + 1, nz = Math.round(2 * BAY.gz / d) + 1, top = new Float32Array(nx * nz).fill(low ? 9 : -1);
+    for (const pc of list) {
+      const p = pc.g.attributes.position.array;
+      for (const t of pc.tri) {
+        const ax = p[t * 3], ay = p[t * 3 + 1], az = p[t * 3 + 2], bx = p[t * 3 + 3], by = p[t * 3 + 4], bz = p[t * 3 + 5], cx = p[t * 3 + 6], cy = p[t * 3 + 7], cz = p[t * 3 + 8];
+        const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+        if (Math.abs(den) < 1e-14) continue;                 // seen edge on
+        const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) + BAY.gx) / d)), i1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) + BAY.gx) / d));
+        const j0 = Math.max(0, Math.ceil((Math.min(az, bz, cz) + BAY.gz) / d)), j1 = Math.min(nz - 1, Math.floor((Math.max(az, bz, cz) + BAY.gz) / d));
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+          const x = i * d - BAY.gx, z = j * d - BAY.gz;
+          const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den, w = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den;
+          if (u < -1e-6 || w < -1e-6 || u + w > 1 + 1e-6) continue;
+          const y = u * ay + w * by + (1 - u - w) * cy, c = j * nx + i;
+          if (low ? y < top[c] : y > top[c]) top[c] = y;
+        }
+      }
+    }
+    const at = (x, z) => { const h = top[clamp(Math.round((z + BAY.gz) / d), 0, nz - 1) * nx + clamp(Math.round((x + BAY.gx) / d), 0, nx - 1)]; return h > 1 ? -1 : h; };
+    return { at };
+  }
+  // An arch over each tyre that stands up through the body: a hump of the body just over the tyre, as wide as the tyre
+  // is under the body, flat over its top and sloping down into the body at its ends, as the rotary's front wings are.
+  function archesOf(axles, H, paint) {
+    const out = [], [lift, round] = BAY.arch, d = BAY.d;
+    for (const [z0, r, w, tr] of axles) {
+      const x0 = tr - w / 2, top = (dz) => r + Math.sqrt(Math.max(0, r * r - dz * dz));    // the tyre's top
+      const xs = []; for (let x = x0; x <= tr + w / 2 + 1e-9; x += d) xs.push(x);
+      const over = (x, dz) => { const h = H.at(x, z0 + dz); return h > r + 0.005 ? h : -1; };   // the body well over the axle (a single-seater's low pods run into its tyres)
+      let poke = 0;
+      for (const x of xs) for (let dz = -r; dz <= r + 1e-9; dz += d) { const h = over(x, dz); if (h > 0) poke = Math.max(poke, top(dz) - h); }
+      if (poke < 0.0003) continue;
+      // out to the body's side there, and in just past the tyre's inner face
+      let xo = 0;
+      for (const pc of paint) if (pc.box.min.z < z0 && pc.box.max.z > z0 && pc.box.max.y > r + 0.005 && pc.box.min.x < tr) xo = Math.max(xo, pc.box.max.x);
+      xo = Math.min(xo, tr + w / 2) - 0.00005;
+      if (xo < x0 + 0.002) continue;
+      const xi = x0 - lift, Y = 2 * r + lift, a = r * 0.45, ends = [];
+      for (const sd of [1, -1]) {     // each end: past where the body covers the tyre again, the slope down clear of it
+        let e = a + 0.002;
+        const covered = (e) => { for (let dz = e; dz <= r; dz += d) for (const x of xs) { const h = over(x, sd * dz); if (h > 0 && h < top(dz) + 0.0002) return false; } return true; };
+        const low = (e) => Math.min(Y, Math.max(r + 0.002, H.at(xi + d, z0 + sd * e) - 0.0003));   // (never up past its own top: by a pillar it would stand up to the roof)
+        const clear = (e) => { const h = low(e); for (let dz = a; dz <= e; dz += d / 2) if (Y + (h - Y) * (dz - a) / (e - a) < top(dz) + lift - round) return false; return true; };
+        while (e < r * 1.8 && !(covered(e) && clear(e))) e += d;
+        ends.push([z0 + sd * e, low(e)]);
+      }
+      let yb = Y;
+      for (let x = xi; x <= xo; x += d) for (let z = ends[1][0]; z <= ends[0][0]; z += d) { const h = H.at(x, z); if (h > 0) yb = Math.min(yb, h); }
+      yb = Math.max(0.0095, Math.min(ends[0][1], ends[1][1], yb) - 0.002);
+      const pts = [[ends[1][0], yb], [ends[0][0], yb], ends[0], [z0 + a, Y], [z0 - a, Y], ends[1]];
+      for (const sd of [1, -1]) out.push(slab(pts, xo - xi, round).translate(sd * (xi + xo) / 2, 0, 0));
+    }
+    return out;
+  }
+  // What each solid that is not the deck is to a lid: 'flat' (on the deck: cut through it), 'up' (stands up on it:
+  // the lid may take it along) or 'keep' (under it, or the glass: the lid keeps clear).
+  function sortOut(pcs, S, hatch) {
+    for (const pc of pcs) {
+      if (pc.deck || !pc.g) continue;
+      const p = pc.g.attributes.position.array;
+      let hi = -1, lo = 1, off = false;
+      for (const t of pc.tri) for (let k = 0; k < 9; k += 3) {
+        const h = S.at(p[t * 3 + k], p[t * 3 + k + 2]);
+        if (h < 0) { off = true; continue; }
+        const dy = p[t * 3 + k + 1] - h;
+        hi = Math.max(hi, dy); lo = Math.min(lo, dy);
+      }
+      if (hi < 0) for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {   // nothing of it over the deck at its corners: over it in between? (a wing)
+        const b = pc.box, h = S.at(b.min.x + (b.max.x - b.min.x) * i / 4, b.min.z + (b.max.z - b.min.z) * j / 4);
+        if (h >= 0) { hi = Math.max(hi, b.max.y - h); lo = Math.min(lo, b.min.y - h); }
+      }
+      pc.is = pc.mat === 'glass' && !hatch ? 'keep' : hi > BAY.tall ? 'up' : !off && lo > -0.0025 ? 'flat' : 'keep';
+      const b = pc.box;
+      pc.mid = b.min.x < 0 && b.max.x > 0;
+      pc.xlo = pc.mid ? 0 : Math.min(Math.abs(b.min.x), Math.abs(b.max.x)); pc.xhi = Math.max(Math.abs(b.min.x), Math.abs(b.max.x));
+      pc.thin = b.max.x - b.min.x <= 0.0025;
+    }
+  }
+  // The biggest bay at an end (1: the front, -1: the back) for a slot, over the deck S (B: its bottom; hatch: S is
+  // the deck and its glass, D the deck alone): { X, lo, hi, y0, floor } or none.
+  function bayOf(S, B, pcs, axles, end, slot, hatch, D) {
+    const d = BAY.d, yf = slot === 'engine' ? 0.0075 : 0.009, rows = [];
+    for (let z = end * 0.004; Math.abs(z) < BAY.gz; z += end * d) {     // across the car, from the middle out to the end
+      const h = S.at(0, z), sl = Math.abs(S.at(0, z + d) - S.at(0, z - d)) / (2 * d);
+      let X = 0, whole = 0;
+      if (h > yf + 0.008 && sl < 0.9) {   // the deck, flat across, not where it falls away at the end
+        for (let x = d; x < BAY.gx && S.at(x, z) > 0 && Math.abs(S.at(x, z) - h) <= BAY.flat; x += d) X = x;
+        if (X < BAY.narrow) {             // a narrow piece up from the deck (a single-seater's engine cover): the lid is all of it
+          const top = pcs.filter((pc) => pc.deck && pc.box.min.z <= z && pc.box.max.z >= z && pc.box.min.x <= 0 && pc.box.max.x >= 0 && pc.box.max.y >= h - 0.0002).sort((a, b) => a.box.max.x - b.box.max.x)[0];
+          const w = top ? Math.max(-top.box.min.x, top.box.max.x) : 0, out = w ? S.at(w + 2 * d, z) : -1;
+          X = w > 0.005 && w < BAY.narrow + 0.004 && out > 0 && out < h - 0.002 ? w + 0.00005 : 0;
+          if (X) whole = out;
+          else for (let x = d; x < BAY.gx && S.at(x, z) > h - 0.0025; x += d) X = x;   // or a round top: cut on its shoulders
+        }
+        for (const [z0, r, w, tr] of axles) if (Math.abs(z - z0) < r + BAY.tyre) X = Math.min(X, tr - w / 2 - BAY.tyre);
+      }
+      const bot = X > 0 ? Math.max(B.at(0, z), B.at(X / 2, z), B.at(X, z)) + 0.0003 : 0;   // the bottom under it, for the bay's floor
+      const under = hatch ? D.at(0, z) : -1;   // (a hatch takes the deck under its glass along)
+      rows.push({ z, X, h: whole || (under > 0 ? Math.min(h, under) : h), whole, bot, ok: X >= BAY.least });
+    }
+    const axle = (end > 0 ? Math.max : Math.min)(...axles.map((a) => a[0])), long = BAY.long[slot];
+    let best = null;
+    for (let i = 0; i < rows.length; i++) {
+      let X = Infinity, h = Infinity, whole = false, floor = yf;
+      for (let j = i; j < rows.length && rows[j].ok; j++) {
+        X = Math.min(X, rows[j].X); h = Math.min(h, rows[j].h); whole = whole || !!rows[j].whole; floor = Math.max(floor, rows[j].bot);
+        const lo = Math.min(rows[i].z, rows[j].z), hi = Math.max(rows[i].z, rows[j].z);
+        if (hi - lo < long || (hatch && hi - lo > BAY.hatch) || end * (lo + hi) / 2 < end * axle - (whole ? 0.016 : 0.012)) continue;
+        if (best && !hatch && X * (hi - lo) <= best.score) continue;   // (it can only come out smaller)
+        const b = fits(lo, hi, X, h, whole, floor);
+        if (b && (!best || b.score > best.score)) best = b;
+      }
+    }
+    return best;
+    // The box over [lo, hi], X wide each side of the middle, made to fit what is by it.
+    function fits(lo, hi, X, h, whole, floor) {
+      const y0 = h - BAY.flat - 0.0012;
+      if (y0 < floor + (whole ? 0.002 : 0.004)) return null;
+      for (let pass = 0, again = true; again && pass < 4; pass++) {   // a narrower box may leave out what a wider one takes along
+        again = false;
+        for (const pc of pcs) {
+          const b = pc.box;
+          if (pc.deck || pc.is === 'flat' || b.max.z < lo - BAY.gap || b.min.z > hi + BAY.gap || b.max.y <= y0 || pc.xlo >= X + BAY.gap) continue;   // (under the lid's cut it shows in the bay)
+          const inside = (Math.min(b.max.z, hi) - Math.max(b.min.z, lo)) / Math.max(1e-6, b.max.z - b.min.z);
+          if (pc.is === 'up' && pc.thin && !pc.mid && pc.mat !== 'paint' && inside < 0.999) return null;   // a fin of its own colour to one side: no lid cuts it, nor opens by it
+          if (pc.is === 'up' && pc.xhi + BAY.gap <= X && b.min.y > y0 - 0.002) {
+            if (inside > 0.999) continue;                                         // the lid takes it along
+            if (inside >= 0.5 && (pc.mid || pc.thin || pc.xlo - BAY.gap < BAY.narrow)) continue;   // or most of it, cut where it leaves the box
+          }
+          if (pc.mid || whole) return null;
+          X = pc.xlo - BAY.gap; again = true;
+          if (X < BAY.least) return null;
+        }
+      }
+      return { X, lo, hi, y0, floor, score: X * (hi - lo) * (hatch ? 1 + 8 * end * (lo + hi) / 2 : 1) };
+    }
+  }
+  // Split a polygon (its points [x, y, z, nx, ny, nz]) where it crosses a plane (axis a at c): [the part below, the part
+  // above]. A new point is found from the edge's two ends taken always in the same order, so a neighbour sharing the
+  // edge gets the very same point; its normal is the one in between, unchanged in length, so it shades as before.
+  function split(poly, a, c) {
+    const lo = [], hi = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length], dp = p[a] - c, dq = q[a] - c;
+      if (dp <= 0) lo.push(p);
+      if (dp >= 0) hi.push(p);
+      if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)) {
+        const f = p[0] < q[0] || (p[0] === q[0] && (p[1] < q[1] || (p[1] === q[1] && p[2] < q[2]))), u = f ? p : q, w = f ? q : p, t = (c - u[a]) / (w[a] - u[a]);
+        const m = u.map((v, k) => v + (w[k] - v) * t);
+        m[a] = c;
+        lo.push(m); hi.push(m);
+      }
+    }
+    return [lo, hi];
+  }
+  // Cut every shape of a car by its bays' boxes. o.rest[mat]: what stays; each bay's lid[mat], and its liner (walls
+  // down from the deck's cut edges, a floor), its lips (the lid's edges, a little thick), its caps (where it cuts
+  // something that stands up, closed on both sides).
+  function cutCar(pcs, bays, o, S) {
+    const bag = () => ({ p: [], n: [] }), rest = {}, caps = new Map();
+    const tri = (g, a, b, c) => { for (const q of [a, b, c]) { g.p.push(q[0], q[1], q[2]); g.n.push(q[3], q[4], q[5]); } };
+    const fan = (g, poly) => { for (let i = 1; i + 1 < poly.length; i++) tri(g, poly[0], poly[i], poly[i + 1]); };
+    const quad = (g, a, b, c, e, n, both) => {       // a b c e, facing n (both: and the other way)
+      const pt = (q, m) => [q[0], q[1], q[2], m[0], m[1], m[2]], s = v3a.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new T3.Vector3(e[0] - a[0], e[1] - a[1], e[2] - a[2])).dot(new T3.Vector3(...n)) > 0;
+      const f = (m) => [pt(a, m), pt(b, m), pt(c, m), pt(e, m)], [A, Bq, C, E] = f(n);
+      if (s) { tri(g, A, Bq, C); tri(g, A, C, E); } else { tri(g, A, C, Bq); tri(g, A, E, C); }
+      if (both) { const m = n.map((v) => -v), [A2, B2, C2, E2] = f(m); if (s) { tri(g, A2, C2, B2); tri(g, A2, E2, C2); } else { tri(g, A2, B2, C2); tri(g, A2, C2, E2); } }
+    };
+    const facing = (poly) => {        // how much a polygon faces up (1) or down (-1), from all its points
+      let nx = 0, ny = 0, nz = 0;
+      poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length]; nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]); });
+      return ny / (Math.hypot(nx, ny, nz) || 1);
+    };
+    for (const b of bays) {
+      b.planes = [[0, -b.X, [1, 0, 0]], [0, b.X, [-1, 0, 0]], [2, b.lo, [0, 0, 1]], [2, b.hi, [0, 0, -1]]];
+      Object.assign(b, { lid: {}, liner: bag(), lips: bag(), inner: bag() });
+    }
+    const onPlane = (b, u, w) => b.planes.find(([a, c]) => u[a] === c && w[a] === c);
+    for (const pc of pcs) {
+      const P = pc.g.attributes.position.array, N = pc.g.attributes.normal.array, r = rest[pc.mat] || (rest[pc.mat] = bag()), cap = pc.is === 'up';
+      for (const t of pc.tri) {
+        let left = [[0, 1, 2].map((k) => { const i = (t + k) * 3; return [P[i], P[i + 1], P[i + 2], N[i], N[i + 1], N[i + 2]]; })];
+        for (const b of bays) {
+          const next = [];
+          for (let q of left) {
+            const xs = q.map((v) => v[0]), ys = q.map((v) => v[1]), zs = q.map((v) => v[2]);
+            if (Math.max(...xs) <= -b.X || Math.min(...xs) >= b.X || Math.max(...zs) <= b.lo || Math.min(...zs) >= b.hi || Math.max(...ys) <= b.y0) { next.push(q); continue; }
+            for (const [a, c, below] of [[0, -b.X, 0], [0, b.X, 1], [2, b.lo, 0], [2, b.hi, 1], [1, b.y0, 0]]) {   // in: above -X, below X, ...
+              const [l, h] = split(q, a, c), keep = below ? l : h, out = below ? h : l;
+              if (out.length > 2) next.push(out);
+              q = keep;
+              if (q.length < 3) break;
+            }
+            if (q.length < 3) continue;
+            // under the deck, unseen shut, a face goes: not on the lid, to show under it open
+            if (!pc.deck && facing(q) < -0.2 && q.every((v) => v[1] <= S.at(v[0], v[2]) + 0.0003)) continue;
+            fan(b.lid[pc.mat] || (b.lid[pc.mat] = bag()), q);
+            fan(b.inner, q);
+            const top = !cap && facing(q) > 0.2;
+            for (let i = 0; i < q.length; i++) {
+              const u = q[i], w = q[(i + 1) % q.length], pl = onPlane(b, u, w);
+              if (!pl) continue;
+              if (top) {                     // the deck's cut edge: a wall down from it, and the lid's edge
+                quad(b.liner, u, w, [w[0], b.floor, w[2]], [u[0], b.floor, u[2]], pl[2]);
+                quad(b.lips, u, w, [w[0], w[1] - BAY.lip, w[2]], [u[0], u[1] - BAY.lip, u[2]], pl[2].map((v) => -v), true);
+              } else if (cap && pl[0] === 2) capOf(b, pc, pl, 1).push(u, w);
+            }
+          }
+          left = next;
+        }
+        for (const q of left) {
+          fan(r, q);
+          if (cap) for (const b of bays) for (let i = 0; i < q.length; i++) { const pl = onPlane(b, q[i], q[(i + 1) % q.length]); if (pl && pl[0] === 2) capOf(b, pc, pl, 0).push(q[i], q[(i + 1) % q.length]); }
+        }
+      }
+    }
+    function capOf(b, pc, pl, lid) { const k = [b, pc, pl, lid]; for (const [kk, v] of caps) if (kk.every((x, i) => x === k[i])) return v; const v = []; caps.set(k, v); return v; }
+    for (const [[b, pc, pl, lid], seg] of caps) {      // close what was cut, on each side: a fan round its middle
+      if (seg.length < 6) continue;
+      const m = [0, 1, 2].map((k) => seg.reduce((s, q) => s + q[k], 0) / seg.length), n = pl[2].map((v) => (lid ? -v : v)), g = lid ? (b.lid[pc.mat] || (b.lid[pc.mat] = bag())) : rest[pc.mat];
+      for (let i = 0; i < seg.length; i += 2) quad(g, m, seg[i], seg[i + 1], seg[i + 1], n);
+    }
+    const geo = (g) => { const out = new T3.BufferGeometry(); out.setAttribute('position', new T3.Float32BufferAttribute(g.p, 3)); out.setAttribute('normal', new T3.Float32BufferAttribute(g.n, 3)); return out; };
+    for (const k in rest) o.rest[k] = geo(rest[k]);
+    for (const b of bays) {
+      const f = [[-b.X, b.floor, b.lo], [b.X, b.floor, b.lo], [b.X, b.floor, b.hi], [-b.X, b.floor, b.hi]];
+      quad(b.liner, ...f, [0, 1, 0]);
+      for (const k in b.lid) b.lid[k] = geo(b.lid[k]);
+      for (const k of ['liner', 'lips', 'inner']) b[k] = geo(b[k]);
+    }
+  }
+  // A car's openings, worked out once for each kind: its paint (with its arches), and (cut: for the garage) what is
+  // left of its shapes with its bays cut out (rest), and its bays: { slot, end, z, hinge: [y, z], lid, liner, lips, inner }.
+  function openingsOf(kind, cut) {
+    const K = carKind(kind), axles = K.axles || K.wheels.map((z) => [z, WHEEL.r, WHEEL.w, K.track]);
+    if (!K.open) {
+      const own = piecesOf(K.paint, 'paint'), arches = archesOf(axles, heightMap(own), own);
+      K.open = { paint: arches.length ? one([K.paint, ...arches]) : K.paint, own, rest: null, bays: {} };
+    }
+    const o = K.open;
+    if (!cut || o.rest) return o;
+    const front = FRONT_ENGINE.has(kind), keys = ['paint', ...Object.keys(carMats())], own = o.own, most = Math.max(...own.map((p) => p.vol));
+    const deck = own.filter((p) => p.vol >= 0.15 * most), S = heightMap(deck);
+    o.rest = { paint: o.paint };
+    for (const k of keys) if (K[k] && k !== 'paint') o.rest[k] = K[k];
+    let pcs = [];
+    for (const k of keys) if (o.rest[k]) pcs.push(...piecesOf(o.rest[k], k));
+    for (const pc of pcs) pc.deck = pc.mat === 'paint' && pc.vol >= 0.15 * most && deck.some((q) => q.box.equals(pc.box));
+    if (K.pop) for (const sd of [1, -1]) {     // the rotary's lamps: keep clear of them
+      const box = new T3.Box3().setFromBufferAttribute(K.pop.lid.attributes.position).applyMatrix4(new T3.Matrix4().makeRotationX(K.pop.tilt)).translate(new T3.Vector3(sd * K.pop.at[0], K.pop.at[1], K.pop.at[2]));
+      pcs.push({ mat: 'pop', tri: [], box, is: 'keep', mid: false, xlo: Math.min(Math.abs(box.min.x), Math.abs(box.max.x)), xhi: Math.max(Math.abs(box.min.x), Math.abs(box.max.x)) });
+    }
+    const B = heightMap(deck, true), bays = [];
+    const open = axles.every(([z0, r, w, tr]) => S.at(tr - w / 2 + 0.001, z0) < r + 0.005);   // a single-seater: its nose is too narrow for a nitro bay
+    for (const slot of open ? ['engine'] : ['engine', 'nitro']) {
+      const end = (slot === 'engine') === front ? 1 : -1;
+      sortOut(pcs, S, false);
+      let b = bayOf(S, B, pcs, axles, end, slot, false);
+      if (!b) {                                // no room but under the glass: a hatch, glass and all
+        const withGlass = pcs.filter((pc) => pc.deck || pc.mat === 'glass'), S2 = heightMap(withGlass);
+        sortOut(pcs, S2, true);
+        b = bayOf(S2, B, pcs.map((pc) => pc.mat === 'glass' ? Object.assign(Object.create(pc), { deck: true }) : pc), axles, end, slot, true, S);
+        if (b) Object.assign(b, { hatch: true, S: S2 });
+        sortOut(pcs, S, false);
+      }
+      if (b) bays.push(Object.assign({ S }, b, { slot, end }));
+    }
+    if (!bays.length) return o;
+    // the boxes' sides just off any corner, so no face lies in one
+    const near = (c, a) => pcs.some((pc) => { const P = pc.g ? pc.g.attributes.position.array : []; for (const t of pc.tri) for (let k = 0; k < 9; k += 3) if (Math.abs(Math.abs(P[t * 3 + k + a]) - Math.abs(c)) < 2e-6) return true; return false; });
+    for (const b of bays) {
+      for (const [k, a] of [['X', 0], ['lo', 2], ['hi', 2], ['y0', 1]]) while (near(b[k], a)) b[k] += 3e-6;
+    }
+    if (bays.some((b) => b.hatch)) for (const pc of pcs) if (pc.mat === 'glass') pc.is = 'flat';
+    cutCar(pcs.filter((pc) => pc.g), bays, o, S);
+    for (const b of bays) {
+      const zh = b.end > 0 ? b.lo : b.hi;  // the hinge: across the deck's top at the lid's cabin end
+      let yh = b.y0;
+      for (let x = 0; x <= b.X; x += BAY.d) yh = Math.max(yh, b.S.at(x, zh + b.end * BAY.d));
+      b.hinge = [yh, zh];
+      b.z = (b.lo + b.hi) / 2;
+      o.bays[b.slot] = b;
+    }
+    return o;
+  }
+
   // ---------- the car on the lift ----------
   // The car you drive, built from its model (carKind) with paint of its own, every material its own copy (so it can
   // turn to glass here and nowhere else), on its springs over wheels and brakes from the parts, the engine and the
-  // nitro inside. car: { root, lift, shell, inside, engine, turbo, nitro, corners, front, mats, at }.
-  function buildCar(st) {
-    const K = carKind(st.kind), M = Object.assign(carMats(), K.mats), f = DICE.finish[st.tier] || DICE.finish[0];
+  // nitro inside, each in its bay under a lid that opens (shut: not cut open, as the reveal shows it).
+  // car: { root, lift, shell, inside, engine, turbo, nitro, corners, front, mats, at, bays }.
+  function buildCar(st, shut) {
+    const K = carKind(st.kind), O = openingsOf(st.kind, !shut), M = Object.assign(carMats(), K.mats), f = DICE.finish[st.tier] || DICE.finish[0];
     const root = new T3.Group(), lift = new T3.Group(), shell = new T3.Group(), inside = new T3.Group();
     root.add(lift); lift.add(shell, inside);
     const paintM = new T3.MeshPhysicalMaterial({ color: col(st.hex), roughness: f.rough, metalness: f.metal, clearcoat: 1, clearcoatRoughness: 0.07 });
     paintM.emissive.copy(paintM.color).multiplyScalar(f.glow || 0);
     const mats = [paintM];
     const put = (shape, m, into = shell) => { const mesh = new T3.Mesh(shape, m); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.slot = 'body'; into.add(mesh); return mesh; };
-    put(K.paint, paintM);
-    for (const k in M) if (K[k]) { const m = M[k].clone(); mats.push(m); put(K[k], m); }
+    const own = { paint: paintM }, bays = {};
+    put(shut ? O.paint : O.rest.paint, paintM);
+    for (const k in M) if (K[k]) { const m = own[k] = M[k].clone(); mats.push(m); put(shut ? K[k] : O.rest[k], m); }
+    if (!shut) for (const s in O.bays) {      // each lid on its hinge, and the bay under it (seen only while it is up)
+      const B = O.bays[s], hinge = new T3.Group(), lid = new T3.Group();
+      hinge.position.set(0, B.hinge[0], B.hinge[1]);
+      lid.position.set(0, -B.hinge[0], -B.hinge[1]);   // (shut, just where it was)
+      hinge.add(lid);
+      shell.add(hinge);
+      for (const k in B.lid) put(B.lid[k], own[k] || paintM, lid);
+      const under = put(B.inner, lidIn, lid), lips = put(B.lips, paintM, lid), liner = put(B.liner, bayMat);
+      under.castShadow = liner.castShadow = false;
+      under.userData.slot = liner.userData.slot = s;
+      bays[s] = { hinge, open: [under, lips, liner], end: B.end, k: 0 };
+    }
     if (K.pop) for (const sd of [1, -1]) {   // the rotary's lamps, folded down
       const hinge = new T3.Group();
       hinge.position.set(sd * K.pop.at[0], K.pop.at[1], K.pop.at[2]);
@@ -168,8 +510,9 @@
     }
     const axles = K.axles || K.wheels.map((z) => [z, WHEEL.r, WHEEL.w, K.track]), front = FRONT_ENGINE.has(st.kind);
     const zf = Math.max(...axles.map((a) => a[0])), zr = Math.min(...axles.map((a) => a[0]));
-    const at = { engine: new T3.Vector3(0, 0.0075, front ? zf - 0.003 : zr + 0.019), nitro: new T3.Vector3(0, 0.009, front ? zr - 0.009 : zf + 0.004), tyres: new T3.Vector3(0, 0.014, zf), front };
-    const car = { root, lift, shell, inside, engine: null, turbo: null, nitro: null, corners: [], front, mats, at, kind: st.kind, parts: {} };
+    const at = { engine: new T3.Vector3(0, 0.0075, bays.engine ? O.bays.engine.z : front ? zf - 0.003 : zr + 0.019),
+      nitro: new T3.Vector3(0, 0.009, bays.nitro ? O.bays.nitro.z : front ? zr - 0.009 : zf + 0.004), tyres: new T3.Vector3(0, 0.014, zf), front };
+    const car = { root, lift, shell, inside, engine: null, turbo: null, nitro: null, corners: [], front, mats, at, bays, ghostK: 0, kind: st.kind, parts: {} };
     // the wheels: a corner each, its brake on the hub, its wheel (what slides off) round it
     for (const [z, r, w, track] of axles) for (const sd of [1, -1]) {
       const corner = new T3.Group(), wheel = new T3.Group();
@@ -195,6 +538,18 @@
       });
       return was;
     }
+    was = putPart(car, slot, model);
+    shown(car);
+    return was;
+  }
+  // A part in a bay with a lid shows while the lid is up, or the body is glass (shut, it would poke through the lid).
+  function shown(car) {
+    const b = car.bays, see = (s) => !b[s] || b[s].k > 0.001 || car.ghostK > 0.001;
+    if (car.engine) car.engine.visible = see('engine');
+    if (car.nitro) car.nitro.visible = see('nitro');
+  }
+  function putPart(car, slot, model) {
+    let was = null;
     if (slot === 'engine') {
       was = car.engine;
       if (was) car.inside.remove(was);
@@ -362,8 +717,9 @@
     anim(v, 0.55, (k) => { sp.scale.setScalar(size * (0.3 + 1.7 * easeOut(k))); sp.material.opacity = 1 - k; }, () => { v.hold.remove(sp); sp.material.dispose(); });
   }
 
-  // The body: lifted off and see-through (k 0 to 1) while the engine, turbo or nitro is open.
+  // The body: lifted off and see-through (k 0 to 1) while a slot with no lid over it is open.
   function ghost(car, k) {
+    car.ghostK = k;
     car.shell.position.y = 0.024 * easeOut(k);
     for (const m of car.mats) {
       m.transparent = k > 0.001;
@@ -381,20 +737,29 @@
       for (const p of v.pads.children) { const hh = 0.0095 + 0.014 * e; p.scale.y = hh; p.position.y = hh / 2; }
     }
   }
+  // A lid up (k 0 to 1) on its hinge at the cabin's end of it, and its bay to see.
+  function lidUp(b, k) {
+    b.k = k;
+    b.hinge.rotation.x = -b.end * BAY.turn * easeOut(k);
+    for (const m of b.open) m.visible = k > 0.001;
+  }
   function serviceK(v, k) {         // how open the car is at its slot
     const car = v.car, s = v.openSlot;
     v.openK = k;
     if (!car) return;
-    ghost(car, s && s !== 'tyres' ? k : 0);
+    const bay = s && car.bays[s === 'turbo' ? 'engine' : s];
+    ghost(car, s && s !== 'tyres' && !bay ? k : 0);   // no lid there (a single-seater's nitro): the body lifts off and turns to glass
+    for (const n in car.bays) lidUp(car.bays[n], car.bays[n] === bay ? k : 0);
     wheelsOff(v, car, s === 'tyres' ? k : 0);
-    const e = easeOut(k);           // the part of the slot up on its hoist
-    if (car.engine) car.engine.position.y = car.at.engine.y + (s === 'engine' || s === 'turbo' ? 0.016 * e : 0);
-    if (car.nitro) car.nitro.position.y = car.at.nitro.y + (s === 'nitro' ? 0.018 * e : 0);
+    const e = easeOut(k);           // the part of the slot up on its hoist (out of its bay a little)
+    if (car.engine) car.engine.position.y = car.at.engine.y + (s === 'engine' || s === 'turbo' ? (car.bays.engine ? 0.004 : 0.016) * e : 0);
+    if (car.nitro) car.nitro.position.y = car.at.nitro.y + (s === 'nitro' ? (car.bays.nitro ? 0.008 : 0.018) * e : 0);
+    shown(car);
   }
   const slotFocus = (car, s) => s === 'tyres' ? new T3.Vector3(0, 0.024, car.at.tyres.z * 0.4) : s === 'nitro' ? car.at.nitro.clone().add(new T3.Vector3(0, 0.022, 0)) : car.at.engine.clone().add(new T3.Vector3(0, 0.024, 0));
   function slotView(car, s) {       // where the view goes for a slot: from the end it is at, a little from above
     const end = s === 'tyres' ? 1 : (s === 'nitro' ? car.at.nitro.z : car.at.engine.z) > 0 ? 1 : -1;
-    return s === 'tyres' ? { yaw: -1.2, pitch: 0.26, zoom: 0.96 } : { yaw: end > 0 ? -0.6 : Math.PI + 0.6, pitch: 0.72, zoom: 0.86 };
+    return s === 'tyres' ? { yaw: -1.2, pitch: 0.26, zoom: 0.96 } : { yaw: end > 0 ? -0.6 : Math.PI + 0.6, pitch: end > 0 ? 0.72 : 1, zoom: 0.86 };   // (at the tail: more from above, over its wing)
   }
 
   const room = {
@@ -486,11 +851,12 @@
       return true;
     },
     // A picture of a thing (an id of DICE_ITEM, a car's kind, or stock_engine / stock_tyres), px square, as a data URL: for the pictures made once, offline.
+    // Seen from its right-hand side, so every picture faces right like the cars drawn for the bag.
     snap(id, px = 384) {
       if (!room3d() || !PARTS) return null;
       const it = DICE_ITEM[id] || (id === 'stock_engine' ? { slot: 'engine', model: 'i4' } : id === 'stock_tyres' ? { slot: 'tyres', model: 'stock' } : { slot: 'car', id, hex: paint.hex, n: 1 });
       const c = document.createElement('canvas'); c.width = c.height = px;
-      const v = makeView(c, { yaw: it.slot === 'car' ? -0.7 : it.slot === 'tyres' ? -0.55 : -0.62, pitch: it.slot === 'car' ? 0.3 : 0.42 });
+      const v = makeView(c, { yaw: it.slot === 'car' ? 0.7 : it.slot === 'tyres' ? 0.55 : 0.62, pitch: it.slot === 'car' ? 0.3 : 0.42 });
       v.thing = thingOf(it);
       v.hold.add(v.thing);
       v.scene.updateMatrixWorld(true);
@@ -513,7 +879,7 @@
   function thingOf(it) {
     const g = new T3.Group();
     if (it.slot === 'car') {
-      const car = buildCar({ kind: it.id, hex: it.hex || paint.hex, tier: tierOf(it.n), engine: null, turbo: null, nitro: null, tyres: 'sport' });
+      const car = buildCar({ kind: it.id, hex: it.hex || paint.hex, tier: tierOf(it.n), engine: null, turbo: null, nitro: null, tyres: 'sport' }, true);
       g.add(car.root);
       g.userData.mats = car.mats;
     } else if (it.slot === 'engine') g.add(engineOf(it.model));

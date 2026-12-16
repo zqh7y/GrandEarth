@@ -53,9 +53,10 @@
       <div class="reads" id="reads" role="group" aria-label="How the AI read your drawing" hidden></div>
       <p class="count" id="count" aria-hidden="true" hidden></p>
       <!-- the roller, under the top bar, with nothing behind it: one reel for each thing a roll gives (the shop's more
-           rolls), side by side and all one size. As it rolls by itself the pictures of everything run by on each, then
-           each lands, one after another, on what it rolled: its picture in its tier's light, how many of it you have
-           now (or NEW), its name, what it is and its odds. They stay till the next roll. Tap it for the dice -->
+           rolls), side by side, all one size and small. As it rolls by itself the pictures of everything run by on each,
+           then each lands, one after another, on what it rolled: its picture (a new one in its tier's light), how many
+           of it you have now (or NEW), and small under it its name, what it is and its odds. They stay till the next
+           roll. Tap it for the dice -->
       <button class="roller" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
         <span class="reels" id="reels" aria-hidden="true"></span>
         <span class="eyebrow roller-say" id="rollerSay" aria-hidden="true"></span>
@@ -64,43 +65,41 @@
         <span class="reel-cell">
           <span class="reel">
             <span class="glint glint-rays"></span><span class="glint glint-dust"></span>
-            <img class="pic roller-pic" alt="" width="72" height="72" decoding="async">
+            <img class="pic roller-pic" alt="" width="40" height="40" decoding="async">
             <span class="glint glint-ring"></span><span class="glint glint-star is-a"></span><span class="glint glint-star is-b"></span><span class="glint glint-star is-c"></span>
             <b class="count-badge"></b>
           </span>
           <span class="reel-name"><span></span></span>
-          <span class="eyebrow reel-line"><i class="tier-dot"></i><span class="reel-what"></span><b class="reel-odds"></b></span>
+          <span class="eyebrow reel-line"><span class="reel-kind"><i class="tier-dot"></i><span class="reel-what"></span></span><b class="reel-odds"></b></span>
         </span>
       </template>
     </div>
 
+    <!-- The planet's card at the foot of the screen, kept small so the planet shows: its name and number, the way to a
+         new planet; under them your money (every lap your car drives pays; the line over it is your car's lap, filling
+         as it goes round) and the ways beside the planet: the shop and your bag (to the right), the garage (to the left) -->
     <section class="info glass" aria-labelledby="planetName">
-      <div class="eyebrow-row">
-        <p class="eyebrow"><span id="planetKind">AI-made planet</span> <b><span class="no-word">No. </span><span id="planetNo">0000</span></b></p>
+      <div class="eyebrow-row is-name">
+        <h2 class="planet-name" id="planetName">Planet</h2>
+        <p class="eyebrow planet-no"><span class="sr-only" id="planetKind">AI-made planet</span> <b><span class="no-word">No. </span><span id="planetNo">0000</span></b></p>
         <button class="chip-btn" id="newPlanet" type="button">
           <svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M7 .8l1.5 4.1 4.1 1.5-4.1 1.5L7 12l-1.5-4.1L1.4 6.4l4.1-1.5z"/></svg>
           New planet
         </button>
       </div>
-      <h2 class="planet-name" id="planetName">Planet</h2>
-      <!-- Your money: every lap your car drives pays. The line over it is your car's lap, filling as it goes round.
-           Under it, the ways beside the planet: the shop and your bag (to the right), the garage (to the left) -->
       <div class="eyebrow-row is-purse" id="purse">
         <p class="eyebrow"><span class="sr-only">Your money: </span><b class="sum" id="purseSum">$0</b> <span id="purseRate"></span></p>
-      </div>
-      <div class="apps" role="group" aria-label="Beside the planet">
-        <button class="chip-btn" id="shopOpen" type="button" aria-controls="space">
-          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 1.8h4.6l5.8 5.8-4.6 4.6-5.8-5.8z"/><circle cx="4.5" cy="4.5" r=".9"/></svg>
-          Shop<i class="dot" id="shopDot" aria-hidden="true" hidden></i>
-        </button>
-        <button class="chip-btn" id="bagOpen" type="button" aria-controls="space">
-          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.9 4.8h8.2l.8 7.4H2.1z"/><path d="M4.9 4.8V4a2.1 2.1 0 0 1 4.2 0v.8"/></svg>
-          Bag<b class="num" id="bagNum" aria-hidden="true"></b>
-        </button>
-        <button class="chip-btn" id="garageOpen" type="button" aria-controls="garage">
-          <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 1.9a2.9 2.9 0 0 0-3.4 3.8L1.9 9.4a1.2 1.2 0 0 0 0 1.7l1 1a1.2 1.2 0 0 0 1.7 0l3.7-3.7A2.9 2.9 0 0 0 12.1 5L10.3 6.8 8.7 6.4l-.4-1.6z"/></svg>
-          Garage<i class="dot" id="garageDot" aria-hidden="true" hidden></i>
-        </button>
+        <div class="apps" role="group" aria-label="Beside the planet">
+          <button class="chip-btn is-round" id="shopOpen" type="button" aria-controls="space" aria-label="Shop">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 1.8h4.6l5.8 5.8-4.6 4.6-5.8-5.8z"/><circle cx="4.5" cy="4.5" r=".9"/></svg><i class="dot" id="shopDot" aria-hidden="true" hidden></i>
+          </button>
+          <button class="chip-btn is-round" id="bagOpen" type="button" aria-controls="space" aria-label="Bag">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.9 4.8h8.2l.8 7.4H2.1z"/><path d="M4.9 4.8V4a2.1 2.1 0 0 1 4.2 0v.8"/></svg><b class="count-badge" id="bagNum" aria-hidden="true"></b>
+          </button>
+          <button class="chip-btn is-round" id="garageOpen" type="button" aria-controls="garage" aria-label="Garage">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 1.9a2.9 2.9 0 0 0-3.4 3.8L1.9 9.4a1.2 1.2 0 0 0 0 1.7l1 1a1.2 1.2 0 0 0 1.7 0l3.7-3.7A2.9 2.9 0 0 0 12.1 5L10.3 6.8 8.7 6.4l-.4-1.6z"/></svg><i class="dot" id="garageDot" aria-hidden="true" hidden></i>
+          </button>
+        </div>
       </div>
     </section>
   </main>

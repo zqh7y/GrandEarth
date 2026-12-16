@@ -184,6 +184,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   --edge:calc(var(--u) * 2);                            /* glass cards stand this far in from the screen's edges, */
   --card-pad:calc(var(--gutter) - var(--edge) - var(--hair-w));   /* so their words line up with the top bar's, past the card's hairline */
   --halo:0 0 var(--u) var(--paper),0 0 calc(var(--u) * 2) var(--paper),0 0 calc(var(--u) * 4) var(--paper);   /* text over the planet, on paper wherever it lands */
+  --halo-tight:0 0 var(--hair-w) var(--paper),0 0 var(--hair-w) var(--paper),0 0 calc(var(--hair-w) * 2) var(--paper),var(--halo);   /* small type over the planet: a crisp paper edge round each letter first */
   background:var(--paper);
   --left:0;
   transition:--pan var(--slow) var(--ease-out),--aside var(--slow) var(--ease-out),--left var(--slow) var(--ease-out),--night var(--slow) ease;
@@ -380,9 +381,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   text-align:center;color:var(--mute);
 }
 
-.info{                                               /* the foot of the screen: the planet's name on a glass card, the planet going on under it */
+.info{                                               /* the foot of the screen: the planet's name on a small glass card, the planet going on under it */
   margin:0 var(--edge) max(var(--edge), env(safe-area-inset-bottom));
-  padding:calc(var(--u) * 4) var(--card-pad) calc(var(--u) * 5);   /* its words on the gutter, as the top bar's */
+  padding:calc(var(--u) * 3) var(--card-pad);         /* its words on the gutter, as the top bar's */
   display:grid;gap:calc(var(--u) * 2);position:relative;
 }
 .glass{
@@ -413,11 +414,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   content:"";position:absolute;left:0;right:0;top:calc(var(--hair-w) * -1);height:calc(var(--hair-w) * 2);
   background:var(--mark, var(--accent));transform:scaleX(var(--lap, 0));transform-origin:0 50%;transition:transform var(--fast) linear;
 }
-/* under the money: the ways to the windows beside the planet, three across the card */
-.apps{display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:calc(var(--u) * 2);margin-top:var(--u)}
-.apps .chip-btn{justify-content:center;padding:0 calc(var(--u) * 2)}
-.chip-btn .num{font:var(--type-tag);font-variant-numeric:tabular-nums;color:var(--mute)}
-.chip-btn .num:empty{display:none}
+/* the card's first line: the planet's name, its number beside it, and the way to a new planet at the end */
+.eyebrow-row.is-name{justify-content:flex-start;gap:calc(var(--u) * 2)}
+.eyebrow-row.is-name .chip-btn{margin-left:auto}
+/* beside the money: the ways to the windows beside the planet, round, each its sign (the bag's count on its corner) */
+.apps{display:flex;gap:calc(var(--u) * 2)}
+.chip-btn.is-round{width:calc(var(--u) * 8);padding:0;justify-content:center}
+.chip-btn.is-round .dot{position:absolute;top:0;right:0}
 .chip-btn.is-bumped{animation:bump var(--slow) var(--ease-out)}   /* a roll has just gone into the bag */
 .eyebrow-row.is-purse .eyebrow span{display:inline-block}
 .eyebrow-row.is-purse .is-paid{animation:paid var(--loop) var(--ease-out)}   /* a lap has just paid */
@@ -437,23 +440,25 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transition:opacity var(--quick) ease;
 }
 .chip-btn::after{content:"";position:absolute;inset:calc(var(--u) * -2) 0}
+.chip-btn.is-round::after{inset:calc(var(--u) * -2) calc(var(--u) * -1)}   /* the round ones: wider to tap too, as far as half the gap between them */
 .chip-btn svg{width:calc(var(--u) * 3);height:calc(var(--u) * 3)}
 .chip-btn.is-text{padding:0 calc(var(--u) * 3)}
 .chip-btn[aria-disabled="true"]{opacity:var(--dim);cursor:default}
 .chip-btn[aria-disabled="true"] svg{animation:turn var(--loop) linear infinite}
-.planet-name{
-  margin:0;
-  font:var(--type-name);
+.planet-name{                                        /* a title, as a window's: small, so the planet is the thing to see */
+  min-width:0;margin:0;
+  font:var(--type-title);
   font-stretch:var(--wide);
-  letter-spacing:var(--ls-tight);
   text-transform:uppercase;
-  white-space:nowrap;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
+.planet-no{flex:none}
 .stats,.eyebrow-row.is-purse{
   margin:var(--u) 0 0;
   padding-top:calc(var(--u) * 3);
   border-top:var(--hair);
 }
+.eyebrow-row.is-purse{margin:0;padding-top:calc(var(--u) * 2)}   /* on the small card: closer under the name */
 .stats{
   display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:calc(var(--u) * 4);
 }
@@ -757,9 +762,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .die-btn.is-filling .ring{animation:roll-fill var(--roll-for, var(--roll)) linear forwards}
 .die-btn.is-rolling .die{animation:die-spin var(--fast) linear infinite}
-/* the roller: under the top bar, over the planet, with nothing behind it: the picture of what it rolled, and under it
-   its name, its tier and its odds, in the halo the planet's words have. As it rolls, the pictures of everything run
-   through, slower and slower, till it lands; the picture of a rare one comes with its aura */
+/* the roller: under the top bar, over the planet, with nothing behind it: the picture of what it rolled, and under it,
+   small, its name, what it is and its odds, in the halo the planet's words have: compact, so the planet stays the thing
+   to watch. As it rolls, the pictures of everything run through, slower and slower, till it lands; the picture of a
+   rare one comes with its aura */
 .roller{
   position:absolute;left:50%;top:calc(var(--u) * 2);translate:-50% 0;
   width:min(calc(100% - var(--edge) * 2), calc(var(--u) * 88));
@@ -768,32 +774,32 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   color:var(--ink);text-align:center;text-shadow:var(--halo);
   container-type:inline-size;
 }
-/* its reels, one for each thing a roll gives, side by side and all one size: the picture, then its name, what it is and
-   its odds. One alone is big, its name a title; the more there are, the smaller they are written */
-.reels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0, 1fr);gap:calc(var(--u) * 2);width:100%;isolation:isolate}
-.reel-cell{display:grid;justify-items:center;align-content:start;gap:var(--u);min-width:0}
-.reel{display:grid;place-items:center;position:relative;width:min(calc(var(--u) * 18), 12cqh, 100%);aspect-ratio:1}
+/* its reels, one for each thing a roll gives, side by side and all one size, however many: the picture, then its name
+   as a tile's is written, and under it what it is (after its tier's dot) over its odds, those two lined up along the row */
+.reels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0, calc(var(--u) * 28));justify-content:center;gap:calc(var(--u) * 2);width:100%;isolation:isolate}
+.reel-cell{display:grid;grid-template-rows:auto 1fr auto;justify-items:center;gap:var(--u);min-width:0}
+@supports (grid-template-rows:subgrid){   /* the reels share their rows: pictures, names and lines each lined up along the row, however many lines one takes */
+  .reels{grid-template-rows:repeat(3, auto)}
+  .reel-cell{grid-row:span 3;grid-template-rows:subgrid}
+}
+.reel{display:grid;place-items:center;position:relative;width:calc(var(--u) * 10);aspect-ratio:1}
 .roller-pic{width:100%;height:100%}
 .reel-cell.is-rolling .roller-pic{animation:pic-flick var(--reel, var(--fast)) linear}   /* each picture drops into place */
 .reel-cell.is-landed .roller-pic{animation:pic-pop var(--slow) var(--ease-out)}
 .reel-cell.is-landed .roller-pic.is-shiny{animation:pic-pop var(--slow) var(--ease-out),pic-aura var(--idle) ease-in-out infinite alternate}
 .reel-cell.is-landed .roller-pic.is-shiny.is-mythic{animation:pic-pop var(--slow) var(--ease-out),pic-rainbow var(--idle) linear infinite}
-.reel-name{display:block;max-width:100%;min-height:1lh;font:var(--type-title);font-size:min(var(--t-title), 6.4cqw);font-stretch:var(--wide);text-transform:uppercase;white-space:nowrap}   /* a touch smaller on the smallest phones, so the longest name fits */
+.reel-name{display:block;max-width:100%;min-height:1lh;font:var(--type-chip);line-height:var(--lh-two)}   /* as a tile's name: two lines at most */
 .reel-name > span,.reel-line > span{padding:calc(var(--u) * 4);margin:calc(var(--u) * -4)}   /* room inside their clip for the halo, so it fades out and no edge of it shows */
-.reel-name > span{display:block;overflow:hidden;text-overflow:ellipsis}
-.reel-name > span.is-odds{font:var(--type-value);font-size:min(var(--t-title), 6.4cqw);font-variant-numeric:tabular-nums}   /* as it rolls: the odds of each picture going by, written as odds are, at the name's size */
+.reel-name > span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;text-wrap:balance}
+.reel-name > span.is-odds{font:var(--type-eyebrow);letter-spacing:var(--ls-mono);font-variant-numeric:tabular-nums;text-shadow:var(--halo-tight)}   /* as it rolls: the odds of each picture going by, written as odds are */
 .reel-cell.is-landed .reel-name > span{animation:reel-land var(--slow) var(--ease-out)}
-.reel-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--u) calc(var(--u) * 2);max-width:100%;min-width:0;color:var(--ink)}   /* over the planet with nothing behind it: in ink, as the count is */
+.reel-line{display:flex;flex-direction:column;align-items:center;gap:var(--u);max-width:100%;min-width:0;font:var(--type-label);font-weight:var(--w-mark);letter-spacing:var(--ls-label);color:var(--ink);text-shadow:var(--halo-tight)}   /* as a tile's line under its name; over the planet with nothing behind it: in ink, as the count is, a little heavier and edged in paper so it reads over the road too */
 .reel-line > span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.reel-line b{flex:none;font-variant-numeric:tabular-nums}
+.reel-kind{display:flex;align-items:center;gap:calc(var(--u) * 2)}   /* its tier's dot, then what it is */
+.reel-line b{white-space:normal;text-align:center;letter-spacing:var(--ls-mono);font-variant-numeric:tabular-nums}   /* spaced as figures are; the longest odds break at a space where it is narrow (five across a small phone), so two never run together */
 .reel-line b:empty,.reel-cell.is-rolling .reel-line{display:none}
 .roller-say{color:var(--ink)}                           /* as it rolls: that it does, and how lucky this one is */
 .roller-say:empty{display:none}
-.roller:not([data-n="1"]) .reel-name{min-height:2lh;font:var(--type-strong);font-stretch:var(--wide);line-height:var(--lh-two);white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
-.roller:not([data-n="1"]) .reel-name > span.is-odds{font:var(--type-value)}
-.roller:not([data-n="1"]) .reel-line{flex-direction:column;gap:var(--u)}
-.roller:is([data-n="4"],[data-n="5"]) .reel-name,.roller:is([data-n="4"],[data-n="5"]) .reel-name > span.is-odds{font:var(--type-chip);font-stretch:var(--wide);line-height:var(--lh-two)}
-.roller:is([data-n="4"],[data-n="5"]) .reel-line{font:var(--type-label)}
 /* how many of it there are now, on the corner of its picture (NEW the first time): here, in the bag and in the garage */
 .count-badge{
   position:absolute;top:0;right:0;translate:25% -25%;
@@ -805,8 +811,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .count-badge:empty{display:none}
 .reel-cell.is-landed .count-badge{animation:pic-pop var(--slow) var(--ease-out) var(--quick) backwards}
 /* the rolls' light (ROLL_FX: drawn with Gemini, white light made into masks), in the colour of the tier of what it
-   rolled: a ring bursts out as anything lands; from Rare up (is-rare) rays turn behind it and stars twinkle round it,
-   from Epic up (is-epic) in glitter; Mythic in every colour. As it rolls, the rays spin in grey. The big reveal has
+   rolled: a ring bursts out as anything lands; for a new one from Rare up (is-rare) rays turn behind it and stars
+   twinkle round it, from Epic up (is-epic) in glitter; Mythic in every colour (one you had already: the ring alone). As it rolls, the rays spin in grey. The big reveal has
    them all, bigger. With reduced motion they stand still, and no ring */
 .reveal-burst{position:relative;isolation:isolate}     /* (the reels share one layer, .reels: no reel's light over its neighbour's picture) */
 .reel ~ *,.reveal-burst ~ *{position:relative}          /* the words under it stay over its light */
@@ -830,8 +836,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .reel-cell.is-landed.is-rare .glint-rays,.reveal .glint-rays{opacity:.85;animation:glint-in var(--slow) var(--ease-out),turn calc(var(--idle) * 6) linear infinite}
 .reel-cell.is-landed.is-rare .glint-star,.reveal .glint-star{opacity:1;animation:glint-twinkle var(--idle) ease-in-out var(--glint-wait, 0s) infinite}
 .reel-cell.is-landed.is-epic .glint-dust,.reveal .glint-dust{opacity:.8;animation:glint-in var(--slow) var(--ease-out),glint-breathe var(--idle) ease-in-out infinite alternate}
-.roller:not([data-n="1"]) .glint-rays{inset:-45%}       /* side by side: each one's rays stay nearer its own picture */
-.roller:not([data-n="1"]) .glint-dust{inset:-30%}
+.reel .glint-rays{inset:-45%}                         /* small and side by side: each one's rays stay near its own picture */
+.reel .glint-dust{inset:-30%}
 .reveal .glint-rays{inset:-110%;--glint-to:66%}
 .reveal .glint-ring{animation-duration:calc(var(--slow) * 3)}   /* a shockwave across the screen */
 .slot.is-tight .roller{display:none}                  /* no room while you pick the AI's reading of your drawing */
@@ -891,6 +897,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .cell .tick{position:absolute;top:var(--u);left:var(--u);width:calc(var(--u) * 5);height:calc(var(--u) * 5);display:grid;place-items:center;border-radius:50%;background:var(--mark, var(--accent));color:var(--paper-day)}
 .cell .tick svg{width:calc(var(--u) * 3);height:calc(var(--u) * 3)}
 .cell.is-none .pic{opacity:var(--dim)}                 /* stock, or nothing in the slot */
+/* in the bag: the picture alone, smaller, with no box round it (only the one chosen gets its ink edge); its tier's dot
+   at its foot, its name in the row at the window's foot */
+.bag-grid:has(.is-bare){grid-template-columns:repeat(auto-fill, minmax(calc(var(--u) * 15), 1fr));gap:var(--u)}
+.cell.is-bare{padding:calc(var(--u) * 2);border-color:transparent;background:none}
+.cell.is-bare[aria-pressed="true"]{border-color:var(--ink)}
+.cell.is-bare .pic{max-width:none}
+.cell.is-bare .cell-dot{position:absolute;left:var(--u);bottom:var(--u)}
 .dice-sub b,.deck-sub b{margin-left:var(--u)}
 /* the one you tapped in the bag: a row that stays at the window's foot, with what it does and the way to use it */
 .rows.is-pick{position:sticky;bottom:0;margin:calc(var(--u) * 3) calc(var(--card-pad) * -1) calc(var(--u) * -3);padding:0 var(--card-pad);background:var(--paper);border-radius:0 0 var(--radius-sheet) var(--radius-sheet)}

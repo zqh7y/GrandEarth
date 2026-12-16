@@ -286,10 +286,10 @@ const SHOP = {
 // out of the back). A fitted part is on that car and no other; a car with nothing fitted has its `stock` engine and
 // tyres. `model`: the part's 3D model (partModels). With the best of everything the first screen's show runs at most
 // `cap` times the stock car's pace, `burst` in a nitro (measured: the script's cost a frame hardly moves up to 5.5,
-// shop/dice/cost.js). From 1 in `big`, what is rolled is shown big over the planet, to turn in 3D; and from 1 in `show`
-// the first time it comes. The tiers name the odds from their own 1 in `n` up.
+// shop/dice/cost.js). From 1 in `show`, what is rolled is shown big over the planet, to turn in 3D, the first time it
+// comes (never again: a repeat stays in its reel). The tiers name the odds from their own 1 in `n` up.
 const DICE = {
-  every: 3, spin: 1.3, lucky: 10, luckyGain: 2, big: 1000, show: 100, cap: 3.2, burst: 4.5,
+  every: 3, spin: 1.3, lucky: 10, luckyGain: 2, show: 100, cap: 3.2, burst: 4.5,
   tiers: [{ n: 1, name: 'Common' }, { n: 10, name: 'Uncommon' }, { n: 100, name: 'Rare' }, { n: 1000, name: 'Epic' }, { n: 10000, name: 'Legendary' }, { n: 100000, name: 'Mythic' }],
   slots: { car: 'Car', engine: 'Engine', turbo: 'Turbo', tyres: 'Tyres', nitro: 'Nitro' },
   starter: { id: 'rotary', slot: 'car', name: 'Rotary coupe', n: 1, pay: 1 },   // the car you start in: yours from the first, never rolled

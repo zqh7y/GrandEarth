@@ -1,7 +1,8 @@
 /* ---------- the bag and the garage: what the dice have given you, and the car you drive ----------
    The bag (a window beside the planet) keeps everything rolled, counted: the cars, then the tuning parts slot by slot,
-   each a tile with its picture and, on its corner, how many there are. Tap one for what it is and does, and to drive
-   it (a car) or fit it to the car you drive (a part; a fitted one comes off again). The Bag button on the planet's
+   each its picture alone (no box round it, its tier's dot at its foot) and, on its corner, how many there are. Tap one
+   and the row at the window's foot says what it is (its name) and does, with the way to drive it (a car) or fit it to
+   the car you drive (a part; a fitted one comes off again). The Bag button on the planet's
    card shows how many things there are, and jumps as a roll lands in it.
    The garage is a screen of its own, on the planet's left: a white room with the car you drive in it, in 3D (the
    view's showroom), to drag round and look at from any side. Under it, what it does (its pace, what a lap pays, its
@@ -18,14 +19,21 @@ let bagPicked = null, baySlot = null, bagMade = false, bayOn = false, bagOn = fa
 const TICK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.4l2.3 2.3 4.7-5.2"/></svg>';
 const cashTimes = (x) => '×' + numText(x);
 const listText = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);   // engine, turbo and tyres
-// A tile: a thing's picture, how many (none: no corner), its name, and a line under it; ticked when it is in use.
+// A tile: a thing's picture, how many (none: no corner), its name, and a line under it; ticked when it is in use. Bare
+// (the bag's): the picture alone, no box, its tier's dot at its foot; its name is said, and shown in the bag's foot row.
 function tileOf(it, o = {}) {
-  const li = make('li'), btn = make('button', 'cell' + (o.none ? ' is-none' : '')), pic = make('img', 'pic'), name = make('span', 'cell-name', o.name || it.name);
+  const li = make('li'), btn = make('button', 'cell' + (o.none ? ' is-none' : '') + (o.bare ? ' is-bare' : '')), pic = make('img', 'pic'), name = make('span', 'cell-name', o.name || it.name);
   btn.type = 'button';
   pic.alt = ''; pic.width = pic.height = 56; pic.decoding = 'async';
-  if (it) { picOn(pic, it); const dot = make('i', 'tier-dot'); dot.setAttribute('aria-hidden', 'true'); tierOn(dot, it); name.prepend(dot); } else pic.src = o.pic;   // its tier's dot before its name
-  btn.append(pic, name);
-  if (o.sub) btn.append(make('span', 'cell-sub', o.sub));
+  btn.append(pic);
+  if (it) {                         // its tier's dot: before its name, or (bare) at the picture's foot
+    btn.dataset.id = it.id;
+    picOn(pic, it);
+    const dot = make('i', 'tier-dot'); dot.setAttribute('aria-hidden', 'true'); tierOn(dot, it);
+    if (o.bare) { dot.classList.add('cell-dot'); btn.append(dot); } else name.prepend(dot);
+  } else pic.src = o.pic;
+  if (!o.bare) btn.append(name);
+  if (o.sub && !o.bare) btn.append(make('span', 'cell-sub', o.sub));
   if (o.count > 1) btn.append(make('b', 'count-badge', '×' + o.count));
   if (o.used) { const t = make('i', 'tick'); t.innerHTML = TICK; btn.append(t); }
   if (o.pressed != null) btn.setAttribute('aria-pressed', String(o.pressed));
@@ -50,15 +58,17 @@ function showBag(landed) {          // landed: the things a roll has just put in
   for (const [title, list, items, all] of [['#bagCarsTitle', '#bagCars', cars, 20], ['#bagPartsTitle', '#bagParts', parts, DICE.items.length - 20]]) {
     $(title).hidden = $(list).hidden = !items.length;
     $(title).lastElementChild.textContent = items.length + '/' + all;
-    $(list).replaceChildren(...items.map((it) => tileOf(it, { count: dice.found[it.id], sub: it.slot === 'car' ? null : DICE.slots[it.slot], used: usedBy(it), pressed: bagPicked === it.id, tap: () => pickBag(it.id) })));
+    $(list).replaceChildren(...items.map((it) => tileOf(it, { bare: true, count: dice.found[it.id], sub: it.slot === 'car' ? null : DICE.slots[it.slot], used: usedBy(it), pressed: bagPicked === it.id, tap: () => pickBag(it.id) })));
   }
   if (bagPicked && !dice.found[bagPicked]) bagPicked = null;
   showPick();
 }
 function pickBag(id) {              // a tile tapped: the row at the window's foot is about it (tapped again: gone)
+  const kept = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.id === id;
   bagPicked = bagPicked === id ? null : id;
   blip(bagPicked ? 620 : 480, 0.04);
   showBag();
+  if (kept) { const t = document.querySelector('#bagCars [data-id="' + id + '"], #bagParts [data-id="' + id + '"]'); if (t) t.focus({ preventScroll: true }); }   // the tiles are made again: focus stays on this one
 }
 function showPick() {
   const it = bagPicked && DICE_ITEM[bagPicked];

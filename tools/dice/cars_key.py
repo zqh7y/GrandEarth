@@ -12,6 +12,7 @@ from scipy import ndimage
 RAW, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
 SIZE, ICON = 192, 128
+FLIP = {'longtail', 'classicf1'}       # drawn nose to the left: turned round, so every car faces right
 # each sheet, row by row, left then right: a car's id, 'shop:<id>' for one of the shop's upgrades, or None for what is
 # not used ('b' came back with two of its cars run into others; 'c' has the two that were missing)
 ROWS = {'a': [['roadster', 'coupe'], ['drift', 'gt'], ['track', 'spider'], ['supercar', 'v12'], ['gtracer', 'aero'], ['shop:faster', 'shop:more']],
@@ -90,6 +91,7 @@ for sheet, rows_ids in ROWS.items():
             sq[..., :3] *= sq[..., 3:4]
             size = ICON if icon else SIZE
             im = Image.fromarray((np.clip(sq, 0, 1) * 255).astype(np.uint8), 'RGBa').resize((size, size), Image.LANCZOS).convert('RGBA')
+            if cid in FLIP: im = im.transpose(Image.FLIP_LEFT_RIGHT)
             buf = io.BytesIO(); im.save(buf, 'WEBP', quality=82, method=6)
             open(os.path.join(OUT, cid + '.webp'), 'wb').write(buf.getvalue())
             (shop if icon else uris)[cid] = 'data:image/webp;base64,' + base64.b64encode(buf.getvalue()).decode(); total += len(buf.getvalue())

@@ -1120,6 +1120,9 @@ function initView() {
     dressCar(car, kind);
     return car;
   }
+  // Its paint with an arch over any tyre that would stand up through the body: worked out once for each kind of car by
+  // the garage's code (openingsOf, src/65-room.js), so the car on the planet is the car in the garage.
+  const archedPaint = (kind, K) => { try { return openingsOf(kind, false).paint; } catch (e) { return K.paint; } };
   // Make a car another kind of car (its springs, lamps and beams carry on as they were).
   function dressCar(car, kind) {
     const u = car.userData, K = carKind(kind), g = u.g, M = Object.assign(carMats(), K.mats);
@@ -1129,7 +1132,7 @@ function initView() {
     body.position.y = CG; shell.position.y = -CG;
     body.add(shell); g.add(body);
     const part = (shape, m, x = 0, y = 0, z = 0, into = shell) => { const mesh = shadowed(new T3.Mesh(shape, m)); mesh.position.set(x, y, z); into.add(mesh); return mesh; };
-    part(K.paint, u.bodyMat);
+    part(archedPaint(kind, K), u.bodyMat);
     for (const k in M) if (K[k]) part(K[k], M[k]);
     const made = [body], front = [], pops = [];
     const axles = K.axles || K.wheels.map((z) => [z, WHEEL.r, WHEEL.w, K.track]);

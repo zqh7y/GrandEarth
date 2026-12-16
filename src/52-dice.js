@@ -5,9 +5,10 @@
    counted. It all shows on the roller under the top bar, a reel for each thing, side by side and all one size: as they
    spin, the pictures of everything there is run through with their odds, slower and slower; then they land one after
    another, the commonest first and the rarest last, each on the picture of what it rolled, how many of it you have now
-   on its corner (NEW the first time), its name, what it is and its odds (from Rare up in its tier's light). From 1 in
-   DICE.big (and from 1 in DICE.show the first time it comes) the rarest is shown big over everything, in 3D, to turn
-   with a finger; the next roll waits till that has gone. Nothing goes on your car by itself: that is the garage's.
+   on its corner (NEW the first time), and under it, small, its name, what it is and its odds: a compact row that keeps
+   out of the planet's way. A new one from Rare up lands in its tier's light; one you had already lands plainly. The
+   first time a thing from 1 in DICE.show comes, it is shown big over everything, in 3D, to turn with a finger (a
+   repeat never is); the next roll waits till that has gone. Nothing goes on your car by itself: that is the garage's.
    The window shows the last roll, your luck, what your car has fitted, the lucky rolls to buy, and every roll there is. */
 const diceOpen = $('#diceOpen'), rollNowBtn = $('#rollNow'), reels = $('#reels'), rollerSayEl = $('#rollerSay'), reelTpl = $('#reelTpl');
 const reveal = $('#reveal'), revealView = $('#revealView'), allBtn = $('#allBtn'), allRowsEl = $('#allRows'), diceAutoBtn = $('#diceAuto');
@@ -63,8 +64,8 @@ function setReels(n) {
   return reelCells;
 }
 // A reel: the picture of a thing (none: the plain die), its name, and under it what it is and its odds.
-function reelSay(c, what, odds, name, it) {
-  if (it) picOn(c.pic, it);
+function reelSay(c, what, odds, name, it, shiny = true) {   // shiny: its aura from Epic up (not on one you had already)
+  if (it) picOn(c.pic, it, shiny);
   else { c.pic.src = DICE_ART[0]; c.pic.classList.remove('is-shiny', 'is-mythic'); }
   c.what.textContent = what;
   c.odds.textContent = odds;
@@ -72,7 +73,7 @@ function reelSay(c, what, odds, name, it) {
   tierOn(c.dot, it);
   tierOn(c.el, it);
 }
-const reelWhat = (it, alone) => (alone ? tierName(it) + ' · ' : '') + DICE.slots[it.slot];   // (new: the corner of its picture says so)
+const reelWhat = (it) => DICE.slots[it.slot];   // what it is (its tier: the dot's colour; new: the corner of its picture says so)
 function canRoll() { return !!view && !roadless && !building && !racing && !drawingOn && !document.hidden; }
 
 function rowPic() {                // a row's picture, the size of the shop's
@@ -271,6 +272,7 @@ function startRoll(tapped) {
 // It lands: everything goes into the bag at once; on the roller the reels land `step` seconds one after another.
 function land(got, luck, lucky, tapped, step = 0, pack = -1) {
   const it = got[got.length - 1], isNew = !dice.found[it.id], t = tierOf(it.n), cells = setReels(got.length);
+  const star = got.filter((x) => !dice.found[x.id] && x.n >= DICE.show).pop();   // the rarest one new to you that is rare enough to show big (got: the commonest first)
   const shown = got.map((x) => { const was = dice.found[x.id] || 0; dice.found[x.id] = was + 1; return { it: x, n: was + 1 }; });   // how many of each there are, as each lands
   dice.rolls++;
   if (pack >= 0 && dice.packs[pack] > 0) dice.packs[pack]--;
@@ -281,8 +283,8 @@ function land(got, luck, lucky, tapped, step = 0, pack = -1) {
   landTimers.forEach(clearTimeout);
   const alone = got.length === 1;
   const landOne = (i) => {         // a reel: its picture pops in (from Epic up with its aura), how many, its name, what it is and its odds
-    const c = cells[i], x = shown[i].it, tx = tierOf(x.n);
-    reelSay(c, reelWhat(x, alone), oddsText(x.n), x.name, x);
+    const c = cells[i], x = shown[i].it, fresh = shown[i].n === 1, tx = fresh ? tierOf(x.n) : 0;   // one you had already lands plainly
+    reelSay(c, reelWhat(x), oddsText(x.n), x.name, x, fresh);
     c.badge.textContent = shown[i].n === 1 ? 'NEW' : '×' + shown[i].n;
     c.el.classList.remove('is-rolling');
     c.el.classList.toggle('is-rare', tx >= 2);     // its light: a ring for any, rays and stars from Rare up, glitter from Epic up
@@ -295,7 +297,7 @@ function land(got, luck, lucky, tapped, step = 0, pack = -1) {
   const landed = () => {           // the last one is down
     clearTimeout(flickTimer);
     for (const btn of dieBtns) { btn.classList.remove('is-rolling'); dieFace(btn, t); }
-    if (it.n >= DICE.big || (isNew && it.n >= DICE.show)) bigShow(it);
+    if (star) bigShow(star);       // only the first time: a repeat stays in its reel
     rollState = 'idle';
     rollReady = performance.now() + (rollEvery() - rollSpin()) * 1000;
     ringFill();
