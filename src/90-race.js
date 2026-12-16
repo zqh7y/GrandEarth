@@ -319,7 +319,9 @@ document.addEventListener('keyup', (e) => {
   if (keysDown.delete(keyOf(e))) sendKeys();
 });
 
-if ('debug' in DEV) window.pebble = { view, planet: () => planet, shop: { state: () => ({ money, parts: Object.assign({}, parts), pay: lapPay(), tune: tuneOf(), lastLap }), give(n) { money = Math.max(0, money + n); store.set('money', money); showMoney(); }, lap: onLap } };
+if ('debug' in DEV) window.pebble = { view, planet: () => planet, shop: { state: () => ({ money, parts: Object.assign({}, parts), pay: lapPay(), tune: tuneOf(), lastLap }), give(n) { money = Math.max(0, money + n); store.set('money', money); showMoney(); }, lap: onLap },
+  dice: { state: () => ({ rolls: dice.rolls, found: Object.assign({}, dice.found), packs: dice.packs.slice(), auto: dice.auto, luck: luckNow(), worn: Object.fromEntries(Object.keys(DICE.slots).map((k) => [k, (wornOf(k) || {}).id || null])), last: lastRoll, state: rollState, pay: lapPay(), tune: tuneOf() }),
+    land: (id) => land(DICE_ITEM[id], 1, false), roll: () => startRoll(true), ready() { rollReady = revealUntil = 0; }, buy: buyPack } };
 })();
 </script>
 </body>

@@ -45,8 +45,35 @@ if (store.get('given', 0) !== SHOP.start) {   // the testers' money, once (again
 let lastLap = null;               // your car's last lap: { key: the road it was on, secs }
 const priceOf = (k) => (parts[k] >= SHOP.levels ? null : roundPrice(SHOP.parts[k].cost * Math.pow(SHOP.parts[k].grow, parts[k])));   // the next level's; none once it has them all
 const lapKm = () => planet.lengthKm / planet.kmPerUnit / METRE_PR / 1000;   // the road's length at the size of the cars and the houses on it (the planet's own kilometres are bigger: its name for its size)
-const lapPay = () => Math.max(1, Math.round(SHOP.perKm * lapKm() * Math.pow(SHOP.gain, parts.sponsor)));
-const tuneOf = () => ({ tempo: Math.pow(SHOP.tempo, parts.engine + parts.tyres), top: SHOP.top + SHOP.lean * (parts.engine - parts.tyres) });   // for the first screen's cars (the view's tune)
+
+/* ---------- the dice (DICE): what they have rolled, kept, and what it does to your car ---------- */
+const DICE_ITEM = {};
+DICE.items.forEach((it) => { DICE_ITEM[it.id] = it; });
+const RAREST = DICE.items.slice().sort((a, b) => b.n - a.n);   // as a roll looks at them
+function keptDice(o) {
+  const k = store.get('dice', null) || {};
+  o.rolls = Number.isInteger(k.rolls) && k.rolls >= 0 ? k.rolls : 0;   // how many it has rolled, ever
+  o.found = {};                                                        // how many times each thing has come up
+  for (const it of DICE.items) { const c = k.found && k.found[it.id]; if (Number.isInteger(c) && c > 0) o.found[it.id] = c; }
+  o.packs = DICE.packs.map((p, i) => { const c = k.packs && k.packs[i]; return Number.isInteger(c) && c > 0 ? c : 0; });   // bought rolls left, per pack
+  o.auto = k.auto !== false;                                            // rolls by itself
+  return o;
+}
+const dice = keptDice({});
+const keepDice = () => store.set('dice', { rolls: dice.rolls, found: dice.found, packs: dice.packs, auto: dice.auto });
+const wornOf = (slot) => RAREST.find((it) => it.slot === slot && dice.found[it.id]) || null;   // the rarest it has rolled for that slot
+const tierOf = (n) => DICE.tiers.reduce((t, x, i) => (n >= x.n ? i : t), 0);
+const packNow = () => { let b = -1; DICE.packs.forEach((p, i) => { if (dice.packs[i] > 0 && (b < 0 || p.luck > DICE.packs[b].luck)) b = i; }); return b; };   // the bought roll the next roll uses
+const luckyNext = () => (dice.rolls + 1) % DICE.lucky === 0;
+const luckNow = () => { const b = packNow(); return (b < 0 ? 1 : DICE.packs[b].luck) * (luckyNext() ? DICE.luckyGain : 1); };
+const carPay = () => { const w = wornOf('car'); return w ? w.pay : 1; };
+const diceSpeed = () => { const e = wornOf('engine'), t = wornOf('tyres'); return (1 + (e ? e.speed : 0)) * (1 + (t ? t.speed : 0)); };
+const lapPay = () => Math.max(1, Math.round(SHOP.perKm * lapKm() * Math.pow(SHOP.gain, parts.sponsor) * carPay()));
+function tuneOf() {              // for the first screen's cars (the view's tune): the shop's levels and the dice's engine, tyres and nitro
+  const n = wornOf('nitro');
+  return { tempo: Math.min(DICE.cap, Math.pow(SHOP.tempo, parts.engine + parts.tyres) * diceSpeed()), top: SHOP.top + SHOP.lean * (parts.engine - parts.tyres),
+    nitro: n ? { every: n.every, secs: n.secs, gain: n.gain } : null, burst: DICE.burst };
+}
 
 /* ---------- sound: short blips and ticks, only while sound is on ---------- */
 let audio = null;
@@ -121,6 +148,7 @@ function showMoney() {
   }
   shopDot.hidden = !can;         // a dot on the Shop button: there is something you can pay for
   shopOpen.setAttribute('aria-label', can ? 'Shop. You can pay for a part.' : 'Shop');
+  showDice();                    // and the dice's window: the money, and the lucky rolls you can pay for
 }
 function onLap(secs) {           // your car has driven a whole lap on the first screen (the view tells)
   money = Math.min(SHOP.most, money + lapPay());

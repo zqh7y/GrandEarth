@@ -121,6 +121,16 @@
   --glow-4:#ffb340;
   --glow-5:#33d0ff;
   --glow-blur:calc(var(--u) * 2);
+  /* the dice's tiers, rarest last: a dot by what was rolled, and the light round a rare one shown big */
+  --tier-0:#9aa1ad;
+  --tier-1:#3fbf6f;
+  --tier-2:var(--glow-1);
+  --tier-3:var(--glow-2);
+  --tier-4:var(--glow-4);
+  --tier-5:var(--glow-3);
+  --tier-all:conic-gradient(var(--glow-1), var(--glow-2), var(--glow-3), var(--glow-4), var(--glow-5), var(--glow-1));
+  --roll:3s;                                         /* the die's time between rolls (DICE.every) */
+  --reveal:3.2s;                                     /* how long a rare roll stays big */
   --glow-lo:.35;                                     /* the idea field's light: at rest, pointed at, focused */
   --glow-hi:.7;
   --glow-top:.95;
@@ -661,23 +671,26 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   pointer-events:none;
   transform:translateX(calc((1 - var(--pan)) * var(--aside) * 100cqw));
 }
-.window-inner{position:relative;width:100%;height:100%}
-/* a window (the shop, the settings): it stands at one of six places (left or right; top, middle or bottom: --wx, --wy),
-   and the finger moves it by --dx, --dy while it holds the grab bar; let go, it eases to the nearest place. Where two
-   meet, the one last touched is in front */
+.window-inner{
+  position:relative;width:100%;height:100%;
+  --win-gap:calc(var(--u) * 2);                         /* between two windows on one side */
+  --win-shut:calc(var(--tap) * 2 + var(--u) * 2);      /* a hidden one: its small button and its grab bar */
+}
+/* a window (the shop, the dice, the settings): it stands at one of six places (left or right; top, middle or bottom:
+   --wx, --wy; the middle one of three on a side, --wo down from the top), and the finger moves it by --dx, --dy while it
+   holds the grab bar; let go, it eases to the nearest place. On a side with others, the open ones share its height
+   (--wmax, from the script). Where two meet, the one last touched is in front */
 .window-pane{
   position:absolute;
-  left:calc(var(--wx, 1) * 100%);top:calc(var(--wy, 0) * 100%);
+  left:calc(var(--wx, 1) * 100%);top:calc(var(--wy, 0) * 100% + var(--wo, 0px));
   translate:calc(var(--wx, 1) * -100% + var(--dx, 0px)) calc(var(--wy, 0) * -100% + var(--dy, 0px));
-  width:calc(var(--aside) * 100cqw - var(--edge) * 2);max-height:100%;
+  width:calc(var(--aside) * 100cqw - var(--edge) * 2);max-height:var(--wmax, 100%);
   display:flex;flex-direction:column;                  /* the window gives way, and scrolls, when the screen is too short for it; the bar under it stays */
   pointer-events:auto;
   opacity:var(--pan);                                  /* it comes in with the view; at rest beside the main screen, it is not there */
   transition:left var(--slow) var(--ease-out),top var(--slow) var(--ease-out),translate var(--slow) var(--ease-out);
 }
 .window-pane.is-front{z-index:1}
-.window-pane.is-half{max-height:calc(50% - var(--u))}   /* both open on one side: one over the other, a gap between */
-.window-pane.is-room{max-height:calc(100% - var(--tap) * 2 - var(--u) * 4)}   /* the other hidden on this side: room for its small button and grab bar */
 .window-pane.is-grabbed{transition:none;z-index:2}
 .window-pane.is-hidden{width:auto;align-items:center}
 .window-pane:focus{outline:none}                      /* it takes the focus as it comes in, to read from; it is no control, and a ring would draw a card */
@@ -690,6 +703,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transform-origin:calc(var(--wx, 1) * 100%) calc(var(--wy, 0) * 100%);
   animation:pane-in var(--quick) var(--ease-out);
 }
+/* where a pane scrolls: a thin line in the text's colour on no track, never the system's grey bar with its arrows */
+.settings,.sheet{scrollbar-width:thin;scrollbar-color:color-mix(in oklab, var(--ink) 26%, transparent) transparent}
+.settings::-webkit-scrollbar,.sheet::-webkit-scrollbar{width:calc(var(--u) * 1.5);background:transparent}
+.settings::-webkit-scrollbar-thumb,.sheet::-webkit-scrollbar-thumb{border-radius:var(--pill);background:color-mix(in oklab, var(--ink) 26%, transparent)}
 .settings-head{min-height:var(--tap);margin-bottom:calc(var(--u) * 2);display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 3);cursor:grab;touch-action:none}
 .settings-head .sheet-title{margin:0}
 /* hidden, a window is a small glass button where it stood, named for it: tap it to have the window back, or grab it too */
@@ -726,11 +743,99 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* a price you are still saving for: plain, not dimmed, as it is the figure you look at; no fill, as it cannot be tapped yet */
 .rows.is-shop .chip-btn[aria-disabled="true"]{opacity:1;color:var(--mute);background:transparent}
 
+/* ---------- the dice: the die over the card, what it rolled over your car, and its window ---------- */
+@property --roll-k{syntax:'<number>';inherits:false;initial-value:0}
+.tier-dot,.tag .tier-dot{flex:none;display:inline-block;width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--tier, var(--tier-0))}
+.is-mythic .tier-dot,.tier-dot.is-mythic,.tag .is-mythic .tier-dot{background:var(--tier-all)}
+/* the die: its face shows the last roll; the ring round it fills to the next one (the script restarts it, is-filling) */
+.die-btn{position:relative}
+.die-btn .ring{
+  position:absolute;inset:calc(var(--hair-w) * -1);border-radius:50%;pointer-events:none;
+  background:conic-gradient(var(--ink) calc(var(--roll-k) * 1turn), transparent 0);
+  -webkit-mask:radial-gradient(farthest-side, transparent calc(100% - var(--hair-w) * 2), #000 0);mask:radial-gradient(farthest-side, transparent calc(100% - var(--hair-w) * 2), #000 0);
+  opacity:.5;
+}
+.die-btn.is-filling .ring{animation:roll-fill var(--roll-for, var(--roll)) linear forwards}
+.die-btn.is-rolling .die{animation:die-spin var(--fast) linear infinite}
+.slot .die-btn{position:absolute;right:var(--edge);bottom:calc(var(--u) * 2)}   /* over the planet, by the card's right end */
+.slot.is-tight .die-btn{display:none}
+/* what it rolled, over your car for a moment (the tag stands where the car is; the pill in it comes and goes) */
+.tag.is-roll{padding:0;border:0;background:none;z-index:3}
+.roll-pop{
+  display:flex;align-items:center;gap:var(--u);
+  padding:var(--u) calc(var(--u) * 2);
+  border:var(--hair);border-radius:var(--pill);
+  background:var(--paper);
+  opacity:0;
+}
+.roll-pop.is-spinning{opacity:1;color:var(--mute)}
+.roll-pop.is-landed{animation:roll-land var(--roll-show, 1.8s) var(--ease-out) forwards}
+.roll-pop b{font-weight:var(--w-mark);color:var(--ink)}
+/* the window: the last roll big, the die beside it; then luck, rolls and the rarest; then the bought rolls, what is on
+   your car, and every roll there is (found, or still hidden) */
+.roll{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 3);padding:calc(var(--u) * 1) 0 calc(var(--u) * 4)}
+.roll-what{display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 2);min-width:0}
+.roll-what .eyebrow{white-space:normal}               /* a narrow window: the line wraps, never runs under the die */
+.roll-what .eyebrow .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}
+.roll-name{margin:0;font:var(--type-title);font-stretch:var(--wide);text-transform:uppercase;overflow-wrap:anywhere}
+.roll-odds{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums;color:var(--mute)}
+.roll.is-landed .roll-name{animation:count-in var(--slow) var(--ease-out)}
+.roll .die-btn{flex:none}
+.stats.is-dice{grid-template-columns:repeat(2, minmax(0, 1fr));padding-bottom:calc(var(--u) * 3)}   /* as the shop's, and the rarest's long odds wrap */
+.stats.is-dice div{min-width:0}
+.stats.is-dice dd small{overflow:hidden;text-overflow:ellipsis}
+.dice-sub{margin:calc(var(--u) * 4) 0 calc(var(--u) * 2)}
+.rows.is-dice li{grid-template-columns:auto 1fr auto}
+.rows.is-dice .who{min-width:0}
+.rows.is-dice .is-unfound strong{color:var(--mute)}
+.dice-all{margin-top:calc(var(--u) * 3)}
+/* a rare roll, big over everything: its tier's light round a glass card, a flash for the rarest; it goes by itself */
+.reveal{
+  position:absolute;inset:0;z-index:8;
+  display:grid;place-items:center;
+  padding:var(--gutter);
+  pointer-events:none;
+  color:var(--ink);
+}
+.stage.is-night ~ .reveal{--ink:var(--ink-night);--mute:var(--mute-night);color-scheme:dark}   /* by night as the stage is */
+.reveal::before{                                      /* the flash, and the light that stays round the card */
+  content:"";position:absolute;inset:0;
+  background:radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--tier) 55%, transparent), transparent 60%);
+  animation:reveal-glow var(--reveal) ease forwards;
+}
+.reveal.is-mythic::before{background:radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--glow-3) 45%, transparent), color-mix(in oklab, var(--glow-1) 25%, transparent) 35%, transparent 65%)}
+.reveal-card{
+  position:relative;
+  display:grid;justify-items:center;gap:calc(var(--u) * 2);
+  padding:calc(var(--u) * 5) calc(var(--u) * 6);
+  text-align:center;
+  box-shadow:0 0 0 calc(var(--hair-w) * 2) var(--tier),0 0 calc(var(--u) * 10) var(--tier);
+  animation:reveal-in var(--reveal) var(--ease-out) forwards;
+}
+.reveal-card .eyebrow{display:flex;align-items:center;gap:calc(var(--u) * 2)}
+.reveal-name{margin:0;font:var(--type-name);font-size:min(var(--t-name), 9cqw);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;text-wrap:balance}
+.reveal-odds{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums}
+@keyframes roll-fill{from{--roll-k:0}to{--roll-k:1}}
+@keyframes die-spin{0%{rotate:0deg}25%{rotate:-14deg}75%{rotate:14deg}100%{rotate:0deg}}
+@keyframes roll-land{0%{opacity:1;scale:1.25}12%{scale:1}80%{opacity:1}100%{opacity:0;translate:0 calc(var(--u) * -3)}}
+@keyframes reveal-in{0%{opacity:0;scale:.6}10%{opacity:1;scale:1.06}16%{scale:1}85%{opacity:1;scale:1}100%{opacity:0;scale:.96}}
+@keyframes reveal-glow{0%{opacity:0}6%{opacity:1}85%{opacity:.7}100%{opacity:0}}
+
 @container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name, each price under its part */
   .rows.is-settings li{grid-template-columns:1fr;gap:calc(var(--u) * 3)}
   .rows.is-settings li > button{justify-self:start}
   .rows.is-shop li{grid-template-columns:auto 1fr}
   .rows.is-shop li > button{grid-column:1 / -1;justify-content:center}
+  .rows.is-dice li{grid-template-columns:auto 1fr;row-gap:calc(var(--u) * 2)}
+  .rows.is-dice .time{grid-column:2;text-align:left}
+  .stats.is-dice{grid-template-columns:minmax(0, 1fr)}  /* the luck, and under it the rarest */
+  /* the die beside the line over the name; the name across the window, sized so its longest word fits */
+  .roll{display:grid;grid-template-columns:minmax(0, 1fr) auto;column-gap:calc(var(--u) * 3);row-gap:calc(var(--u) * 2)}
+  .roll-what{display:contents}
+  .roll-what .eyebrow{grid-column:1;grid-row:1}
+  .roll .die-btn{grid-column:2;grid-row:1}
+  .roll-name,.roll-odds{grid-column:1 / -1}
+  .roll-name{font-size:min(var(--t-title), 10cqw)}
 }
 
 /* ---------- sheet ---------- */
@@ -833,6 +938,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   *,*::before,*::after{animation:none !important;transition:none !important}
   .sketch .ghost{opacity:var(--dim)}                   /* the example loop stands still, drawn */
   .idea-chip .fx{display:none}                         /* the chips' touches would only stand still over them: none at all */
+  .die-btn .ring{--roll-k:1}                           /* the die's ring stands full: no count down to the next roll */
+  .roll-pop.is-landed{opacity:1}                       /* what it rolled stands, and goes when its time is up */
+  .reveal::before{opacity:.6}
 }
 </style>
 </head>
@@ -888,6 +996,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       </p>
       <div class="reads" id="reads" role="group" aria-label="How the AI read your drawing" hidden></div>
       <p class="count" id="count" aria-hidden="true" hidden></p>
+      <!-- the die: it rolls by itself; the ring round it fills to its next roll. Tap it for the dice beside the planet -->
+      <button class="icon-btn glass die-btn" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
+        <svg class="die" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="3.4"/><g fill="currentColor" stroke="none"><circle cx="7.1" cy="7.1" r="1.25"/><circle cx="12.9" cy="7.1" r="1.25"/><circle cx="7.1" cy="10" r="1.25"/><circle cx="10" cy="10" r="1.25"/><circle cx="12.9" cy="10" r="1.25"/><circle cx="7.1" cy="12.9" r="1.25"/><circle cx="12.9" cy="12.9" r="1.25"/></g></svg>
+        <i class="ring" aria-hidden="true"></i>
+      </button>
     </div>
 
     <section class="info glass" aria-labelledby="planetName">
@@ -956,6 +1069,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 
   <div class="tag is-you" id="tagYou" aria-hidden="true"><i></i>YOU</div>
+  <div class="tag is-roll" id="tagRoll" aria-hidden="true"><span class="roll-pop" id="rollPop"><i class="tier-dot"></i><span id="rollPopText"></span></span></div>
   <div class="tag" id="tagAi" aria-hidden="true"><i></i><span id="tagAiText">AI</span></div>
 
   <div class="scrim" id="scrim" hidden></div>
@@ -975,8 +1089,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <!-- Swiped to the side: the view pans right, the planet still on the left, and the shop (or the settings) beside it on the same sky -->
 <section class="space" id="space" aria-label="Beside the planet" inert>
   <button class="peek" id="peek" type="button" aria-label="Back to the planet"></button>
-  <!-- Two windows beside the planet, each on its own: the shop and the settings. Either, or both at once, stand at
-       one of six places; each hides into a small button where it stood. -->
+  <!-- Three windows beside the planet, each on its own: the shop, the dice and the settings. Any of them, or all at
+       once, stand at one of six places; each hides into a small button where it stood. -->
   <div class="window" id="window"><div class="window-inner" id="windowInner">
     <div class="window-pane" id="shopPane" tabindex="-1" role="region" aria-labelledby="shopTitle">
       <div class="settings glass" id="shopPanel">
@@ -998,6 +1112,52 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       <div class="window-bar">
         <button class="grab" id="shopGrab" type="button" aria-label="Move the shop" aria-describedby="windowGrabNote"><i></i></button>
         <button class="icon-btn" id="shopHide" type="button" aria-label="Hide the shop" aria-expanded="true" aria-controls="shopPanel">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5.5 10h9"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="window-pane" id="dicePane" tabindex="-1" role="region" aria-labelledby="diceTitle">
+      <div class="settings glass" id="dicePanel">
+        <div class="settings-head" id="diceHead">
+          <h2 class="sheet-title" id="diceTitle">Dice</h2>
+          <p class="sum"><span class="sr-only">Your money: </span><span id="diceSum">$0</span></p>
+        </div>
+        <!-- the last roll: how rare and what it is for, its name and its odds; beside it the die, to tap for a roll -->
+        <div class="roll" id="roll">
+          <div class="roll-what">
+            <p class="eyebrow"><i class="tier-dot" id="rollDot"></i><span id="rollTier">The die rolls by itself</span></p>
+            <p class="roll-name" id="rollName">Cars and parts</p>
+            <p class="roll-odds" id="rollOdds">Each with its odds</p>
+          </div>
+          <button class="icon-btn die-btn" id="rollNow" type="button" aria-label="Roll">
+            <svg class="die" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="3.4"/><g fill="currentColor" stroke="none"><circle cx="7.1" cy="7.1" r="1.25"/><circle cx="12.9" cy="7.1" r="1.25"/><circle cx="7.1" cy="10" r="1.25"/><circle cx="10" cy="10" r="1.25"/><circle cx="12.9" cy="10" r="1.25"/><circle cx="7.1" cy="12.9" r="1.25"/><circle cx="12.9" cy="12.9" r="1.25"/></g></svg>
+            <i class="ring" aria-hidden="true"></i>
+          </button>
+        </div>
+        <dl class="stats is-dice" id="diceStats">
+          <div><dt>Luck</dt><dd id="diceLuck">×1</dd></div>
+          <div><dt>Rarest</dt><dd id="diceBest">-</dd></div>
+        </dl>
+        <ul class="rows is-settings" id="diceAutoRow">
+          <li>
+            <div class="who"><strong>Auto roll</strong><span id="diceAutoNote">A roll every 3 s. Every 10th is lucky.</span></div>
+            <button class="chip-btn is-text" id="diceAuto" type="button" aria-pressed="true" aria-describedby="diceAutoNote">On</button>
+          </li>
+        </ul>
+        <p class="eyebrow dice-sub" id="packsTitle">Lucky rolls</p>
+        <ul class="rows is-shop" id="packRows" aria-labelledby="packsTitle"></ul>
+        <p class="eyebrow dice-sub" id="wornTitle">On your car</p>
+        <ul class="rows is-dice" id="wornRows" aria-labelledby="wornTitle"></ul>
+        <button class="chip-btn is-text dice-all" id="allBtn" type="button" aria-expanded="false" aria-controls="allRows">All rolls</button>
+        <ul class="rows is-dice" id="allRows" aria-label="All rolls" hidden></ul>
+      </div>
+      <button class="chip-btn is-glass glass" id="diceShow" type="button" aria-expanded="false" aria-controls="dicePanel" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.8"/><g fill="currentColor" stroke="none"><circle cx="5.6" cy="5.6" r="1.1"/><circle cx="10.4" cy="5.6" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="5.6" cy="10.4" r="1.1"/><circle cx="10.4" cy="10.4" r="1.1"/></g></svg>
+        <span>Dice</span>
+      </button>
+      <div class="window-bar">
+        <button class="grab" id="diceGrab" type="button" aria-label="Move the dice" aria-describedby="windowGrabNote"><i></i></button>
+        <button class="icon-btn" id="diceHide" type="button" aria-label="Hide the dice" aria-expanded="true" aria-controls="dicePanel">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5.5 10h9"/></svg>
         </button>
       </div>
@@ -1047,6 +1207,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 </section>
 <!-- said for screen readers: outside the stage, which is not there to them while the window beside it is open -->
 <p class="sr-only" id="live" role="status" aria-live="polite"></p>
+<!-- a rare roll, shown big over the planet (and over the windows): how rare, what, and its odds. Read out by #live -->
+<div class="reveal" id="reveal" aria-hidden="true" hidden>
+  <div class="reveal-card glass">
+    <p class="eyebrow"><i class="tier-dot"></i><span id="revealTier"></span></p>
+    <p class="reveal-name" id="revealName"></p>
+    <p class="reveal-odds" id="revealOdds"></p>
+  </div>
+</div>
 </div>
 
 <!-- three.js r128 (MIT), inside the page so it needs no connection -->
@@ -1341,6 +1509,47 @@ const SHOP = {
     tyres: { name: 'Tyres', note: 'Laps 5% quicker. It slides less.', cost: 70, grow: 1.6 },
     sponsor: { name: 'Sponsor', note: '30% more money a lap.', cost: 90, grow: 1.8 }
   }
+};
+// The dice. A die rolls by itself every `every` seconds (or at a tap, as often), showing its spin for `spin` of them,
+// and what it rolls goes on your car. Each thing has its odds, 1 in `n`: a roll looks at them from the rarest down and
+// takes the first that comes up (each comes up `luck` times in n), else the commonest. Your luck is 1, `luckyGain`
+// times that on every `lucky`th roll, times a bought roll's own (a pack: `rolls` rolls at `luck`, for `cost`; the
+// luckiest you have go first). Your car keeps the rarest thing it has rolled in each slot: its finish (`pay`: a lap pays
+// that many times as much), its engine and its tyres (`speed`: laps that share quicker, as the shop's levels are), its
+// nitro (every `every` s, `secs` s at `gain` times the pace, flames out of the back). With every part and the best of
+// the dice the first screen's show runs at most `cap` times the stock car's pace, `burst` in a nitro (measured: the
+// script's cost a frame hardly moves up to 5.5, shop/dice/cost.js). From 1 in `big`, what is rolled is shown big over the
+// planet. The tiers name the odds from their own 1 in `n` up.
+const DICE = {
+  every: 3, spin: 0.8, lucky: 10, luckyGain: 2, big: 1000, cap: 3.2, burst: 4.5,
+  tiers: [{ n: 1, name: 'Common' }, { n: 10, name: 'Uncommon' }, { n: 100, name: 'Rare' }, { n: 1000, name: 'Epic' }, { n: 10000, name: 'Legendary' }, { n: 100000, name: 'Mythic' }],
+  slots: { car: 'Car', engine: 'Engine', tyres: 'Tyres', nitro: 'Nitro' },
+  items: [
+    { id: 'matte', slot: 'car', name: 'Matte coupe', n: 2, pay: 1.1 },
+    { id: 'gloss', slot: 'car', name: 'Gloss coupe', n: 8, pay: 1.3 },
+    { id: 'metal', slot: 'car', name: 'Metallic coupe', n: 40, pay: 1.7 },
+    { id: 'pearl', slot: 'car', name: 'Pearl coupe', n: 250, pay: 2.5 },
+    { id: 'chrome', slot: 'car', name: 'Chrome coupe', n: 2000, pay: 4 },
+    { id: 'gold', slot: 'car', name: 'Gold coupe', n: 15000, pay: 8 },
+    { id: 'aurora', slot: 'car', name: 'Aurora coupe', n: 120000, pay: 20 },
+    { id: 'tuned', slot: 'engine', name: 'Tuned engine', n: 3, speed: 0.01 },
+    { id: 'sport', slot: 'engine', name: 'Sport engine', n: 20, speed: 0.03 },
+    { id: 'race', slot: 'engine', name: 'Race engine', n: 150, speed: 0.06 },
+    { id: 'turbo', slot: 'engine', name: 'Turbo', n: 1200, speed: 0.1 },
+    { id: 'twin', slot: 'engine', name: 'Twin turbo', n: 9000, speed: 0.15 },
+    { id: 'rocket', slot: 'engine', name: 'Rocket engine', n: 75000, speed: 0.22 },
+    { id: 'street', slot: 'tyres', name: 'Street tyres', n: 4, speed: 0.01 },
+    { id: 'grippy', slot: 'tyres', name: 'Sport tyres', n: 30, speed: 0.02 },
+    { id: 'slicks', slot: 'tyres', name: 'Slicks', n: 200, speed: 0.04 },
+    { id: 'hot', slot: 'tyres', name: 'Hot slicks', n: 1500, speed: 0.06 },
+    { id: 'magnet', slot: 'tyres', name: 'Magnet tyres', n: 30000, speed: 0.1 },
+    { id: 'spark', slot: 'nitro', name: 'Spark nitro', n: 12, every: 40, secs: 1.5, gain: 1.25 },
+    { id: 'nitro', slot: 'nitro', name: 'Nitro', n: 100, every: 30, secs: 2, gain: 1.35 },
+    { id: 'big', slot: 'nitro', name: 'Big nitro', n: 800, every: 25, secs: 2.5, gain: 1.45 },
+    { id: 'plasma', slot: 'nitro', name: 'Plasma nitro', n: 6000, every: 20, secs: 3, gain: 1.6 },
+    { id: 'hyper', slot: 'nitro', name: 'Hyperdrive', n: 50000, every: 15, secs: 3.5, gain: 1.8 }
+  ],
+  packs: [{ luck: 3, rolls: 10, cost: 600 }, { luck: 10, rolls: 10, cost: 5000 }, { luck: 50, rolls: 5, cost: 40000 }]
 };
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
@@ -3867,8 +4076,35 @@ if (store.get('given', 0) !== SHOP.start) {   // the testers' money, once (again
 let lastLap = null;               // your car's last lap: { key: the road it was on, secs }
 const priceOf = (k) => (parts[k] >= SHOP.levels ? null : roundPrice(SHOP.parts[k].cost * Math.pow(SHOP.parts[k].grow, parts[k])));   // the next level's; none once it has them all
 const lapKm = () => planet.lengthKm / planet.kmPerUnit / METRE_PR / 1000;   // the road's length at the size of the cars and the houses on it (the planet's own kilometres are bigger: its name for its size)
-const lapPay = () => Math.max(1, Math.round(SHOP.perKm * lapKm() * Math.pow(SHOP.gain, parts.sponsor)));
-const tuneOf = () => ({ tempo: Math.pow(SHOP.tempo, parts.engine + parts.tyres), top: SHOP.top + SHOP.lean * (parts.engine - parts.tyres) });   // for the first screen's cars (the view's tune)
+
+/* ---------- the dice (DICE): what they have rolled, kept, and what it does to your car ---------- */
+const DICE_ITEM = {};
+DICE.items.forEach((it) => { DICE_ITEM[it.id] = it; });
+const RAREST = DICE.items.slice().sort((a, b) => b.n - a.n);   // as a roll looks at them
+function keptDice(o) {
+  const k = store.get('dice', null) || {};
+  o.rolls = Number.isInteger(k.rolls) && k.rolls >= 0 ? k.rolls : 0;   // how many it has rolled, ever
+  o.found = {};                                                        // how many times each thing has come up
+  for (const it of DICE.items) { const c = k.found && k.found[it.id]; if (Number.isInteger(c) && c > 0) o.found[it.id] = c; }
+  o.packs = DICE.packs.map((p, i) => { const c = k.packs && k.packs[i]; return Number.isInteger(c) && c > 0 ? c : 0; });   // bought rolls left, per pack
+  o.auto = k.auto !== false;                                            // rolls by itself
+  return o;
+}
+const dice = keptDice({});
+const keepDice = () => store.set('dice', { rolls: dice.rolls, found: dice.found, packs: dice.packs, auto: dice.auto });
+const wornOf = (slot) => RAREST.find((it) => it.slot === slot && dice.found[it.id]) || null;   // the rarest it has rolled for that slot
+const tierOf = (n) => DICE.tiers.reduce((t, x, i) => (n >= x.n ? i : t), 0);
+const packNow = () => { let b = -1; DICE.packs.forEach((p, i) => { if (dice.packs[i] > 0 && (b < 0 || p.luck > DICE.packs[b].luck)) b = i; }); return b; };   // the bought roll the next roll uses
+const luckyNext = () => (dice.rolls + 1) % DICE.lucky === 0;
+const luckNow = () => { const b = packNow(); return (b < 0 ? 1 : DICE.packs[b].luck) * (luckyNext() ? DICE.luckyGain : 1); };
+const carPay = () => { const w = wornOf('car'); return w ? w.pay : 1; };
+const diceSpeed = () => { const e = wornOf('engine'), t = wornOf('tyres'); return (1 + (e ? e.speed : 0)) * (1 + (t ? t.speed : 0)); };
+const lapPay = () => Math.max(1, Math.round(SHOP.perKm * lapKm() * Math.pow(SHOP.gain, parts.sponsor) * carPay()));
+function tuneOf() {              // for the first screen's cars (the view's tune): the shop's levels and the dice's engine, tyres and nitro
+  const n = wornOf('nitro');
+  return { tempo: Math.min(DICE.cap, Math.pow(SHOP.tempo, parts.engine + parts.tyres) * diceSpeed()), top: SHOP.top + SHOP.lean * (parts.engine - parts.tyres),
+    nitro: n ? { every: n.every, secs: n.secs, gain: n.gain } : null, burst: DICE.burst };
+}
 
 /* ---------- sound: short blips and ticks, only while sound is on ---------- */
 let audio = null;
@@ -3943,6 +4179,7 @@ function showMoney() {
   }
   shopDot.hidden = !can;         // a dot on the Shop button: there is something you can pay for
   shopOpen.setAttribute('aria-label', can ? 'Shop. You can pay for a part.' : 'Shop');
+  showDice();                    // and the dice's window: the money, and the lucky rolls you can pay for
 }
 function onLap(secs) {           // your car has driven a whole lap on the first screen (the view tells)
   money = Math.min(SHOP.most, money + lapPay());
@@ -4168,6 +4405,281 @@ function closeSheet(quiet) {     // quiet: a button of the sheet closed it, and 
   if (quiet !== true && def.dismiss) def.dismiss();
 }
 
+/* ---------- the dice (DICE): the die that rolls by itself, what it rolls, and its window beside the planet ----------
+   The die rolls every DICE.every seconds while the first screen's show runs (with Auto roll off, at a tap on the die in
+   its window, as often). A roll spins for DICE.spin s (names flick by over your car, the die tumbles), then lands: it is
+   counted and kept, and if it is rarer than what your car has for that slot, your car takes it (its finish and what a
+   lap pays, its pace, its nitro). What it rolled shows over your car for a moment, and the die's face shows how rare (one
+   pip for common, six for mythic); from 1 in DICE.big it is shown big over everything, and the die waits till that has
+   gone. The window shows the last roll, your luck, the lucky rolls to buy, what is on your car, and every roll there is. */
+const diceOpen = $('#diceOpen'), rollNowBtn = $('#rollNow'), rollPop = $('#rollPop'), rollPopText = $('#rollPopText');
+const reveal = $('#reveal'), allBtn = $('#allBtn'), allRowsEl = $('#allRows'), diceAutoBtn = $('#diceAuto');
+const dieBtns = [diceOpen, rollNowBtn];
+// flick: ms between the names flicking by as it spins; show: seconds a roll stays over your car (a rare one, rare);
+// reveal: seconds a roll shown big stays, from Epic up (DICE.tiers); notes: the chime as it lands, a note more for each
+// tier up; pips: the die's face for each tier
+const ROLL = { flick: 70, show: 1.8, rare: 3, reveal: [3.2, 4.2, 5.2], notes: [523, 659, 784, 988, 1175, 1568], pips: [[3], [0, 6], [0, 3, 6], [0, 1, 5, 6], [0, 1, 3, 5, 6], [0, 1, 2, 4, 5, 6]] };
+const packRows = [], wornRows = {}, allRows = {};
+let rollState = 'idle', rollReady = 0, revealUntil = 0, lastRoll = null, flickTimer = 0, popTimer = 0, revealTimer = 0, packShortTimer = 0, packShortI = -1;
+
+const oddsText = (n) => '1 in ' + n.toLocaleString('en-US');
+const tierName = (it) => DICE.tiers[tierOf(it.n)].name;
+const numText = (x) => String(+x.toFixed(1));
+function effectText(it) {
+  if (it.slot === 'car') return numText(it.pay) + '× money a lap';
+  if (it.slot === 'nitro') return '+' + Math.round((it.gain - 1) * 100) + '% pace for ' + it.secs + ' s, every ' + it.every + ' s';
+  return 'Laps ' + Math.round(it.speed * 100) + '% quicker';
+}
+function tierOn(el, it) {          // an element's dot (and light) in the colour of the thing's tier
+  const t = it ? tierOf(it.n) : 0;
+  el.style.setProperty('--tier', 'var(--tier-' + t + ')');
+  el.classList.toggle('is-mythic', t === DICE.tiers.length - 1);
+}
+function dieFace(btn, t) {         // t: the tier, shown as that many pips and one
+  const on = ROLL.pips[clamp(t, 0, ROLL.pips.length - 1)];
+  btn.querySelectorAll('.die circle').forEach((c, i) => { c.style.display = on.includes(i) ? '' : 'none'; });
+}
+function canRoll() { return !!view && !roadless && !building && !racing && !drawingOn && !document.hidden; }
+
+function makeDice() {
+  DICE.packs.forEach((p, i) => {   // the lucky rolls to buy: a die's picture, how lucky and how many, the price
+    const li = make('li'), art = make('img', 'part'), who = make('div', 'who'), name = make('strong', null, '×' + p.luck + ' luck');
+    const left = make('span', 'badge'), note = make('span', null, packNote(p)), btn = make('button', 'chip-btn is-text');
+    art.src = DICE_ART[i]; art.alt = ''; art.width = art.height = 44; art.decoding = 'async';
+    note.id = 'packNote-' + i;
+    btn.type = 'button';
+    btn.setAttribute('aria-describedby', note.id);
+    btn.addEventListener('click', () => buyPack(i));
+    name.append(left);
+    who.append(name, note);
+    li.append(art, who, btn);
+    $('#packRows').append(li);
+    packRows.push({ left, note, btn });
+  });
+  for (const slot in DICE.slots) {  // on your car: the rarest rolled for each slot
+    const li = make('li'), dot = make('i', 'tier-dot'), who = make('div', 'who'), name = make('strong'), what = make('span'), odds = make('span', 'time');
+    who.append(name, what);
+    li.append(dot, who, odds);
+    $('#wornRows').append(li);
+    wornRows[slot] = { li, dot, name, what, odds };
+  }
+  DICE.items.slice().sort((a, b) => a.n - b.n).forEach((it) => {   // every roll there is, the commonest first
+    const li = make('li'), dot = make('i', 'tier-dot'), who = make('div', 'who'), name = make('strong'), count = make('span', 'badge'), what = make('span'), odds = make('span', 'time', oddsText(it.n));
+    tierOn(dot, it);
+    who.append(name, what);
+    li.append(dot, who, odds);
+    allRowsEl.append(li);
+    allRows[it.id] = { li, name, count, what };
+  });
+  allBtn.addEventListener('click', () => {
+    const open = allRowsEl.hidden;
+    allRowsEl.hidden = !open;
+    allBtn.setAttribute('aria-expanded', String(open));
+    blip(open ? 620 : 480, 0.05);
+  });
+  diceAutoBtn.addEventListener('click', () => {
+    dice.auto = !dice.auto;
+    keepDice();
+    showDice();
+    ringFill();
+    blip(600, 0.06);
+  });
+  rollNowBtn.addEventListener('click', () => {
+    if (!startRoll(true)) blip(300, 0.05);   // still spinning, or not ready yet
+  });
+  showDice();
+  showWorn();
+  dieFace(diceOpen, 0); dieFace(rollNowBtn, 0);
+  rollReady = performance.now() + DICE.every * 1000;   // the first roll, once the ring has filled
+  ringFill();
+}
+const packNote = (p) => p.rolls + ' rolls at ' + p.luck + ' times the luck.';
+
+// Everything the window shows that money, luck or a roll changes.
+function showDice() {
+  if (!packRows.length) return;
+  $('#diceSum').textContent = formatCash(money);
+  const b = packNow(), luck = luckNow(), left = dice.packs.reduce((s, n) => s + n, 0), best = RAREST.find((it) => dice.found[it.id]);
+  const toLucky = DICE.lucky - (dice.rolls % DICE.lucky);
+  const luckEl = $('#diceLuck');
+  luckEl.textContent = '×' + luck;
+  luckEl.append(make('small', null, left ? left + (left === 1 ? ' lucky roll left' : ' lucky rolls left') : toLucky === 1 ? 'Lucky roll next' : 'Lucky in ' + toLucky));
+  const bestEl = $('#diceBest');
+  bestEl.textContent = best ? oddsText(best.n) : '-';
+  if (best) bestEl.append(make('small', null, best.name));
+  diceAutoBtn.textContent = dice.auto ? 'On' : 'Off';
+  diceAutoBtn.setAttribute('aria-pressed', String(dice.auto));
+  diceAutoBtn.setAttribute('aria-label', 'Auto roll is ' + (dice.auto ? 'on' : 'off') + '. Turn it ' + (dice.auto ? 'off' : 'on'));
+  $('#diceAutoNote').textContent = (dice.auto ? 'A roll every ' + DICE.every + ' s.' : 'Tap the die to roll.') + ' Every ' + DICE.lucky + 'th is lucky. ' + dice.rolls.toLocaleString('en-US') + (dice.rolls === 1 ? ' roll' : ' rolls') + ' so far.';
+  DICE.packs.forEach((p, i) => {
+    const row = packRows[i], short = money < p.cost;
+    row.left.textContent = dice.packs[i] ? dice.packs[i] + ' left' : '';
+    row.left.hidden = !dice.packs[i];
+    row.btn.textContent = formatCash(p.cost);
+    if (short) row.btn.setAttribute('aria-disabled', 'true'); else row.btn.removeAttribute('aria-disabled');
+    row.btn.setAttribute('aria-label', p.rolls + ' rolls at ' + p.luck + ' times the luck, for ' + formatCash(p.cost) + (short ? ': you need ' + formatCash(p.cost - money) + ' more.' : '.') + (dice.packs[i] ? ' You have ' + dice.packs[i] + ' left.' : '') + (i === b ? ' The next roll uses one.' : ''));
+  });
+  let found = 0;
+  for (const it of DICE.items) {
+    const row = allRows[it.id], n = dice.found[it.id] || 0;
+    if (n) found++;
+    row.li.classList.toggle('is-unfound', !n);
+    row.name.textContent = n ? it.name : '?????';
+    row.count.textContent = '×' + n;
+    if (n) row.name.append(row.count);
+    row.what.textContent = DICE.slots[it.slot] + (n ? ' · ' + effectText(it) : '');
+  }
+  allBtn.textContent = 'All rolls ' + found + '/' + DICE.items.length;
+}
+function showWorn() {              // what is on your car, slot by slot
+  for (const slot in DICE.slots) {
+    const it = wornOf(slot), row = wornRows[slot];
+    tierOn(row.dot, it);
+    row.li.classList.toggle('is-unfound', !it);
+    row.name.textContent = it ? it.name : 'Nothing yet';
+    row.what.textContent = DICE.slots[slot] + (it ? ' · ' + effectText(it) : '');
+    row.odds.textContent = it ? oddsText(it.n) : '';
+  }
+}
+// Your car as the dice have made it: its finish, its pace and nitro, what a lap pays.
+function wearDice() {
+  if (view) { const c = wornOf('car'); view.setFinish(c ? c.id : 'stock'); view.tune(tuneOf()); }
+  showMoney();
+  showWorn();
+}
+
+// The ring round the die fills to its next roll (with Auto roll off: to when a tap can roll again).
+function ringFill() {
+  const ms = Math.max(0, rollReady - performance.now());
+  for (const b of dieBtns) {
+    b.classList.remove('is-filling');
+    b.style.setProperty('--roll-for', ms + 'ms');
+    void b.offsetWidth;
+    b.classList.add('is-filling');
+  }
+}
+function startRoll(tapped) {
+  if (rollState !== 'idle' || !canRoll() || performance.now() < Math.max(rollReady, revealUntil)) return false;
+  rollState = 'spin';
+  const b = packNow(), lucky = luckyNext(), luck = luckNow();
+  if (b >= 0) dice.packs[b]--;
+  let it = RAREST[RAREST.length - 1];
+  for (const x of RAREST) if (Math.random() * x.n < luck) { it = x; break; }   // the rarest that comes up, else the commonest
+  for (const btn of dieBtns) { btn.classList.add('is-rolling'); btn.classList.remove('is-filling'); }
+  view.rollTag(true);
+  clearTimeout(popTimer);
+  rollPop.classList.remove('is-landed');
+  rollPop.classList.add('is-spinning');
+  tierOn(rollPop, null);
+  const calm = reduceMotion.matches;
+  let k = 0;
+  clearInterval(flickTimer);
+  const flick = () => {             // names flick by, and the die's face with them
+    const x = DICE.items[Math.floor(Math.random() * DICE.items.length)];
+    rollPopText.textContent = calm ? 'Rolling' : x.name;
+    for (const btn of dieBtns) dieFace(btn, Math.floor(Math.random() * ROLL.pips.length));
+    if (!calm && k++ % 2 === 0) tone(700 + Math.random() * 300, 0.02, 0.01);
+  };
+  flick();
+  if (!calm) flickTimer = setInterval(flick, ROLL.flick);
+  setTimeout(() => land(it, luck, lucky, tapped), DICE.spin * 1000);
+  if (tapped) wakeAudio();
+  return true;
+}
+function land(it, luck, lucky, tapped) {
+  clearInterval(flickTimer);
+  const was = wornOf(it.slot), isNew = !dice.found[it.id], better = !was || it.n > was.n, t = tierOf(it.n);
+  dice.found[it.id] = (dice.found[it.id] || 0) + 1;
+  dice.rolls++;
+  keepDice();
+  lastRoll = { id: it.id, luck, lucky, isNew, better };
+  if (better) wearDice();
+  // over your car, and on the die
+  for (const btn of dieBtns) { btn.classList.remove('is-rolling'); dieFace(btn, t); }
+  rollPopText.textContent = '';
+  rollPopText.append(it.name + ' ', make('b', null, oddsText(it.n)));
+  tierOn(rollPop, it);
+  rollPop.classList.remove('is-spinning');
+  view.rollTag(true);                               // (a roll that lands with no spin, too: the AI's tag gives it room)
+  const show = t >= 2 ? ROLL.rare : ROLL.show;
+  rollPop.style.setProperty('--roll-show', show + 's');
+  void rollPop.offsetWidth;
+  rollPop.classList.add('is-landed');
+  clearTimeout(popTimer);
+  popTimer = setTimeout(() => { rollPop.classList.remove('is-landed'); if (rollState === 'idle') view.rollTag(false); }, show * 1000);   // gone (with reduced motion it does not fade by itself)
+  diceOpen.setAttribute('aria-label', 'Dice. Last roll: ' + it.name + ', ' + oddsText(it.n) + '.');
+  // in the window
+  const roll = $('#roll');
+  $('#rollName').textContent = it.name;
+  $('#rollOdds').textContent = oddsText(it.n) + (luck > 1 ? ' · luck ×' + luck : '');
+  $('#rollTier').textContent = tierName(it) + ' · ' + DICE.slots[it.slot] + (isNew ? ' · New' : '');
+  tierOn($('#rollDot'), it);
+  roll.classList.remove('is-landed'); void roll.offsetWidth; roll.classList.add('is-landed');
+  showDice();
+  tone(ROLL.notes[t], 0.09, 0.03);
+  // said aloud for a roll you tapped, and for Rare and up; the rolls that come by themselves every 3 s stay quiet
+  if (tapped || t >= 2) live.textContent = 'Rolled ' + it.name + ', ' + oddsText(it.n) + ', ' + tierName(it).toLowerCase() + '.' + (better ? ' Your car has it on now: ' + effectText(it).toLowerCase() + '.' : '');
+  if (it.n >= DICE.big) bigShow(it);
+  rollState = 'idle';
+  rollReady = performance.now() + (DICE.every - DICE.spin) * 1000;
+  ringFill();
+}
+// A rare roll, big over everything, in its tier's light, with a rising chime: the rarer, the longer.
+function bigShow(it) {
+  const t = tierOf(it.n), secs = ROLL.reveal[clamp(t - 3, 0, ROLL.reveal.length - 1)];
+  $('#revealTier').textContent = tierName(it) + ' · ' + DICE.slots[it.slot];
+  $('#revealName').textContent = it.name;
+  $('#revealOdds').textContent = oddsText(it.n);
+  tierOn(reveal, it);
+  reveal.style.setProperty('--reveal', secs + 's');
+  reveal.hidden = true; void reveal.offsetWidth; reveal.hidden = false;
+  revealUntil = performance.now() + secs * 1000;
+  clearTimeout(revealTimer);
+  revealTimer = setTimeout(() => { reveal.hidden = true; }, secs * 1000);
+  ROLL.notes.slice(0, t + 1).forEach((f, i) => setTimeout(() => tone(f, 0.18, 0.04), 120 * i));
+}
+function onNitro(secs) {           // the view: a burst of the dice's nitro has started
+  tone(180, secs * 0.4, 0.025);
+  setTimeout(() => tone(360, 0.12, 0.02), 90);
+}
+function buyPack(i) {
+  const p = DICE.packs[i], row = packRows[i];
+  if (money < p.cost) {            // short of it: the pack's line says how much is missing, for a moment
+    const need = formatCash(p.cost - money);
+    packShort();
+    row.note.style.minHeight = row.note.offsetHeight + 'px';
+    row.note.textContent = 'You need ' + need + ' more.';
+    row.note.classList.add('is-short');
+    packShortI = i;
+    packShortTimer = setTimeout(packShort, 1800);
+    live.textContent = 'You need ' + need + ' more for these lucky rolls.';
+    blip(300, 0.08);
+    return;
+  }
+  money -= p.cost;
+  dice.packs[i] += p.rolls;
+  store.set('money', money);
+  keepDice();
+  showMoney();
+  live.textContent = p.rolls + ' rolls at ' + p.luck + ' times the luck. The luckiest you have go first.';
+  blip(660, 0.07);
+  setTimeout(() => tone(1175, 0.12, 0.05), 90);
+}
+function packShort() {
+  clearTimeout(packShortTimer);
+  if (packShortI < 0) return;
+  const note = packRows[packShortI].note;
+  note.textContent = packNote(DICE.packs[packShortI]);
+  note.classList.remove('is-short');
+  note.style.minHeight = '';
+  packShortI = -1;
+}
+// Another tab rolled or bought: take what it kept.
+addEventListener('storage', (e) => {
+  if (e.key !== 'pebblegp.dice') return;
+  keptDice(dice);
+  wearDice();
+});
 /* ---------- the idea box: what you type, read as the weather, the hour and the place to set on the planet ----------
    It runs on the phone, with no connection: each thing it can set has its words, strong and weak ones (a few in
    Russian too), and what you type is weighed against them, a slip of a letter or two forgiven. One line can set one
@@ -4330,6 +4842,13 @@ const SHOP_ART = {
   tyres: 'data:image/webp;base64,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',
   sponsor: 'data:image/webp;base64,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'
 };
+/* ---------- the dice's lucky rolls: drawn with Gemini, cut out of their background for the game (shop/dice) ----------
+   A plain die, a die of glass and a gold die, one for each pack of lucky rolls, the luckiest last. */
+const DICE_ART = [
+  'data:image/webp;base64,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',
+  'data:image/webp;base64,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',
+  'data:image/webp;base64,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'
+];
 /* ---------- the 3D view ---------- */
 function initView() {
   const T3 = window.THREE;
@@ -5481,6 +6000,35 @@ function initView() {
   scene.add(sun.target);
   const playerCar = makeCar(mat.player, 'coupe'), aiCar = makeCar(mat.rival, 'saloon');   // yours the coupe, the AI's the saloon
   const rivalCars = [aiCar, makeCar(mat.rival, 'saloon'), makeCar(mat.rival, 'saloon')];
+  // Your car's finish, the dice's (DICE: the rarest car rolled) over the paint you chose: how rough and how metal it is,
+  // its own colour where the finish has one (the light it gives off: `glow` of it), and the aurora's colours going round
+  // (a turn every `turn` seconds). With no light round it to mirror, a metal finish keeps some colour of its own.
+  const FINISH = {
+    stock: { rough: 0.4, metal: 0 },
+    matte: { rough: 0.9, metal: 0 },
+    gloss: { rough: 0.16, metal: 0 },
+    metal: { rough: 0.3, metal: 0.45 },
+    pearl: { rough: 0.2, metal: 0.15, white: 0.35, glow: 0.12 },
+    chrome: { rough: 0.08, metal: 0.6, hex: '#e6ebf2', glow: 0.18 },
+    gold: { rough: 0.2, metal: 0.6, hex: '#f2bb3c', glow: 0.22 },
+    aurora: { rough: 0.15, metal: 0.3, turn: 6, glow: 0.45 }
+  };
+  let paintHex = paint.hex, finishId = 'stock';
+  const PEARL = col('#ffffff');
+  function dressPlayer() {
+    const f = FINISH[finishId], m = mat.player;
+    m.roughness = f.rough; m.metalness = f.metal;
+    m.color.copy(col(f.hex || paintHex));
+    if (f.white) m.color.lerp(PEARL, f.white);
+    m.emissive.copy(m.color).multiplyScalar(f.glow || 0);
+    if (f.turn) auroraStep(0);
+  }
+  let auroraT = 0;
+  function auroraStep(dt) {         // the aurora coupe's colours, going round
+    auroraT = (auroraT + dt / FINISH.aurora.turn) % 1;
+    mat.player.color.setHSL(auroraT, 0.75, 0.55);
+    mat.player.emissive.setHSL((auroraT + 0.15) % 1, 0.9, 0.5).multiplyScalar(FINISH.aurora.glow);
+  }
   const head = new T3.Mesh(geo.head, new T3.MeshBasicMaterial({ color: col(SCENE.builder) }));
   head.scale.setScalar(R);                     // the AI's builder, sized for the whole planet in view
   head.visible = rivalCars[1].visible = rivalCars[2].visible = false;
@@ -7256,7 +7804,8 @@ function initView() {
   });
 
   /* car tags */
-  const tagYou = $('#tagYou'), tagAi = $('#tagAi'), markEl = $('.wordmark'), toolEls = [$('#draw'), $('#sound')];
+  const tagYou = $('#tagYou'), tagAi = $('#tagAi'), tagRoll = $('#tagRoll'), markEl = $('.wordmark'), toolEls = [$('#draw'), $('#sound')];
+  let rollOn = false;                            // the dice's roll is up over your car: the AI's tag gives it room
   const wp = new T3.Vector3(), nrm = new T3.Vector3(), toCam = new T3.Vector3();
   const fa = new T3.Vector3(), fb = new T3.Vector3(), fc = new T3.Vector3();
   // On the first screen: how fast the planet turns the cars back to its middle (a second, for each radian they are off
@@ -8545,7 +9094,7 @@ function initView() {
         // shop, the middle is that of the part of the planet still in view, to the right of the planet's own.
         fa.set(car.p[0], car.p[1], car.p[2]).applyQuaternion(globe.quaternion);
         fb.set(car.d[0], car.d[1], car.d[2]).applyQuaternion(globe.quaternion);
-        target.crossVectors(fa, fb).multiplyScalar(-car.v * tune.tempo);
+        target.crossVectors(fa, fb).multiplyScalar(-car.v * tune.now);
         aiCar.getWorldPosition(wp); playerCar.getWorldPosition(fc);
         wp.normalize().add(fc.normalize()).normalize();
         fb.copy(camera.position).normalize();
@@ -8555,9 +9104,9 @@ function initView() {
         }
         fa.crossVectors(wp, fb);
         const off = Math.atan2(fa.length(), wp.dot(fb));
-        if (off > 1e-4) target.addScaledVector(fa.normalize(), Math.min(off * FOLLOW.pull, FOLLOW.most) * tune.tempo);
+        if (off > 1e-4) target.addScaledVector(fa.normalize(), Math.min(off * FOLLOW.pull, FOLLOW.most) * tune.now);
       }
-      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : FOLLOW.rate * tune.tempo)));
+      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : FOLLOW.rate * tune.now)));
       const angle = omega.length() * dt;
       if (angle > 1e-6) globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(omega).normalize(), angle)).normalize();
     }
@@ -8609,7 +9158,38 @@ function initView() {
   // drives them just as well); `top` a little more or less top speed and pull than those tyres are matched to. A lap
   // of yours is told to the page (onLap, with the seconds it took) once it has gone the whole way round: the first
   // time over the line, off the grid, is no lap.
-  const tune = { tempo: 1, top: 1 };
+  const tune = { tempo: 1, top: 1, nitro: null, burst: 1, now: 1 };
+  // The dice's nitro (tune.nitro): every `every` seconds of the show, `secs` of it at `gain` times the pace (at most
+  // tune.burst), eased in and out over NITRO.ease s, with flames out of your car's back while it lasts. now: the pace
+  // the show runs at this moment.
+  const NITRO = { ease: 0.35, flicker: 0.35, len: 0.045, wide: 0.005, at: [0.0115, 0.0135, -0.0595] };
+  const nitro = { t: 0, left: 0, k: 0 };
+  const nitroFx = (() => {
+    const g = new T3.Group(), add = (hex, w, l, op) => {
+      const m = new T3.MeshBasicMaterial({ color: col(hex), transparent: true, opacity: op, depthWrite: false, blending: T3.AdditiveBlending });
+      const cone = new T3.ConeGeometry(w, l, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -l / 2);   // its point out behind
+      [1, -1].forEach((sd) => { const f = new T3.Mesh(cone, m); f.position.set(sd * NITRO.at[0], NITRO.at[1], NITRO.at[2]); f.renderOrder = 3; g.add(f); });
+    };
+    add('#ff7a1f', NITRO.wide, NITRO.len, 0.8);               // the flame
+    add('#9fdcff', NITRO.wide * 0.55, NITRO.len * 0.6, 0.95); // its hot blue core
+    g.visible = false;
+    playerCar.children[0].add(g);                              // in the car's own frame, at its size
+    return g;
+  })();
+  function nitroStep(dt) {          // gives the pace for this step of the show
+    const n = tune.nitro;
+    if (!n) { nitro.left = 0; nitro.k = Math.max(0, nitro.k - dt / NITRO.ease); }
+    else {
+      nitro.t += dt;
+      if (nitro.t >= n.every && nitro.left <= 0) { nitro.t = 0; nitro.left = n.secs; onNitro(n.secs); }
+      nitro.left = Math.max(0, nitro.left - dt);
+      nitro.k = clamp(nitro.k + (nitro.left > 0 ? dt : -dt) / NITRO.ease, 0, 1);
+    }
+    const gain = n ? n.gain : 1;
+    nitroFx.visible = nitro.k > 0.02;
+    if (nitroFx.visible) nitroFx.scale.set(1, 1, nitro.k * (1 - NITRO.flicker + Math.random() * NITRO.flicker * 2));
+    return Math.min(Math.max(tune.burst, tune.tempo), tune.tempo * (1 + (gain - 1) * nitro.k));
+  }
   function lapDone(me) {
     if (me.lap <= car.lapWas) return;
     car.lapWas = me.lap;
@@ -8632,7 +9212,8 @@ function initView() {
     let apart = cumAt(car.u) - cumAt(me.u);
     apart -= cur.L * Math.round(apart / cur.L);                       // how far the AI's car is ahead of yours, along the road
     const lead = apart > 0 ? car : me, behind = Math.abs(apart), top = cur.vmax * 1.04 * T.pace * tune.top;
-    const ds = dt * tune.tempo, n = Math.ceil(ds / T.step - 1e-6), h = ds / n;
+    tune.now = nitroStep(dt);
+    const ds = dt * tune.now, n = Math.ceil(ds / T.step - 1e-6), h = ds / n;
     for (let k = 0; k < n; k++) {
       for (const c of [car, me]) {
         c.car.pw = tune.top;
@@ -10035,6 +10616,7 @@ function initView() {
     if (mode === 'race') raceFrame(dt, calm, clamp(gap, 0.001, 0.1)); else menuFrame(dt, now, calm);
     if (!calm && cur) blow(dt);
     stepFx(dt);
+    if (finishId === 'aurora' && !calm) auroraStep(dt);
 
     globe.updateMatrixWorld(true);
     skyFrame(calm ? 0 : dt, mode === 'race' ? (fly && rs.phase === 'intro' ? easeInOut(clamp(rs.t / rs.intro, 0, 1)) : 1) : near);
@@ -10044,6 +10626,7 @@ function initView() {
     if (mode === 'race') {
       drawTag(tagYou, youAt, 0);
       drawTag(tagAi, aiAt, 0);
+      drawTag(tagRoll, youAt, 0);
       rivals.forEach((r, k) => {
         const tg = raceTags[k], inTube = cur.tun[wrap(Math.floor(r.u))] > 0.5;
         tagPoint(r.obj, tg.at);
@@ -10061,9 +10644,11 @@ function initView() {
       const crowded = Math.abs(aiAt.x - youAt.x) < (aiAt.w + youAt.w) / 2 + U * 2 && gapY > -U * 2 && gapY < aiAt.h + youAt.h + U * 2;
       // A tag fades as its car goes down under the info; yours goes once the view is down behind your car.
       const inView = (at) => clamp((winBot - U * 4 - at.y) / (U * 6), 0, 1);
-      drawTag(tagYou, youAt, youAt.shown * inView(youAt) * (1 - smooth(0.1, 0.5, near)));
+      const youShown = youAt.shown * inView(youAt) * (1 - smooth(0.1, 0.5, near));
+      drawTag(tagYou, youAt, youShown);
+      drawTag(tagRoll, youAt, youShown);   // over your car (your own tag is under it)
       const fits = aiAt.x - aiAt.w / 2 > U * 2 && aiAt.x + aiAt.w / 2 < W - U * 2;     // down by the cars, never cut by the stage's side
-      drawTag(tagAi, aiAt, crowded || !fits || cur.tun[wrap(Math.floor(car.u))] > 0.5 ? 0 : aiAt.shown * inView(aiAt));
+      drawTag(tagAi, aiAt, rollOn || crowded || !fits || cur.tun[wrap(Math.floor(car.u))] > 0.5 ? 0 : aiAt.shown * inView(aiAt));
     }
     const t1 = performance.now();
     renderer.render(scene, camera);
@@ -10081,7 +10666,7 @@ function initView() {
   requestAnimationFrame(frame);
 
   return {
-    setPaint(hex) { mat.player.color.copy(col(hex)); },
+    setPaint(hex) { paintHex = hex; dressPlayer(); },
     lookAside(share) { side = share; },        // the first screen's view panned right by this share of its width (the settings beside it)
     holdQuality(k) {                           // the settings: hold a step of QUALITY, or (null) let auto quality choose again
       if (k == null) { setQuality(clamp(store.get('quality', 0) - 1, 0, QUALITY.steps.length - 1)); qDone = 'quality' in DEV; qWas = 0; qGaps.length = 0; qFrom = performance.now() + QUALITY.settle * 1000; return; }
@@ -10101,7 +10686,11 @@ function initView() {
     placeFree() { return wxPlaceFree(); },                    // the place let go: back the way it came, then its own round
     placeState() { return wxPlaceState(); },
     chosen() { return { weather: wx.picked ? wx.kind : null, hour: wx.hold, place: wx.heldPlace }; },   // what the idea box has set and holds
-    tune(t) { tune.tempo = t.tempo; tune.top = t.top; },   // the shop's tuning of the show's cars
+    tune(t) { tune.tempo = tune.now = t.tempo; tune.top = t.top; tune.nitro = t.nitro || null; tune.burst = t.burst || t.tempo; },
+    nitro() { return { on: nitro.left > 0, k: +nitro.k.toFixed(2), t: +nitro.t.toFixed(1), now: +tune.now.toFixed(3), flames: nitroFx.visible }; },   // for tests
+    nitroNow() { if (tune.nitro) nitro.t = tune.nitro.every; },   // for tests: the next burst now
+    setFinish(id) { finishId = FINISH[id] ? id : 'stock'; dressPlayer(); },
+    rollTag(on) { rollOn = !!on; },   // the shop's tuning of the show's cars
     lapShare() { return !cur || !car.me ? 0 : reduceMotion.matches ? clamp(car.rest || 0, 0, 1) : clamp((car.me.dist - car.paidAt) / cur.L, 0, 1); },   // how far round its lap your car is
     air() { return movers.filter((m) => m.plane).map((m) => { const p = v3(m.plane.at).applyQuaternion(m.obj.quaternion); return { kind: m.plane.kind, speed: m.plane.speed, alt: m.plane.alt, at: [p.x, p.y, p.z], t: seaTime.value }; }); },   // where the planes are now, and the world's clock, for tests
     quiet(on) { wx.quiet = !!on; },                          // while you draw, no disaster starts
@@ -10177,10 +10766,12 @@ if (!view) {
 /* ---------- wiring ---------- */
 if (!view) roadless = false;       // with no planet to draw on, the AI's road
 makeShop();
-if (view) view.tune(tuneOf());     // your car as the shop's parts have made it
+makeDice();
+if (view) view.tune(tuneOf());     // your car as the shop's parts and the dice have made it
 renderInfo();
 restStatus();
 applyPaint();
+wearDice();
 
 const soundBtn = $('#sound'), soundBtns = [soundBtn, $('#setSound')];   // the header's, and the same switch in the settings
 const showSound = () => {
@@ -10642,25 +11233,29 @@ space.addEventListener('pointercancel', (e) => { if (swipe && swipe.id === e.poi
 space.addEventListener('wheel', (e) => { if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); asideWheel(e.deltaX); } }, { passive: false });
 peek.addEventListener('click', () => goAside(false));
 
-// ---------- the windows beside the planet: the shop and the settings, each on its own ----------
-// Both can be open at once. Each stands at one of six places: left or right, at the top, the middle or the bottom.
-// Hold its grab bar (or its title, or the small button it hides into) and move it; let go and it eases to the nearest
-// place, and if the other window stood there, the two change places. Two on one side share it, one over the other (at
-// its top and its bottom): both open, each in half of the height; one hidden, the open one leaves room for its small
-// button. The arrow keys on the grab bar move it a place at a time. The minus button beside the grab bar hides it into a small button, named for what it holds, where it
-// stood: tap that to have it back. The one last touched is in front. Where each stands, and whether it is hidden, are
-// kept for next time. The Shop button on the planet's card opens the shop, in front.
+// ---------- the windows beside the planet: the shop, the dice and the settings, each on its own ----------
+// Any of them can be open at once. Each stands at one of six places: left or right, at the top, the middle or the
+// bottom. Hold its grab bar (or its title, or the small button it hides into) and move it; let go and it eases to the
+// nearest place, and if another window stood there, the two change places. Windows on one side share it, one over the
+// other in the order they stand (two: at its top and its bottom; three: at its top, middle and bottom), the open ones
+// sharing the height the small buttons of the hidden ones leave. The arrow keys on the grab bar move it a place at a
+// time (up or down on a shared side: past the next one). The minus button beside the grab bar hides it into a small
+// button, named for what it holds, where it stood: tap that to have the window back. The one last touched is in front.
+// Where each stands, and whether it is hidden, are kept for next time. The Shop button on the planet's card opens the
+// shop, in front; the die over the card, the dice.
 const winInner = $('#windowInner');
 const PLACE = { xs: [0, 1], ys: [0, 0.5, 1], xName: ['left', 'right'], yName: ['top', 'middle', 'bottom'], start: 6, hush: 350 };
-const WINS = {                    // each one's first place, and whether it starts hidden (the settings: a small button under the shop)
+const WINS = {                    // each one's first place, and whether it starts hidden (the dice and the settings: small buttons under the shop)
   shop: { name: 'Shop', at: { x: 1, y: 0 }, hidden: false },
+  dice: { name: 'Dice', at: { x: 1, y: 1 }, hidden: true },
   set: { name: 'Settings', at: { x: 1, y: 2 }, hidden: true }
 };
+const WIN_LIST = Object.values(WINS);
 let grab = null, grabbedAt = 0;
-const otherWin = (w) => (w === WINS.shop ? WINS.set : WINS.shop);
 const sameAt = (a, b) => a.x === b.x && a.y === b.y;
+const sideOf = (x, but) => WIN_LIST.filter((o) => o !== but && o.at.x === x).sort((a, b) => a.at.y - b.at.y);   // the windows on a side, top to bottom
 const keepWin = (w) => store.set('win.' + w.key, { x: w.at.x, y: w.at.y, hidden: w.hidden });
-function frontWin(w) { for (const k in WINS) WINS[k].pane.classList.toggle('is-front', WINS[k] === w); }
+function frontWin(w) { for (const o of WIN_LIST) o.pane.classList.toggle('is-front', o === w); }
 function placeWin(w) {
   const st = w.pane.style;
   st.setProperty('--wx', PLACE.xs[w.at.x]);
@@ -10668,27 +11263,36 @@ function placeWin(w) {
   st.setProperty('--dy', '0px');
   layoutWins();
 }
-// Where it shows: two on one side, the one placed higher at its top, the other at its bottom.
-const shownY = (w) => { const o = otherWin(w); return w.at.x === o.at.x ? (w.at.y < o.at.y ? 0 : PLACE.ys.length - 1) : w.at.y; };
+// Where it shows: alone on its side, at its own place; with others, in their order (two: the top and the bottom).
+const shownY = (w) => { const s = sideOf(w.at.x); return s.length === 1 ? w.at.y : s.length === 2 ? s.indexOf(w) * (PLACE.ys.length - 1) : s.indexOf(w); };
 function layoutWins() {
-  const a = WINS.shop, b = WINS.set;
-  if (!a.pane || !b.pane) return;
-  const share = a.at.x === b.at.x;
-  for (const w of [a, b]) {
-    const o = otherWin(w);
-    w.pane.classList.toggle('is-half', share && !w.hidden && !o.hidden);   // both open: half the height each
-    w.pane.classList.toggle('is-room', share && !w.hidden && o.hidden);    // the other a small button: room for it
-    w.pane.style.setProperty('--wy', PLACE.ys[shownY(w)]);
+  if (WIN_LIST.some((w) => !w.pane)) return;
+  for (const x of PLACE.xs.keys()) {
+    const s = sideOf(x), open = s.filter((w) => !w.hidden).length, shut = s.length - open;
+    for (const w of s) {
+      // the open ones share the side's height, less the small buttons (with their grab bars) of the hidden ones and a gap between each two
+      w.pane.style.setProperty('--wmax', s.length < 2 || w.hidden ? '100%' : 'calc((100% - ' + shut + ' * var(--win-shut) - ' + (s.length - 1) + ' * var(--win-gap)) / ' + open + ')');
+      w.pane.style.setProperty('--wy', PLACE.ys[shownY(w)]);
+      w.pane.style.setProperty('--wo', '0px');
+    }
+    if (s.length === 3) {          // the middle one: down from the top one, halfway into the room the three leave
+      const [a, b, c] = s, room = winInner.clientHeight - a.pane.offsetHeight - b.pane.offsetHeight - c.pane.offsetHeight;
+      b.pane.style.setProperty('--wy', 0);
+      b.pane.style.setProperty('--wo', Math.round(a.pane.offsetHeight + Math.max(0, room / 2)) + 'px');
+    }
   }
 }
 function putWin(w, p, tell) {
-  const was = w.at, to = { x: clamp(p.x, 0, PLACE.xs.length - 1), y: clamp(p.y, 0, PLACE.ys.length - 1) }, o = otherWin(w), mid = (PLACE.ys.length - 1) / 2;
-  // on the other's side there is no middle: a window moved up or down there goes past the other; one come from the other
-  // side takes the end the other leaves free
-  if (to.x === o.at.x && to.y === mid) to.y = was.x === to.x ? (was.y < mid ? PLACE.ys.length - 1 : 0) : (o.at.y < mid ? PLACE.ys.length - 1 : 0);
-  const moved = !sameAt(was, to), swap = moved && sameAt(o.at, to);
+  const was = w.at, to = { x: clamp(p.x, 0, PLACE.xs.length - 1), y: clamp(p.y, 0, PLACE.ys.length - 1) };
+  let o = WIN_LIST.find((v) => v !== w && sameAt(v.at, to)) || null;
+  if (!o && to.x === was.x && to.y !== was.y) {   // up or down on a shared side: past the next one that way (there is no free place between)
+    const mates = sideOf(to.x, w);
+    o = (to.y > was.y ? mates.find((v) => v.at.y > was.y) : mates.reverse().find((v) => v.at.y < was.y)) || null;
+    if (o) to.y = o.at.y;
+  }
+  const moved = !sameAt(was, to), swap = moved && !!o;
   w.at = to;
-  if (swap) { o.at = was; placeWin(o); keepWin(o); }   // the other stood there: the two change places
+  if (swap) { o.at = was; placeWin(o); keepWin(o); }   // another stood there: the two change places
   placeWin(w);
   keepWin(w);
   if (tell && moved) live.textContent = w.name + ' moved to the ' + PLACE.yName[shownY(w)] + ' ' + PLACE.xName[to.x] + '.' + (swap ? ' ' + o.name + ' went to where it was.' : '');
@@ -10705,9 +11309,8 @@ function hideWin(w, hide, focus) {
   if (!hide) frontWin(w);
   if (focus) (hide ? w.show : w.hide).focus({ preventScroll: true });
 }
-function winFocus() {            // coming in: the window in front, if it is open; else the other open one; else the shop's small button
-  const ws = [WINS.shop, WINS.set].sort((a, b) => b.pane.classList.contains('is-front') - a.pane.classList.contains('is-front'));
-  const w = ws.find((x) => !x.hidden);
+function winFocus() {            // coming in: the window in front, if it is open; else another open one; else the shop's small button
+  const w = WIN_LIST.filter((x) => !x.hidden).sort((a, b) => b.pane.classList.contains('is-front') - a.pane.classList.contains('is-front'))[0];
   (w ? w.pane : WINS.shop.show).focus({ preventScroll: true });
 }
 function grabStart(e, w) {
@@ -10749,7 +11352,16 @@ for (const k in WINS) {
   if (kept && kept.x in PLACE.xs && kept.y in PLACE.ys) w.at = { x: kept.x, y: kept.y };
   if (kept && typeof kept.hidden === 'boolean') w.hidden = kept.hidden;
 }
-if (sameAt(WINS.set.at, WINS.shop.at)) WINS.set.at = { x: 1 - WINS.shop.at.x, y: WINS.shop.at.y };   // never two at one place
+WIN_LIST.forEach((w, i) => {      // never two at one place: one that finds its place taken goes to the nearest free one (on its own side first)
+  const taken = WIN_LIST.slice(0, i).map((v) => v.at);
+  if (!taken.some((a) => sameAt(a, w.at))) return;
+  let best = null;
+  PLACE.xs.forEach((_, x) => PLACE.ys.forEach((_, y) => {
+    const d = Math.abs(x - w.at.x) * 3 + Math.abs(y - w.at.y);
+    if (!taken.some((a) => a.x === x && a.y === y) && (!best || d < best.d)) best = { x, y, d };
+  }));
+  w.at = { x: best.x, y: best.y };
+});
 for (const k in WINS) {
   const w = WINS[k];
   placeWin(w);
@@ -10775,12 +11387,20 @@ for (const k in WINS) {
   w.pane.addEventListener('pointerdown', () => frontWin(w));   // the one you touch comes to the front
   w.pane.addEventListener('focusin', () => frontWin(w));
 }
+// three on one side: the middle one stands by the others' heights, which change with what they hold
+if ('ResizeObserver' in window) { const ro = new ResizeObserver(() => layoutWins()); WIN_LIST.forEach((w) => ro.observe(w.pane)); ro.observe(winInner); }
 frontWin(WINS.shop);
-shopOpen.addEventListener('click', () => {
+for (const [btn, w] of [[shopOpen, WINS.shop], [diceOpen, WINS.dice]]) btn.addEventListener('click', () => {
   if (!canAside()) { if (building || drawingOn) say(building ? 'The AI is still building this planet. One moment.' : 'Finish your road first.'); return; }
-  hideWin(WINS.shop, false, false);
-  goAside(true, shopOpen);
+  hideWin(w, false, false);
+  goAside(true, btn);
 });
+// The die rolls by itself (DICE: Auto roll), while the show runs; it is on the main screen while there is a show to watch.
+setInterval(() => {
+  const shown = !!view && !roadless && !racing && !drawingOn && !building;
+  if (diceOpen.hidden === shown) diceOpen.hidden = !shown;
+  if (dice.auto) startRoll(false);
+}, 250);
 // Your car's lap, as the line over your money fills (on the planet's card, and in the shop).
 const lapLines = [$('#purse'), $('#shopStats')];
 let lapShown = -1;
@@ -11225,7 +11845,9 @@ document.addEventListener('keyup', (e) => {
   if (keysDown.delete(keyOf(e))) sendKeys();
 });
 
-if ('debug' in DEV) window.pebble = { view, planet: () => planet, shop: { state: () => ({ money, parts: Object.assign({}, parts), pay: lapPay(), tune: tuneOf(), lastLap }), give(n) { money = Math.max(0, money + n); store.set('money', money); showMoney(); }, lap: onLap } };
+if ('debug' in DEV) window.pebble = { view, planet: () => planet, shop: { state: () => ({ money, parts: Object.assign({}, parts), pay: lapPay(), tune: tuneOf(), lastLap }), give(n) { money = Math.max(0, money + n); store.set('money', money); showMoney(); }, lap: onLap },
+  dice: { state: () => ({ rolls: dice.rolls, found: Object.assign({}, dice.found), packs: dice.packs.slice(), auto: dice.auto, luck: luckNow(), worn: Object.fromEntries(Object.keys(DICE.slots).map((k) => [k, (wornOf(k) || {}).id || null])), last: lastRoll, state: rollState, pay: lapPay(), tune: tuneOf() }),
+    land: (id) => land(DICE_ITEM[id], 1, false), roll: () => startRoll(true), ready() { rollReady = revealUntil = 0; }, buy: buyPack } };
 })();
 </script>
 </body>

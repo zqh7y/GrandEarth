@@ -3,6 +3,35 @@
   scene.add(sun.target);
   const playerCar = makeCar(mat.player, 'coupe'), aiCar = makeCar(mat.rival, 'saloon');   // yours the coupe, the AI's the saloon
   const rivalCars = [aiCar, makeCar(mat.rival, 'saloon'), makeCar(mat.rival, 'saloon')];
+  // Your car's finish, the dice's (DICE: the rarest car rolled) over the paint you chose: how rough and how metal it is,
+  // its own colour where the finish has one (the light it gives off: `glow` of it), and the aurora's colours going round
+  // (a turn every `turn` seconds). With no light round it to mirror, a metal finish keeps some colour of its own.
+  const FINISH = {
+    stock: { rough: 0.4, metal: 0 },
+    matte: { rough: 0.9, metal: 0 },
+    gloss: { rough: 0.16, metal: 0 },
+    metal: { rough: 0.3, metal: 0.45 },
+    pearl: { rough: 0.2, metal: 0.15, white: 0.35, glow: 0.12 },
+    chrome: { rough: 0.08, metal: 0.6, hex: '#e6ebf2', glow: 0.18 },
+    gold: { rough: 0.2, metal: 0.6, hex: '#f2bb3c', glow: 0.22 },
+    aurora: { rough: 0.15, metal: 0.3, turn: 6, glow: 0.45 }
+  };
+  let paintHex = paint.hex, finishId = 'stock';
+  const PEARL = col('#ffffff');
+  function dressPlayer() {
+    const f = FINISH[finishId], m = mat.player;
+    m.roughness = f.rough; m.metalness = f.metal;
+    m.color.copy(col(f.hex || paintHex));
+    if (f.white) m.color.lerp(PEARL, f.white);
+    m.emissive.copy(m.color).multiplyScalar(f.glow || 0);
+    if (f.turn) auroraStep(0);
+  }
+  let auroraT = 0;
+  function auroraStep(dt) {         // the aurora coupe's colours, going round
+    auroraT = (auroraT + dt / FINISH.aurora.turn) % 1;
+    mat.player.color.setHSL(auroraT, 0.75, 0.55);
+    mat.player.emissive.setHSL((auroraT + 0.15) % 1, 0.9, 0.5).multiplyScalar(FINISH.aurora.glow);
+  }
   const head = new T3.Mesh(geo.head, new T3.MeshBasicMaterial({ color: col(SCENE.builder) }));
   head.scale.setScalar(R);                     // the AI's builder, sized for the whole planet in view
   head.visible = rivalCars[1].visible = rivalCars[2].visible = false;
@@ -1778,7 +1807,8 @@
   });
 
   /* car tags */
-  const tagYou = $('#tagYou'), tagAi = $('#tagAi'), markEl = $('.wordmark'), toolEls = [$('#draw'), $('#sound')];
+  const tagYou = $('#tagYou'), tagAi = $('#tagAi'), tagRoll = $('#tagRoll'), markEl = $('.wordmark'), toolEls = [$('#draw'), $('#sound')];
+  let rollOn = false;                            // the dice's roll is up over your car: the AI's tag gives it room
   const wp = new T3.Vector3(), nrm = new T3.Vector3(), toCam = new T3.Vector3();
   const fa = new T3.Vector3(), fb = new T3.Vector3(), fc = new T3.Vector3();
   // On the first screen: how fast the planet turns the cars back to its middle (a second, for each radian they are off
@@ -3067,7 +3097,7 @@
         // shop, the middle is that of the part of the planet still in view, to the right of the planet's own.
         fa.set(car.p[0], car.p[1], car.p[2]).applyQuaternion(globe.quaternion);
         fb.set(car.d[0], car.d[1], car.d[2]).applyQuaternion(globe.quaternion);
-        target.crossVectors(fa, fb).multiplyScalar(-car.v * tune.tempo);
+        target.crossVectors(fa, fb).multiplyScalar(-car.v * tune.now);
         aiCar.getWorldPosition(wp); playerCar.getWorldPosition(fc);
         wp.normalize().add(fc.normalize()).normalize();
         fb.copy(camera.position).normalize();
@@ -3077,9 +3107,9 @@
         }
         fa.crossVectors(wp, fb);
         const off = Math.atan2(fa.length(), wp.dot(fb));
-        if (off > 1e-4) target.addScaledVector(fa.normalize(), Math.min(off * FOLLOW.pull, FOLLOW.most) * tune.tempo);
+        if (off > 1e-4) target.addScaledVector(fa.normalize(), Math.min(off * FOLLOW.pull, FOLLOW.most) * tune.now);
       }
-      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : FOLLOW.rate * tune.tempo)));
+      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : FOLLOW.rate * tune.now)));
       const angle = omega.length() * dt;
       if (angle > 1e-6) globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(omega).normalize(), angle)).normalize();
     }
@@ -3131,7 +3161,38 @@
   // drives them just as well); `top` a little more or less top speed and pull than those tyres are matched to. A lap
   // of yours is told to the page (onLap, with the seconds it took) once it has gone the whole way round: the first
   // time over the line, off the grid, is no lap.
-  const tune = { tempo: 1, top: 1 };
+  const tune = { tempo: 1, top: 1, nitro: null, burst: 1, now: 1 };
+  // The dice's nitro (tune.nitro): every `every` seconds of the show, `secs` of it at `gain` times the pace (at most
+  // tune.burst), eased in and out over NITRO.ease s, with flames out of your car's back while it lasts. now: the pace
+  // the show runs at this moment.
+  const NITRO = { ease: 0.35, flicker: 0.35, len: 0.045, wide: 0.005, at: [0.0115, 0.0135, -0.0595] };
+  const nitro = { t: 0, left: 0, k: 0 };
+  const nitroFx = (() => {
+    const g = new T3.Group(), add = (hex, w, l, op) => {
+      const m = new T3.MeshBasicMaterial({ color: col(hex), transparent: true, opacity: op, depthWrite: false, blending: T3.AdditiveBlending });
+      const cone = new T3.ConeGeometry(w, l, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -l / 2);   // its point out behind
+      [1, -1].forEach((sd) => { const f = new T3.Mesh(cone, m); f.position.set(sd * NITRO.at[0], NITRO.at[1], NITRO.at[2]); f.renderOrder = 3; g.add(f); });
+    };
+    add('#ff7a1f', NITRO.wide, NITRO.len, 0.8);               // the flame
+    add('#9fdcff', NITRO.wide * 0.55, NITRO.len * 0.6, 0.95); // its hot blue core
+    g.visible = false;
+    playerCar.children[0].add(g);                              // in the car's own frame, at its size
+    return g;
+  })();
+  function nitroStep(dt) {          // gives the pace for this step of the show
+    const n = tune.nitro;
+    if (!n) { nitro.left = 0; nitro.k = Math.max(0, nitro.k - dt / NITRO.ease); }
+    else {
+      nitro.t += dt;
+      if (nitro.t >= n.every && nitro.left <= 0) { nitro.t = 0; nitro.left = n.secs; onNitro(n.secs); }
+      nitro.left = Math.max(0, nitro.left - dt);
+      nitro.k = clamp(nitro.k + (nitro.left > 0 ? dt : -dt) / NITRO.ease, 0, 1);
+    }
+    const gain = n ? n.gain : 1;
+    nitroFx.visible = nitro.k > 0.02;
+    if (nitroFx.visible) nitroFx.scale.set(1, 1, nitro.k * (1 - NITRO.flicker + Math.random() * NITRO.flicker * 2));
+    return Math.min(Math.max(tune.burst, tune.tempo), tune.tempo * (1 + (gain - 1) * nitro.k));
+  }
   function lapDone(me) {
     if (me.lap <= car.lapWas) return;
     car.lapWas = me.lap;
@@ -3154,7 +3215,8 @@
     let apart = cumAt(car.u) - cumAt(me.u);
     apart -= cur.L * Math.round(apart / cur.L);                       // how far the AI's car is ahead of yours, along the road
     const lead = apart > 0 ? car : me, behind = Math.abs(apart), top = cur.vmax * 1.04 * T.pace * tune.top;
-    const ds = dt * tune.tempo, n = Math.ceil(ds / T.step - 1e-6), h = ds / n;
+    tune.now = nitroStep(dt);
+    const ds = dt * tune.now, n = Math.ceil(ds / T.step - 1e-6), h = ds / n;
     for (let k = 0; k < n; k++) {
       for (const c of [car, me]) {
         c.car.pw = tune.top;
@@ -4557,6 +4619,7 @@
     if (mode === 'race') raceFrame(dt, calm, clamp(gap, 0.001, 0.1)); else menuFrame(dt, now, calm);
     if (!calm && cur) blow(dt);
     stepFx(dt);
+    if (finishId === 'aurora' && !calm) auroraStep(dt);
 
     globe.updateMatrixWorld(true);
     skyFrame(calm ? 0 : dt, mode === 'race' ? (fly && rs.phase === 'intro' ? easeInOut(clamp(rs.t / rs.intro, 0, 1)) : 1) : near);
@@ -4566,6 +4629,7 @@
     if (mode === 'race') {
       drawTag(tagYou, youAt, 0);
       drawTag(tagAi, aiAt, 0);
+      drawTag(tagRoll, youAt, 0);
       rivals.forEach((r, k) => {
         const tg = raceTags[k], inTube = cur.tun[wrap(Math.floor(r.u))] > 0.5;
         tagPoint(r.obj, tg.at);
@@ -4583,9 +4647,11 @@
       const crowded = Math.abs(aiAt.x - youAt.x) < (aiAt.w + youAt.w) / 2 + U * 2 && gapY > -U * 2 && gapY < aiAt.h + youAt.h + U * 2;
       // A tag fades as its car goes down under the info; yours goes once the view is down behind your car.
       const inView = (at) => clamp((winBot - U * 4 - at.y) / (U * 6), 0, 1);
-      drawTag(tagYou, youAt, youAt.shown * inView(youAt) * (1 - smooth(0.1, 0.5, near)));
+      const youShown = youAt.shown * inView(youAt) * (1 - smooth(0.1, 0.5, near));
+      drawTag(tagYou, youAt, youShown);
+      drawTag(tagRoll, youAt, youShown);   // over your car (your own tag is under it)
       const fits = aiAt.x - aiAt.w / 2 > U * 2 && aiAt.x + aiAt.w / 2 < W - U * 2;     // down by the cars, never cut by the stage's side
-      drawTag(tagAi, aiAt, crowded || !fits || cur.tun[wrap(Math.floor(car.u))] > 0.5 ? 0 : aiAt.shown * inView(aiAt));
+      drawTag(tagAi, aiAt, rollOn || crowded || !fits || cur.tun[wrap(Math.floor(car.u))] > 0.5 ? 0 : aiAt.shown * inView(aiAt));
     }
     const t1 = performance.now();
     renderer.render(scene, camera);
@@ -4603,7 +4669,7 @@
   requestAnimationFrame(frame);
 
   return {
-    setPaint(hex) { mat.player.color.copy(col(hex)); },
+    setPaint(hex) { paintHex = hex; dressPlayer(); },
     lookAside(share) { side = share; },        // the first screen's view panned right by this share of its width (the settings beside it)
     holdQuality(k) {                           // the settings: hold a step of QUALITY, or (null) let auto quality choose again
       if (k == null) { setQuality(clamp(store.get('quality', 0) - 1, 0, QUALITY.steps.length - 1)); qDone = 'quality' in DEV; qWas = 0; qGaps.length = 0; qFrom = performance.now() + QUALITY.settle * 1000; return; }
@@ -4623,7 +4689,11 @@
     placeFree() { return wxPlaceFree(); },                    // the place let go: back the way it came, then its own round
     placeState() { return wxPlaceState(); },
     chosen() { return { weather: wx.picked ? wx.kind : null, hour: wx.hold, place: wx.heldPlace }; },   // what the idea box has set and holds
-    tune(t) { tune.tempo = t.tempo; tune.top = t.top; },   // the shop's tuning of the show's cars
+    tune(t) { tune.tempo = tune.now = t.tempo; tune.top = t.top; tune.nitro = t.nitro || null; tune.burst = t.burst || t.tempo; },
+    nitro() { return { on: nitro.left > 0, k: +nitro.k.toFixed(2), t: +nitro.t.toFixed(1), now: +tune.now.toFixed(3), flames: nitroFx.visible }; },   // for tests
+    nitroNow() { if (tune.nitro) nitro.t = tune.nitro.every; },   // for tests: the next burst now
+    setFinish(id) { finishId = FINISH[id] ? id : 'stock'; dressPlayer(); },
+    rollTag(on) { rollOn = !!on; },   // the shop's tuning of the show's cars
     lapShare() { return !cur || !car.me ? 0 : reduceMotion.matches ? clamp(car.rest || 0, 0, 1) : clamp((car.me.dist - car.paidAt) / cur.L, 0, 1); },   // how far round its lap your car is
     air() { return movers.filter((m) => m.plane).map((m) => { const p = v3(m.plane.at).applyQuaternion(m.obj.quaternion); return { kind: m.plane.kind, speed: m.plane.speed, alt: m.plane.alt, at: [p.x, p.y, p.z], t: seaTime.value }; }); },   // where the planes are now, and the world's clock, for tests
     quiet(on) { wx.quiet = !!on; },                          // while you draw, no disaster starts

@@ -52,6 +52,11 @@
       </p>
       <div class="reads" id="reads" role="group" aria-label="How the AI read your drawing" hidden></div>
       <p class="count" id="count" aria-hidden="true" hidden></p>
+      <!-- the die: it rolls by itself; the ring round it fills to its next roll. Tap it for the dice beside the planet -->
+      <button class="icon-btn glass die-btn" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
+        <svg class="die" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="3.4"/><g fill="currentColor" stroke="none"><circle cx="7.1" cy="7.1" r="1.25"/><circle cx="12.9" cy="7.1" r="1.25"/><circle cx="7.1" cy="10" r="1.25"/><circle cx="10" cy="10" r="1.25"/><circle cx="12.9" cy="10" r="1.25"/><circle cx="7.1" cy="12.9" r="1.25"/><circle cx="12.9" cy="12.9" r="1.25"/></g></svg>
+        <i class="ring" aria-hidden="true"></i>
+      </button>
     </div>
 
     <section class="info glass" aria-labelledby="planetName">
@@ -120,6 +125,7 @@
 
 
   <div class="tag is-you" id="tagYou" aria-hidden="true"><i></i>YOU</div>
+  <div class="tag is-roll" id="tagRoll" aria-hidden="true"><span class="roll-pop" id="rollPop"><i class="tier-dot"></i><span id="rollPopText"></span></span></div>
   <div class="tag" id="tagAi" aria-hidden="true"><i></i><span id="tagAiText">AI</span></div>
 
   <div class="scrim" id="scrim" hidden></div>
@@ -139,8 +145,8 @@
 <!-- Swiped to the side: the view pans right, the planet still on the left, and the shop (or the settings) beside it on the same sky -->
 <section class="space" id="space" aria-label="Beside the planet" inert>
   <button class="peek" id="peek" type="button" aria-label="Back to the planet"></button>
-  <!-- Two windows beside the planet, each on its own: the shop and the settings. Either, or both at once, stand at
-       one of six places; each hides into a small button where it stood. -->
+  <!-- Three windows beside the planet, each on its own: the shop, the dice and the settings. Any of them, or all at
+       once, stand at one of six places; each hides into a small button where it stood. -->
   <div class="window" id="window"><div class="window-inner" id="windowInner">
     <div class="window-pane" id="shopPane" tabindex="-1" role="region" aria-labelledby="shopTitle">
       <div class="settings glass" id="shopPanel">
@@ -162,6 +168,52 @@
       <div class="window-bar">
         <button class="grab" id="shopGrab" type="button" aria-label="Move the shop" aria-describedby="windowGrabNote"><i></i></button>
         <button class="icon-btn" id="shopHide" type="button" aria-label="Hide the shop" aria-expanded="true" aria-controls="shopPanel">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5.5 10h9"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="window-pane" id="dicePane" tabindex="-1" role="region" aria-labelledby="diceTitle">
+      <div class="settings glass" id="dicePanel">
+        <div class="settings-head" id="diceHead">
+          <h2 class="sheet-title" id="diceTitle">Dice</h2>
+          <p class="sum"><span class="sr-only">Your money: </span><span id="diceSum">$0</span></p>
+        </div>
+        <!-- the last roll: how rare and what it is for, its name and its odds; beside it the die, to tap for a roll -->
+        <div class="roll" id="roll">
+          <div class="roll-what">
+            <p class="eyebrow"><i class="tier-dot" id="rollDot"></i><span id="rollTier">The die rolls by itself</span></p>
+            <p class="roll-name" id="rollName">Cars and parts</p>
+            <p class="roll-odds" id="rollOdds">Each with its odds</p>
+          </div>
+          <button class="icon-btn die-btn" id="rollNow" type="button" aria-label="Roll">
+            <svg class="die" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="3.4"/><g fill="currentColor" stroke="none"><circle cx="7.1" cy="7.1" r="1.25"/><circle cx="12.9" cy="7.1" r="1.25"/><circle cx="7.1" cy="10" r="1.25"/><circle cx="10" cy="10" r="1.25"/><circle cx="12.9" cy="10" r="1.25"/><circle cx="7.1" cy="12.9" r="1.25"/><circle cx="12.9" cy="12.9" r="1.25"/></g></svg>
+            <i class="ring" aria-hidden="true"></i>
+          </button>
+        </div>
+        <dl class="stats is-dice" id="diceStats">
+          <div><dt>Luck</dt><dd id="diceLuck">×1</dd></div>
+          <div><dt>Rarest</dt><dd id="diceBest">-</dd></div>
+        </dl>
+        <ul class="rows is-settings" id="diceAutoRow">
+          <li>
+            <div class="who"><strong>Auto roll</strong><span id="diceAutoNote">A roll every 3 s. Every 10th is lucky.</span></div>
+            <button class="chip-btn is-text" id="diceAuto" type="button" aria-pressed="true" aria-describedby="diceAutoNote">On</button>
+          </li>
+        </ul>
+        <p class="eyebrow dice-sub" id="packsTitle">Lucky rolls</p>
+        <ul class="rows is-shop" id="packRows" aria-labelledby="packsTitle"></ul>
+        <p class="eyebrow dice-sub" id="wornTitle">On your car</p>
+        <ul class="rows is-dice" id="wornRows" aria-labelledby="wornTitle"></ul>
+        <button class="chip-btn is-text dice-all" id="allBtn" type="button" aria-expanded="false" aria-controls="allRows">All rolls</button>
+        <ul class="rows is-dice" id="allRows" aria-label="All rolls" hidden></ul>
+      </div>
+      <button class="chip-btn is-glass glass" id="diceShow" type="button" aria-expanded="false" aria-controls="dicePanel" hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.8"/><g fill="currentColor" stroke="none"><circle cx="5.6" cy="5.6" r="1.1"/><circle cx="10.4" cy="5.6" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="5.6" cy="10.4" r="1.1"/><circle cx="10.4" cy="10.4" r="1.1"/></g></svg>
+        <span>Dice</span>
+      </button>
+      <div class="window-bar">
+        <button class="grab" id="diceGrab" type="button" aria-label="Move the dice" aria-describedby="windowGrabNote"><i></i></button>
+        <button class="icon-btn" id="diceHide" type="button" aria-label="Hide the dice" aria-expanded="true" aria-controls="dicePanel">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5.5 10h9"/></svg>
         </button>
       </div>
@@ -211,6 +263,14 @@
 </section>
 <!-- said for screen readers: outside the stage, which is not there to them while the window beside it is open -->
 <p class="sr-only" id="live" role="status" aria-live="polite"></p>
+<!-- a rare roll, shown big over the planet (and over the windows): how rare, what, and its odds. Read out by #live -->
+<div class="reveal" id="reveal" aria-hidden="true" hidden>
+  <div class="reveal-card glass">
+    <p class="eyebrow"><i class="tier-dot"></i><span id="revealTier"></span></p>
+    <p class="reveal-name" id="revealName"></p>
+    <p class="reveal-odds" id="revealOdds"></p>
+  </div>
+</div>
 </div>
 
 <!-- three.js r128 (MIT), inside the page so it needs no connection -->

@@ -67,20 +67,36 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   everything takes about half an hour of laps. A price you cannot pay yet is plain grey; tapped, the part's line says
   how much is missing. Both cars get the parts, so they still drift together, and the planet keeps them in view beside
   the shop. The pictures of the parts were made with Gemini.
-- **The shop and the settings beside the planet:** swipe left on the sky around the planet or on its name (or two
-  fingers sideways on a trackpad). The view pans to the right as if the screen went on: the earth stays in view on the
-  left and goes on behind two windows, frosted glass panes on the same sky (dark glass by night), so the planet shows
-  through, blurred, and the words stay easy to read. The car name tags fade out as you pan. The shop and the settings
-  are each a window of their own, and both can be open at once; at first the settings are a small button under the
-  shop: tap it to open them. The settings: sound (the same switch as the one in the corner), graphics (Auto, which
-  makes the picture lighter when the phone slows down, or held at High, Medium, Low or Lowest) and your car's paint;
+- **The dice:** a die over the planet's card, at its right end, rolls by itself every 3 seconds while the cars drive
+  (the ring round it fills to the next roll). Each roll gives your car something, each with its odds, shown as
+  "1 in 2,000": a **car** finish (matte, gloss, metallic, pearl, chrome, gold, aurora; a lap pays 1.1 to 20 times as
+  much), an **engine** or **tyres** (laps 1% to 22% quicker) or a **nitro** (every 15 to 40 seconds a burst of 25% to
+  80% more pace, with flames out of the back). The rarer, the better: Common, Uncommon, Rare, Epic, Legendary, Mythic.
+  While it spins, names flick by over your car, then what it rolled shows there for a moment, and the die's face shows
+  how rare it was (one pip to six). From 1 in 1,000 it is shown big over everything, in its tier's light. Your car
+  keeps the rarest it has rolled for each slot, on its own. Every 10th roll is lucky (twice the luck). Lucky rolls are
+  bought with money in the Dice window: 10 rolls at 3 times the luck ($600), 10 at 10 times ($5,000), 5 at 50 times
+  ($40,000); the luckiest go first. A roll looks at the odds from the rarest down and takes the first that comes up
+  (with luck L, a "1 in N" comes up L times in N). With every shop part and the best of the dice the cars run at most
+  3.2 times the stock pace (4.5 in a nitro). Tap the die for the Dice window: the last roll big, your luck and your
+  rarest, Auto roll (off: tap the die in the window to roll), the lucky rolls, what is on your car, and every roll
+  there is (found, or still ?????). All of it is kept. The pictures of the dice were made with Gemini.
+- **The shop, the dice and the settings beside the planet:** swipe left on the sky around the planet or on its name
+  (or two fingers sideways on a trackpad). The view pans to the right as if the screen went on: the earth stays in view
+  on the left and goes on behind the windows, frosted glass panes on the same sky (dark glass by night), so the planet
+  shows through, blurred, and the words stay easy to read. The car name tags fade out as you pan. The shop, the dice
+  and the settings are each a window of their own, and all can be open at once; at first the dice and the settings are
+  small buttons under the shop: tap one to open it. The settings: sound (the same switch as the one in the corner),
+  graphics (Auto, which makes the picture lighter when the phone slows down, or held at High, Medium, Low or Lowest)
+  and your car's paint;
   each is kept for next time. Tap the planet, swipe back, or press Escape to return. A drag on the planet itself
   still spins it.
 - **Move or hide a window:** hold the bar under it (or its title) and drag it; let go and it eases to the nearest of
-  six places (left or right; top, middle or bottom); dropped where the other window stands, the two change places.
-  Two on one side share it, one over the other; both open, each takes half the height and scrolls. With a keyboard,
-  the arrow keys on that bar move it a place at a time. The minus button beside that bar hides it into a small button,
-  named Shop or Settings, where it stood, so you see more of the earth; tap that to have the window back (you can
+  six places (left or right; top, middle or bottom); dropped where another window stands, the two change places.
+  Windows on one side share it, one over the other in the order they stand; the open ones share the height the small
+  buttons leave, and scroll. With a keyboard, the arrow keys on that bar move it a place at a time (up or down on a
+  shared side: past the next one). The minus button beside that bar hides it into a small button, named Shop, Dice
+  or Settings, where it stood, so you see more of the earth; tap that to have the window back (you can
   drag it too). The window you touched last is in front. Where each stands and whether it is hidden are kept for next
   time. On a short screen a window scrolls, and its bar stays.
 - **The planet's name** sits on a glass card at the foot of the screen, with your money under it, the planet going on
@@ -182,7 +198,13 @@ The disasters' pictures are in `src/56-hztex.js` (small WebP images inside the p
 model by `tools/hztex/gen.py` (its key is read from a header file kept out of the repo, and it stops itself before a
 set spending cap) and cut, keyed and tiled for the game by `tools/hztex/pack2.py`. The shop's three part pictures are
 in the same file (`SHOP_ART`): asked of Gemini by `tools/shopart/gen.py` (through the same guarded tool, one ledger and
-one cap) and cut out of their green backdrop by `tools/shopart/key.py`.
+one cap) and cut out of their green backdrop by `tools/shopart/key.py`. The dice's three pictures (`DICE_ART`) were
+made the same way, as one picture of three dice, by `tools/dice/gen.py`, and cut apart by `tools/dice/key.py`.
+
+The dice's odds, what each thing does, the lucky rolls and the pace cap are `DICE` in `src/30-base.js`; the die, its
+rolls and its window are `src/52-dice.js`. Like the shop's levels, the dice make the same drive happen in less time
+(the cars do not steer any differently), so the AI drives as well; the cap of 3.2 times the stock pace (4.5 in a nitro)
+keeps the page's script at about 1.2 ms a frame there (measured; about 1.3 ms at the stock pace).
 
 How the shop's numbers were chosen (`SHOP` in `src/30-base.js`): the AI driver was measured on eight planets with the
 cars made quicker in two ways. More engine alone barely helps on roads this twisty and makes it crash, so a level

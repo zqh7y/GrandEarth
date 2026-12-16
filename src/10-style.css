@@ -107,6 +107,16 @@
   --glow-4:#ffb340;
   --glow-5:#33d0ff;
   --glow-blur:calc(var(--u) * 2);
+  /* the dice's tiers, rarest last: a dot by what was rolled, and the light round a rare one shown big */
+  --tier-0:#9aa1ad;
+  --tier-1:#3fbf6f;
+  --tier-2:var(--glow-1);
+  --tier-3:var(--glow-2);
+  --tier-4:var(--glow-4);
+  --tier-5:var(--glow-3);
+  --tier-all:conic-gradient(var(--glow-1), var(--glow-2), var(--glow-3), var(--glow-4), var(--glow-5), var(--glow-1));
+  --roll:3s;                                         /* the die's time between rolls (DICE.every) */
+  --reveal:3.2s;                                     /* how long a rare roll stays big */
   --glow-lo:.35;                                     /* the idea field's light: at rest, pointed at, focused */
   --glow-hi:.7;
   --glow-top:.95;
@@ -647,23 +657,26 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   pointer-events:none;
   transform:translateX(calc((1 - var(--pan)) * var(--aside) * 100cqw));
 }
-.window-inner{position:relative;width:100%;height:100%}
-/* a window (the shop, the settings): it stands at one of six places (left or right; top, middle or bottom: --wx, --wy),
-   and the finger moves it by --dx, --dy while it holds the grab bar; let go, it eases to the nearest place. Where two
-   meet, the one last touched is in front */
+.window-inner{
+  position:relative;width:100%;height:100%;
+  --win-gap:calc(var(--u) * 2);                         /* between two windows on one side */
+  --win-shut:calc(var(--tap) * 2 + var(--u) * 2);      /* a hidden one: its small button and its grab bar */
+}
+/* a window (the shop, the dice, the settings): it stands at one of six places (left or right; top, middle or bottom:
+   --wx, --wy; the middle one of three on a side, --wo down from the top), and the finger moves it by --dx, --dy while it
+   holds the grab bar; let go, it eases to the nearest place. On a side with others, the open ones share its height
+   (--wmax, from the script). Where two meet, the one last touched is in front */
 .window-pane{
   position:absolute;
-  left:calc(var(--wx, 1) * 100%);top:calc(var(--wy, 0) * 100%);
+  left:calc(var(--wx, 1) * 100%);top:calc(var(--wy, 0) * 100% + var(--wo, 0px));
   translate:calc(var(--wx, 1) * -100% + var(--dx, 0px)) calc(var(--wy, 0) * -100% + var(--dy, 0px));
-  width:calc(var(--aside) * 100cqw - var(--edge) * 2);max-height:100%;
+  width:calc(var(--aside) * 100cqw - var(--edge) * 2);max-height:var(--wmax, 100%);
   display:flex;flex-direction:column;                  /* the window gives way, and scrolls, when the screen is too short for it; the bar under it stays */
   pointer-events:auto;
   opacity:var(--pan);                                  /* it comes in with the view; at rest beside the main screen, it is not there */
   transition:left var(--slow) var(--ease-out),top var(--slow) var(--ease-out),translate var(--slow) var(--ease-out);
 }
 .window-pane.is-front{z-index:1}
-.window-pane.is-half{max-height:calc(50% - var(--u))}   /* both open on one side: one over the other, a gap between */
-.window-pane.is-room{max-height:calc(100% - var(--tap) * 2 - var(--u) * 4)}   /* the other hidden on this side: room for its small button and grab bar */
 .window-pane.is-grabbed{transition:none;z-index:2}
 .window-pane.is-hidden{width:auto;align-items:center}
 .window-pane:focus{outline:none}                      /* it takes the focus as it comes in, to read from; it is no control, and a ring would draw a card */
@@ -676,6 +689,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transform-origin:calc(var(--wx, 1) * 100%) calc(var(--wy, 0) * 100%);
   animation:pane-in var(--quick) var(--ease-out);
 }
+/* where a pane scrolls: a thin line in the text's colour on no track, never the system's grey bar with its arrows */
+.settings,.sheet{scrollbar-width:thin;scrollbar-color:color-mix(in oklab, var(--ink) 26%, transparent) transparent}
+.settings::-webkit-scrollbar,.sheet::-webkit-scrollbar{width:calc(var(--u) * 1.5);background:transparent}
+.settings::-webkit-scrollbar-thumb,.sheet::-webkit-scrollbar-thumb{border-radius:var(--pill);background:color-mix(in oklab, var(--ink) 26%, transparent)}
 .settings-head{min-height:var(--tap);margin-bottom:calc(var(--u) * 2);display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 3);cursor:grab;touch-action:none}
 .settings-head .sheet-title{margin:0}
 /* hidden, a window is a small glass button where it stood, named for it: tap it to have the window back, or grab it too */
@@ -712,11 +729,99 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* a price you are still saving for: plain, not dimmed, as it is the figure you look at; no fill, as it cannot be tapped yet */
 .rows.is-shop .chip-btn[aria-disabled="true"]{opacity:1;color:var(--mute);background:transparent}
 
+/* ---------- the dice: the die over the card, what it rolled over your car, and its window ---------- */
+@property --roll-k{syntax:'<number>';inherits:false;initial-value:0}
+.tier-dot,.tag .tier-dot{flex:none;display:inline-block;width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--tier, var(--tier-0))}
+.is-mythic .tier-dot,.tier-dot.is-mythic,.tag .is-mythic .tier-dot{background:var(--tier-all)}
+/* the die: its face shows the last roll; the ring round it fills to the next one (the script restarts it, is-filling) */
+.die-btn{position:relative}
+.die-btn .ring{
+  position:absolute;inset:calc(var(--hair-w) * -1);border-radius:50%;pointer-events:none;
+  background:conic-gradient(var(--ink) calc(var(--roll-k) * 1turn), transparent 0);
+  -webkit-mask:radial-gradient(farthest-side, transparent calc(100% - var(--hair-w) * 2), #000 0);mask:radial-gradient(farthest-side, transparent calc(100% - var(--hair-w) * 2), #000 0);
+  opacity:.5;
+}
+.die-btn.is-filling .ring{animation:roll-fill var(--roll-for, var(--roll)) linear forwards}
+.die-btn.is-rolling .die{animation:die-spin var(--fast) linear infinite}
+.slot .die-btn{position:absolute;right:var(--edge);bottom:calc(var(--u) * 2)}   /* over the planet, by the card's right end */
+.slot.is-tight .die-btn{display:none}
+/* what it rolled, over your car for a moment (the tag stands where the car is; the pill in it comes and goes) */
+.tag.is-roll{padding:0;border:0;background:none;z-index:3}
+.roll-pop{
+  display:flex;align-items:center;gap:var(--u);
+  padding:var(--u) calc(var(--u) * 2);
+  border:var(--hair);border-radius:var(--pill);
+  background:var(--paper);
+  opacity:0;
+}
+.roll-pop.is-spinning{opacity:1;color:var(--mute)}
+.roll-pop.is-landed{animation:roll-land var(--roll-show, 1.8s) var(--ease-out) forwards}
+.roll-pop b{font-weight:var(--w-mark);color:var(--ink)}
+/* the window: the last roll big, the die beside it; then luck, rolls and the rarest; then the bought rolls, what is on
+   your car, and every roll there is (found, or still hidden) */
+.roll{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 3);padding:calc(var(--u) * 1) 0 calc(var(--u) * 4)}
+.roll-what{display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 2);min-width:0}
+.roll-what .eyebrow{white-space:normal}               /* a narrow window: the line wraps, never runs under the die */
+.roll-what .eyebrow .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}
+.roll-name{margin:0;font:var(--type-title);font-stretch:var(--wide);text-transform:uppercase;overflow-wrap:anywhere}
+.roll-odds{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums;color:var(--mute)}
+.roll.is-landed .roll-name{animation:count-in var(--slow) var(--ease-out)}
+.roll .die-btn{flex:none}
+.stats.is-dice{grid-template-columns:repeat(2, minmax(0, 1fr));padding-bottom:calc(var(--u) * 3)}   /* as the shop's, and the rarest's long odds wrap */
+.stats.is-dice div{min-width:0}
+.stats.is-dice dd small{overflow:hidden;text-overflow:ellipsis}
+.dice-sub{margin:calc(var(--u) * 4) 0 calc(var(--u) * 2)}
+.rows.is-dice li{grid-template-columns:auto 1fr auto}
+.rows.is-dice .who{min-width:0}
+.rows.is-dice .is-unfound strong{color:var(--mute)}
+.dice-all{margin-top:calc(var(--u) * 3)}
+/* a rare roll, big over everything: its tier's light round a glass card, a flash for the rarest; it goes by itself */
+.reveal{
+  position:absolute;inset:0;z-index:8;
+  display:grid;place-items:center;
+  padding:var(--gutter);
+  pointer-events:none;
+  color:var(--ink);
+}
+.stage.is-night ~ .reveal{--ink:var(--ink-night);--mute:var(--mute-night);color-scheme:dark}   /* by night as the stage is */
+.reveal::before{                                      /* the flash, and the light that stays round the card */
+  content:"";position:absolute;inset:0;
+  background:radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--tier) 55%, transparent), transparent 60%);
+  animation:reveal-glow var(--reveal) ease forwards;
+}
+.reveal.is-mythic::before{background:radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--glow-3) 45%, transparent), color-mix(in oklab, var(--glow-1) 25%, transparent) 35%, transparent 65%)}
+.reveal-card{
+  position:relative;
+  display:grid;justify-items:center;gap:calc(var(--u) * 2);
+  padding:calc(var(--u) * 5) calc(var(--u) * 6);
+  text-align:center;
+  box-shadow:0 0 0 calc(var(--hair-w) * 2) var(--tier),0 0 calc(var(--u) * 10) var(--tier);
+  animation:reveal-in var(--reveal) var(--ease-out) forwards;
+}
+.reveal-card .eyebrow{display:flex;align-items:center;gap:calc(var(--u) * 2)}
+.reveal-name{margin:0;font:var(--type-name);font-size:min(var(--t-name), 9cqw);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;text-wrap:balance}
+.reveal-odds{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums}
+@keyframes roll-fill{from{--roll-k:0}to{--roll-k:1}}
+@keyframes die-spin{0%{rotate:0deg}25%{rotate:-14deg}75%{rotate:14deg}100%{rotate:0deg}}
+@keyframes roll-land{0%{opacity:1;scale:1.25}12%{scale:1}80%{opacity:1}100%{opacity:0;translate:0 calc(var(--u) * -3)}}
+@keyframes reveal-in{0%{opacity:0;scale:.6}10%{opacity:1;scale:1.06}16%{scale:1}85%{opacity:1;scale:1}100%{opacity:0;scale:.96}}
+@keyframes reveal-glow{0%{opacity:0}6%{opacity:1}85%{opacity:.7}100%{opacity:0}}
+
 @container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name, each price under its part */
   .rows.is-settings li{grid-template-columns:1fr;gap:calc(var(--u) * 3)}
   .rows.is-settings li > button{justify-self:start}
   .rows.is-shop li{grid-template-columns:auto 1fr}
   .rows.is-shop li > button{grid-column:1 / -1;justify-content:center}
+  .rows.is-dice li{grid-template-columns:auto 1fr;row-gap:calc(var(--u) * 2)}
+  .rows.is-dice .time{grid-column:2;text-align:left}
+  .stats.is-dice{grid-template-columns:minmax(0, 1fr)}  /* the luck, and under it the rarest */
+  /* the die beside the line over the name; the name across the window, sized so its longest word fits */
+  .roll{display:grid;grid-template-columns:minmax(0, 1fr) auto;column-gap:calc(var(--u) * 3);row-gap:calc(var(--u) * 2)}
+  .roll-what{display:contents}
+  .roll-what .eyebrow{grid-column:1;grid-row:1}
+  .roll .die-btn{grid-column:2;grid-row:1}
+  .roll-name,.roll-odds{grid-column:1 / -1}
+  .roll-name{font-size:min(var(--t-title), 10cqw)}
 }
 
 /* ---------- sheet ---------- */
@@ -819,4 +924,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   *,*::before,*::after{animation:none !important;transition:none !important}
   .sketch .ghost{opacity:var(--dim)}                   /* the example loop stands still, drawn */
   .idea-chip .fx{display:none}                         /* the chips' touches would only stand still over them: none at all */
+  .die-btn .ring{--roll-k:1}                           /* the die's ring stands full: no count down to the next roll */
+  .roll-pop.is-landed{opacity:1}                       /* what it rolled stands, and goes when its time is up */
+  .reveal::before{opacity:.6}
 }

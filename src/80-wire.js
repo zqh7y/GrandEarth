@@ -11,10 +11,12 @@ if (!view) {
 /* ---------- wiring ---------- */
 if (!view) roadless = false;       // with no planet to draw on, the AI's road
 makeShop();
-if (view) view.tune(tuneOf());     // your car as the shop's parts have made it
+makeDice();
+if (view) view.tune(tuneOf());     // your car as the shop's parts and the dice have made it
 renderInfo();
 restStatus();
 applyPaint();
+wearDice();
 
 const soundBtn = $('#sound'), soundBtns = [soundBtn, $('#setSound')];   // the header's, and the same switch in the settings
 const showSound = () => {
@@ -476,25 +478,29 @@ space.addEventListener('pointercancel', (e) => { if (swipe && swipe.id === e.poi
 space.addEventListener('wheel', (e) => { if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); asideWheel(e.deltaX); } }, { passive: false });
 peek.addEventListener('click', () => goAside(false));
 
-// ---------- the windows beside the planet: the shop and the settings, each on its own ----------
-// Both can be open at once. Each stands at one of six places: left or right, at the top, the middle or the bottom.
-// Hold its grab bar (or its title, or the small button it hides into) and move it; let go and it eases to the nearest
-// place, and if the other window stood there, the two change places. Two on one side share it, one over the other (at
-// its top and its bottom): both open, each in half of the height; one hidden, the open one leaves room for its small
-// button. The arrow keys on the grab bar move it a place at a time. The minus button beside the grab bar hides it into a small button, named for what it holds, where it
-// stood: tap that to have it back. The one last touched is in front. Where each stands, and whether it is hidden, are
-// kept for next time. The Shop button on the planet's card opens the shop, in front.
+// ---------- the windows beside the planet: the shop, the dice and the settings, each on its own ----------
+// Any of them can be open at once. Each stands at one of six places: left or right, at the top, the middle or the
+// bottom. Hold its grab bar (or its title, or the small button it hides into) and move it; let go and it eases to the
+// nearest place, and if another window stood there, the two change places. Windows on one side share it, one over the
+// other in the order they stand (two: at its top and its bottom; three: at its top, middle and bottom), the open ones
+// sharing the height the small buttons of the hidden ones leave. The arrow keys on the grab bar move it a place at a
+// time (up or down on a shared side: past the next one). The minus button beside the grab bar hides it into a small
+// button, named for what it holds, where it stood: tap that to have the window back. The one last touched is in front.
+// Where each stands, and whether it is hidden, are kept for next time. The Shop button on the planet's card opens the
+// shop, in front; the die over the card, the dice.
 const winInner = $('#windowInner');
 const PLACE = { xs: [0, 1], ys: [0, 0.5, 1], xName: ['left', 'right'], yName: ['top', 'middle', 'bottom'], start: 6, hush: 350 };
-const WINS = {                    // each one's first place, and whether it starts hidden (the settings: a small button under the shop)
+const WINS = {                    // each one's first place, and whether it starts hidden (the dice and the settings: small buttons under the shop)
   shop: { name: 'Shop', at: { x: 1, y: 0 }, hidden: false },
+  dice: { name: 'Dice', at: { x: 1, y: 1 }, hidden: true },
   set: { name: 'Settings', at: { x: 1, y: 2 }, hidden: true }
 };
+const WIN_LIST = Object.values(WINS);
 let grab = null, grabbedAt = 0;
-const otherWin = (w) => (w === WINS.shop ? WINS.set : WINS.shop);
 const sameAt = (a, b) => a.x === b.x && a.y === b.y;
+const sideOf = (x, but) => WIN_LIST.filter((o) => o !== but && o.at.x === x).sort((a, b) => a.at.y - b.at.y);   // the windows on a side, top to bottom
 const keepWin = (w) => store.set('win.' + w.key, { x: w.at.x, y: w.at.y, hidden: w.hidden });
-function frontWin(w) { for (const k in WINS) WINS[k].pane.classList.toggle('is-front', WINS[k] === w); }
+function frontWin(w) { for (const o of WIN_LIST) o.pane.classList.toggle('is-front', o === w); }
 function placeWin(w) {
   const st = w.pane.style;
   st.setProperty('--wx', PLACE.xs[w.at.x]);
@@ -502,27 +508,36 @@ function placeWin(w) {
   st.setProperty('--dy', '0px');
   layoutWins();
 }
-// Where it shows: two on one side, the one placed higher at its top, the other at its bottom.
-const shownY = (w) => { const o = otherWin(w); return w.at.x === o.at.x ? (w.at.y < o.at.y ? 0 : PLACE.ys.length - 1) : w.at.y; };
+// Where it shows: alone on its side, at its own place; with others, in their order (two: the top and the bottom).
+const shownY = (w) => { const s = sideOf(w.at.x); return s.length === 1 ? w.at.y : s.length === 2 ? s.indexOf(w) * (PLACE.ys.length - 1) : s.indexOf(w); };
 function layoutWins() {
-  const a = WINS.shop, b = WINS.set;
-  if (!a.pane || !b.pane) return;
-  const share = a.at.x === b.at.x;
-  for (const w of [a, b]) {
-    const o = otherWin(w);
-    w.pane.classList.toggle('is-half', share && !w.hidden && !o.hidden);   // both open: half the height each
-    w.pane.classList.toggle('is-room', share && !w.hidden && o.hidden);    // the other a small button: room for it
-    w.pane.style.setProperty('--wy', PLACE.ys[shownY(w)]);
+  if (WIN_LIST.some((w) => !w.pane)) return;
+  for (const x of PLACE.xs.keys()) {
+    const s = sideOf(x), open = s.filter((w) => !w.hidden).length, shut = s.length - open;
+    for (const w of s) {
+      // the open ones share the side's height, less the small buttons (with their grab bars) of the hidden ones and a gap between each two
+      w.pane.style.setProperty('--wmax', s.length < 2 || w.hidden ? '100%' : 'calc((100% - ' + shut + ' * var(--win-shut) - ' + (s.length - 1) + ' * var(--win-gap)) / ' + open + ')');
+      w.pane.style.setProperty('--wy', PLACE.ys[shownY(w)]);
+      w.pane.style.setProperty('--wo', '0px');
+    }
+    if (s.length === 3) {          // the middle one: down from the top one, halfway into the room the three leave
+      const [a, b, c] = s, room = winInner.clientHeight - a.pane.offsetHeight - b.pane.offsetHeight - c.pane.offsetHeight;
+      b.pane.style.setProperty('--wy', 0);
+      b.pane.style.setProperty('--wo', Math.round(a.pane.offsetHeight + Math.max(0, room / 2)) + 'px');
+    }
   }
 }
 function putWin(w, p, tell) {
-  const was = w.at, to = { x: clamp(p.x, 0, PLACE.xs.length - 1), y: clamp(p.y, 0, PLACE.ys.length - 1) }, o = otherWin(w), mid = (PLACE.ys.length - 1) / 2;
-  // on the other's side there is no middle: a window moved up or down there goes past the other; one come from the other
-  // side takes the end the other leaves free
-  if (to.x === o.at.x && to.y === mid) to.y = was.x === to.x ? (was.y < mid ? PLACE.ys.length - 1 : 0) : (o.at.y < mid ? PLACE.ys.length - 1 : 0);
-  const moved = !sameAt(was, to), swap = moved && sameAt(o.at, to);
+  const was = w.at, to = { x: clamp(p.x, 0, PLACE.xs.length - 1), y: clamp(p.y, 0, PLACE.ys.length - 1) };
+  let o = WIN_LIST.find((v) => v !== w && sameAt(v.at, to)) || null;
+  if (!o && to.x === was.x && to.y !== was.y) {   // up or down on a shared side: past the next one that way (there is no free place between)
+    const mates = sideOf(to.x, w);
+    o = (to.y > was.y ? mates.find((v) => v.at.y > was.y) : mates.reverse().find((v) => v.at.y < was.y)) || null;
+    if (o) to.y = o.at.y;
+  }
+  const moved = !sameAt(was, to), swap = moved && !!o;
   w.at = to;
-  if (swap) { o.at = was; placeWin(o); keepWin(o); }   // the other stood there: the two change places
+  if (swap) { o.at = was; placeWin(o); keepWin(o); }   // another stood there: the two change places
   placeWin(w);
   keepWin(w);
   if (tell && moved) live.textContent = w.name + ' moved to the ' + PLACE.yName[shownY(w)] + ' ' + PLACE.xName[to.x] + '.' + (swap ? ' ' + o.name + ' went to where it was.' : '');
@@ -539,9 +554,8 @@ function hideWin(w, hide, focus) {
   if (!hide) frontWin(w);
   if (focus) (hide ? w.show : w.hide).focus({ preventScroll: true });
 }
-function winFocus() {            // coming in: the window in front, if it is open; else the other open one; else the shop's small button
-  const ws = [WINS.shop, WINS.set].sort((a, b) => b.pane.classList.contains('is-front') - a.pane.classList.contains('is-front'));
-  const w = ws.find((x) => !x.hidden);
+function winFocus() {            // coming in: the window in front, if it is open; else another open one; else the shop's small button
+  const w = WIN_LIST.filter((x) => !x.hidden).sort((a, b) => b.pane.classList.contains('is-front') - a.pane.classList.contains('is-front'))[0];
   (w ? w.pane : WINS.shop.show).focus({ preventScroll: true });
 }
 function grabStart(e, w) {
@@ -583,7 +597,16 @@ for (const k in WINS) {
   if (kept && kept.x in PLACE.xs && kept.y in PLACE.ys) w.at = { x: kept.x, y: kept.y };
   if (kept && typeof kept.hidden === 'boolean') w.hidden = kept.hidden;
 }
-if (sameAt(WINS.set.at, WINS.shop.at)) WINS.set.at = { x: 1 - WINS.shop.at.x, y: WINS.shop.at.y };   // never two at one place
+WIN_LIST.forEach((w, i) => {      // never two at one place: one that finds its place taken goes to the nearest free one (on its own side first)
+  const taken = WIN_LIST.slice(0, i).map((v) => v.at);
+  if (!taken.some((a) => sameAt(a, w.at))) return;
+  let best = null;
+  PLACE.xs.forEach((_, x) => PLACE.ys.forEach((_, y) => {
+    const d = Math.abs(x - w.at.x) * 3 + Math.abs(y - w.at.y);
+    if (!taken.some((a) => a.x === x && a.y === y) && (!best || d < best.d)) best = { x, y, d };
+  }));
+  w.at = { x: best.x, y: best.y };
+});
 for (const k in WINS) {
   const w = WINS[k];
   placeWin(w);
@@ -609,12 +632,20 @@ for (const k in WINS) {
   w.pane.addEventListener('pointerdown', () => frontWin(w));   // the one you touch comes to the front
   w.pane.addEventListener('focusin', () => frontWin(w));
 }
+// three on one side: the middle one stands by the others' heights, which change with what they hold
+if ('ResizeObserver' in window) { const ro = new ResizeObserver(() => layoutWins()); WIN_LIST.forEach((w) => ro.observe(w.pane)); ro.observe(winInner); }
 frontWin(WINS.shop);
-shopOpen.addEventListener('click', () => {
+for (const [btn, w] of [[shopOpen, WINS.shop], [diceOpen, WINS.dice]]) btn.addEventListener('click', () => {
   if (!canAside()) { if (building || drawingOn) say(building ? 'The AI is still building this planet. One moment.' : 'Finish your road first.'); return; }
-  hideWin(WINS.shop, false, false);
-  goAside(true, shopOpen);
+  hideWin(w, false, false);
+  goAside(true, btn);
 });
+// The die rolls by itself (DICE: Auto roll), while the show runs; it is on the main screen while there is a show to watch.
+setInterval(() => {
+  const shown = !!view && !roadless && !racing && !drawingOn && !building;
+  if (diceOpen.hidden === shown) diceOpen.hidden = !shown;
+  if (dice.auto) startRoll(false);
+}, 250);
 // Your car's lap, as the line over your money fills (on the planet's card, and in the shop).
 const lapLines = [$('#purse'), $('#shopStats')];
 let lapShown = -1;

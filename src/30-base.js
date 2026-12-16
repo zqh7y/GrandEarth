@@ -278,6 +278,47 @@ const SHOP = {
     sponsor: { name: 'Sponsor', note: '30% more money a lap.', cost: 90, grow: 1.8 }
   }
 };
+// The dice. A die rolls by itself every `every` seconds (or at a tap, as often), showing its spin for `spin` of them,
+// and what it rolls goes on your car. Each thing has its odds, 1 in `n`: a roll looks at them from the rarest down and
+// takes the first that comes up (each comes up `luck` times in n), else the commonest. Your luck is 1, `luckyGain`
+// times that on every `lucky`th roll, times a bought roll's own (a pack: `rolls` rolls at `luck`, for `cost`; the
+// luckiest you have go first). Your car keeps the rarest thing it has rolled in each slot: its finish (`pay`: a lap pays
+// that many times as much), its engine and its tyres (`speed`: laps that share quicker, as the shop's levels are), its
+// nitro (every `every` s, `secs` s at `gain` times the pace, flames out of the back). With every part and the best of
+// the dice the first screen's show runs at most `cap` times the stock car's pace, `burst` in a nitro (measured: the
+// script's cost a frame hardly moves up to 5.5, shop/dice/cost.js). From 1 in `big`, what is rolled is shown big over the
+// planet. The tiers name the odds from their own 1 in `n` up.
+const DICE = {
+  every: 3, spin: 0.8, lucky: 10, luckyGain: 2, big: 1000, cap: 3.2, burst: 4.5,
+  tiers: [{ n: 1, name: 'Common' }, { n: 10, name: 'Uncommon' }, { n: 100, name: 'Rare' }, { n: 1000, name: 'Epic' }, { n: 10000, name: 'Legendary' }, { n: 100000, name: 'Mythic' }],
+  slots: { car: 'Car', engine: 'Engine', tyres: 'Tyres', nitro: 'Nitro' },
+  items: [
+    { id: 'matte', slot: 'car', name: 'Matte coupe', n: 2, pay: 1.1 },
+    { id: 'gloss', slot: 'car', name: 'Gloss coupe', n: 8, pay: 1.3 },
+    { id: 'metal', slot: 'car', name: 'Metallic coupe', n: 40, pay: 1.7 },
+    { id: 'pearl', slot: 'car', name: 'Pearl coupe', n: 250, pay: 2.5 },
+    { id: 'chrome', slot: 'car', name: 'Chrome coupe', n: 2000, pay: 4 },
+    { id: 'gold', slot: 'car', name: 'Gold coupe', n: 15000, pay: 8 },
+    { id: 'aurora', slot: 'car', name: 'Aurora coupe', n: 120000, pay: 20 },
+    { id: 'tuned', slot: 'engine', name: 'Tuned engine', n: 3, speed: 0.01 },
+    { id: 'sport', slot: 'engine', name: 'Sport engine', n: 20, speed: 0.03 },
+    { id: 'race', slot: 'engine', name: 'Race engine', n: 150, speed: 0.06 },
+    { id: 'turbo', slot: 'engine', name: 'Turbo', n: 1200, speed: 0.1 },
+    { id: 'twin', slot: 'engine', name: 'Twin turbo', n: 9000, speed: 0.15 },
+    { id: 'rocket', slot: 'engine', name: 'Rocket engine', n: 75000, speed: 0.22 },
+    { id: 'street', slot: 'tyres', name: 'Street tyres', n: 4, speed: 0.01 },
+    { id: 'grippy', slot: 'tyres', name: 'Sport tyres', n: 30, speed: 0.02 },
+    { id: 'slicks', slot: 'tyres', name: 'Slicks', n: 200, speed: 0.04 },
+    { id: 'hot', slot: 'tyres', name: 'Hot slicks', n: 1500, speed: 0.06 },
+    { id: 'magnet', slot: 'tyres', name: 'Magnet tyres', n: 30000, speed: 0.1 },
+    { id: 'spark', slot: 'nitro', name: 'Spark nitro', n: 12, every: 40, secs: 1.5, gain: 1.25 },
+    { id: 'nitro', slot: 'nitro', name: 'Nitro', n: 100, every: 30, secs: 2, gain: 1.35 },
+    { id: 'big', slot: 'nitro', name: 'Big nitro', n: 800, every: 25, secs: 2.5, gain: 1.45 },
+    { id: 'plasma', slot: 'nitro', name: 'Plasma nitro', n: 6000, every: 20, secs: 3, gain: 1.6 },
+    { id: 'hyper', slot: 'nitro', name: 'Hyperdrive', n: 50000, every: 15, secs: 3.5, gain: 1.8 }
+  ],
+  packs: [{ luck: 3, rolls: 10, cost: 600 }, { luck: 10, rolls: 10, cost: 5000 }, { luck: 50, rolls: 5, cost: 40000 }]
+};
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
