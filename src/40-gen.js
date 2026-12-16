@@ -2035,12 +2035,15 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   // More birds, and a little plane that flies a round of its own above them: a draw of their own, so the rest is as it was.
   const airRnd = mulberry32(mixSeed(95, 0));
   const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.08 + airRnd() * 0.07) * (airRnd() < 0.5 ? -1 : 1), alt: R + 0.08 + airRnd() * 0.05, n: rint(3, 6, airRnd) })));
-  const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.055 + airRnd() * 0.02, alt: R + 1.05 + airRnd() * 0.05 };   // high, at its true size
+  // A plane flies a full round of the planet: its axis is turned square to where it starts (as drawn, a plane could start
+  // close to its own axis and only circle on the spot).
+  const fullRound = (o) => { const a = sub(o.axis, scale(o.at, dot(o.axis, o.at))); o.axis = Math.hypot(a[0], a[1], a[2]) > 1e-3 ? norm(a) : frameAt(o.at)[0]; return o; };
+  const plane = fullRound({ at: unit(airRnd), axis: unit(airRnd), speed: 0.3 + airRnd() * 0.08, alt: R + 1.05 + airRnd() * 0.05 });   // high, at its true size, and at a plane's speed: about 140 km/h against the car's 90
   // Two more: a little plane lower down, in a colour of its own, and an airliner above the clouds. A draw of their own too.
-  const jetRnd = mulberry32(mixSeed(97, 0)), roundOf = (lo, hi) => ({ at: unit(jetRnd), axis: unit(jetRnd), speed: lo + jetRnd() * (hi - lo) });
+  const jetRnd = mulberry32(mixSeed(97, 0)), roundOf = (lo, hi) => fullRound({ at: unit(jetRnd), axis: unit(jetRnd), speed: lo + jetRnd() * (hi - lo) });
   const planes = [Object.assign({ kind: 'prop', c: 0 }, plane),
-    Object.assign(roundOf(0.05, 0.07), { kind: 'prop', c: 1, alt: R + 0.92 + jetRnd() * 0.05 }),
-    Object.assign(roundOf(0.035, 0.045), { kind: 'jet', c: 0, alt: R + 1.4 + jetRnd() * 0.05 })];
+    Object.assign(roundOf(0.3, 0.38), { kind: 'prop', c: 1, alt: R + 0.92 + jetRnd() * 0.05 }),
+    Object.assign(roundOf(0.46, 0.54), { kind: 'jet', c: 0, alt: R + 1.4 + jetRnd() * 0.05 })];   // the jet half as fast again
 
   // The AI drivers of this planet.
   const names = shuffle(['KIRO', 'NOVA', 'ZETA', 'ORBI', 'LUMA', 'VEGA', 'TACT', 'ECHO', 'MIRA', 'ONYX', 'PIXL', 'RUNE', 'AXIS', 'HALO']);

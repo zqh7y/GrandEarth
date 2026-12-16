@@ -10,7 +10,7 @@
 
   let world = null, movers = [], floaters = [], flock = [], cur = null, road = null, gate = null, sets = [], cells = [], ground = null;
   const dents = [];                           // the holes disasters left in the land (shapeGround adds them in)
-  let scenery = null, props = [];              // the plants, remade along with the far side; the planes' propellers
+  let scenery = null, props = [], rockers = [];   // the plants, remade along with the far side; the planes' propellers, and the little planes themselves
   const worldGeos = new Set();
   const mine = (g) => { worldGeos.add(g); return g; };
   const drop = (g) => { g.dispose(); worldGeos.delete(g); };
@@ -1315,7 +1315,7 @@
       g.add(pivot);
       movers.push({ obj: pivot, axis, speed: bd.speed });
     }
-    props = [];
+    props = []; rockers = [];
     for (const pl of data.planes || [data.plane]) {   // little planes on rounds of their own, propellers turning, lights on their wings; an airliner over them all
       const pivot = new T3.Group(), craft = new T3.Group(), axis = v3(pl.axis), jet = pl.kind === 'jet';
       craft.add(shadowed(new T3.Mesh(jet ? geo.jet : geo.plane[pl.c || 0], mat.scenery), true, false));
@@ -1335,10 +1335,10 @@
       }
       craft.position.copy(v3(pl.at)).multiplyScalar(pl.alt);
       basisQuat(pl.at, norm(cross(pl.axis, pl.at)), craft.quaternion);
-      craft.rotateZ(jet ? -0.08 : -0.28);       // banking into its round
+      if (!jet) rockers.push({ craft, level: craft.quaternion.clone(), phase: pl.alt * 37 });   // level over the land, its wings rocking a little
       craft.scale.setScalar(jet ? SKY_CRAFT.jet : SKY_CRAFT.prop);   // at its true size against the car
       pivot.add(craft); g.add(pivot);
-      movers.push({ obj: pivot, axis, speed: pl.speed });
+      movers.push({ obj: pivot, axis, speed: pl.speed, plane: pl });
     }
     liftFloaters(0);                            // in place, as made: their rounds are clear of the land
 
@@ -1367,6 +1367,7 @@
     liftFloaters(dt);
     for (const f of flock) { const a = 0.2 + 0.55 * Math.sin(seaTime.value * 9 + f.phase); f.wings[0].rotation.z = a; f.wings[1].rotation.z = -a; }
     for (const prop of props) prop.rotation.z += dt * 40;
+    for (const k of rockers) { k.craft.quaternion.copy(k.level); k.craft.rotateZ(Math.sin(seaTime.value * 1.1 + k.phase) * 0.09); }
     mat.pad.color.copy(padGlow).multiplyScalar(0.78 + 0.22 * Math.sin(seaTime.value * 7));
     lifeFrame(dt, false);
     worksFrame(dt);
@@ -4593,6 +4594,7 @@
     placeFree() { return wxPlaceFree(); },                    // the place let go: back the way it came, then its own round
     placeState() { return wxPlaceState(); },
     chosen() { return { weather: wx.picked ? wx.kind : null, hour: wx.hold, place: wx.heldPlace }; },   // what the idea box has set and holds
+    air() { return movers.filter((m) => m.plane).map((m) => { const p = v3(m.plane.at).applyQuaternion(m.obj.quaternion); return { kind: m.plane.kind, speed: m.plane.speed, alt: m.plane.alt, at: [p.x, p.y, p.z], t: seaTime.value }; }); },   // where the planes are now, and the world's clock, for tests
     quiet(on) { wx.quiet = !!on; },                          // while you draw, no disaster starts
     weatherState() {                                         // for tests
       const r = (x) => +x.toFixed(2);

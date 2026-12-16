@@ -3535,12 +3535,15 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   // More birds, and a little plane that flies a round of its own above them: a draw of their own, so the rest is as it was.
   const airRnd = mulberry32(mixSeed(95, 0));
   const flocks = [birds].concat(Array.from({ length: rint(1, 2, airRnd) }, () => ({ at: unit(airRnd), axis: unit(airRnd), speed: (0.08 + airRnd() * 0.07) * (airRnd() < 0.5 ? -1 : 1), alt: R + 0.08 + airRnd() * 0.05, n: rint(3, 6, airRnd) })));
-  const plane = { at: unit(airRnd), axis: unit(airRnd), speed: 0.055 + airRnd() * 0.02, alt: R + 1.05 + airRnd() * 0.05 };   // high, at its true size
+  // A plane flies a full round of the planet: its axis is turned square to where it starts (as drawn, a plane could start
+  // close to its own axis and only circle on the spot).
+  const fullRound = (o) => { const a = sub(o.axis, scale(o.at, dot(o.axis, o.at))); o.axis = Math.hypot(a[0], a[1], a[2]) > 1e-3 ? norm(a) : frameAt(o.at)[0]; return o; };
+  const plane = fullRound({ at: unit(airRnd), axis: unit(airRnd), speed: 0.3 + airRnd() * 0.08, alt: R + 1.05 + airRnd() * 0.05 });   // high, at its true size, and at a plane's speed: about 140 km/h against the car's 90
   // Two more: a little plane lower down, in a colour of its own, and an airliner above the clouds. A draw of their own too.
-  const jetRnd = mulberry32(mixSeed(97, 0)), roundOf = (lo, hi) => ({ at: unit(jetRnd), axis: unit(jetRnd), speed: lo + jetRnd() * (hi - lo) });
+  const jetRnd = mulberry32(mixSeed(97, 0)), roundOf = (lo, hi) => fullRound({ at: unit(jetRnd), axis: unit(jetRnd), speed: lo + jetRnd() * (hi - lo) });
   const planes = [Object.assign({ kind: 'prop', c: 0 }, plane),
-    Object.assign(roundOf(0.05, 0.07), { kind: 'prop', c: 1, alt: R + 0.92 + jetRnd() * 0.05 }),
-    Object.assign(roundOf(0.035, 0.045), { kind: 'jet', c: 0, alt: R + 1.4 + jetRnd() * 0.05 })];
+    Object.assign(roundOf(0.3, 0.38), { kind: 'prop', c: 1, alt: R + 0.92 + jetRnd() * 0.05 }),
+    Object.assign(roundOf(0.46, 0.54), { kind: 'jet', c: 0, alt: R + 1.4 + jetRnd() * 0.05 })];   // the jet half as fast again
 
   // The AI drivers of this planet.
   const names = shuffle(['KIRO', 'NOVA', 'ZETA', 'ORBI', 'LUMA', 'VEGA', 'TACT', 'ECHO', 'MIRA', 'ONYX', 'PIXL', 'RUNE', 'AXIS', 'HALO']);
@@ -5273,7 +5276,7 @@ function initView() {
 
   let world = null, movers = [], floaters = [], flock = [], cur = null, road = null, gate = null, sets = [], cells = [], ground = null;
   const dents = [];                           // the holes disasters left in the land (shapeGround adds them in)
-  let scenery = null, props = [];              // the plants, remade along with the far side; the planes' propellers
+  let scenery = null, props = [], rockers = [];   // the plants, remade along with the far side; the planes' propellers, and the little planes themselves
   const worldGeos = new Set();
   const mine = (g) => { worldGeos.add(g); return g; };
   const drop = (g) => { g.dispose(); worldGeos.delete(g); };
@@ -6578,7 +6581,7 @@ function initView() {
       g.add(pivot);
       movers.push({ obj: pivot, axis, speed: bd.speed });
     }
-    props = [];
+    props = []; rockers = [];
     for (const pl of data.planes || [data.plane]) {   // little planes on rounds of their own, propellers turning, lights on their wings; an airliner over them all
       const pivot = new T3.Group(), craft = new T3.Group(), axis = v3(pl.axis), jet = pl.kind === 'jet';
       craft.add(shadowed(new T3.Mesh(jet ? geo.jet : geo.plane[pl.c || 0], mat.scenery), true, false));
@@ -6598,10 +6601,10 @@ function initView() {
       }
       craft.position.copy(v3(pl.at)).multiplyScalar(pl.alt);
       basisQuat(pl.at, norm(cross(pl.axis, pl.at)), craft.quaternion);
-      craft.rotateZ(jet ? -0.08 : -0.28);       // banking into its round
+      if (!jet) rockers.push({ craft, level: craft.quaternion.clone(), phase: pl.alt * 37 });   // level over the land, its wings rocking a little
       craft.scale.setScalar(jet ? SKY_CRAFT.jet : SKY_CRAFT.prop);   // at its true size against the car
       pivot.add(craft); g.add(pivot);
-      movers.push({ obj: pivot, axis, speed: pl.speed });
+      movers.push({ obj: pivot, axis, speed: pl.speed, plane: pl });
     }
     liftFloaters(0);                            // in place, as made: their rounds are clear of the land
 
@@ -6630,6 +6633,7 @@ function initView() {
     liftFloaters(dt);
     for (const f of flock) { const a = 0.2 + 0.55 * Math.sin(seaTime.value * 9 + f.phase); f.wings[0].rotation.z = a; f.wings[1].rotation.z = -a; }
     for (const prop of props) prop.rotation.z += dt * 40;
+    for (const k of rockers) { k.craft.quaternion.copy(k.level); k.craft.rotateZ(Math.sin(seaTime.value * 1.1 + k.phase) * 0.09); }
     mat.pad.color.copy(padGlow).multiplyScalar(0.78 + 0.22 * Math.sin(seaTime.value * 7));
     lifeFrame(dt, false);
     worksFrame(dt);
@@ -9856,6 +9860,7 @@ function initView() {
     placeFree() { return wxPlaceFree(); },                    // the place let go: back the way it came, then its own round
     placeState() { return wxPlaceState(); },
     chosen() { return { weather: wx.picked ? wx.kind : null, hour: wx.hold, place: wx.heldPlace }; },   // what the idea box has set and holds
+    air() { return movers.filter((m) => m.plane).map((m) => { const p = v3(m.plane.at).applyQuaternion(m.obj.quaternion); return { kind: m.plane.kind, speed: m.plane.speed, alt: m.plane.alt, at: [p.x, p.y, p.z], t: seaTime.value }; }); },   // where the planes are now, and the world's clock, for tests
     quiet(on) { wx.quiet = !!on; },                          // while you draw, no disaster starts
     weatherState() {                                         // for tests
       const r = (x) => +x.toFixed(2);
