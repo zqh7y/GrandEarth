@@ -54,20 +54,37 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   drawing.
 - **New planet:** choose: draw the track yourself on a new planet's bare land, or let the AI make the whole planet,
   with its own road.
-- **Settings beside the planet:** swipe left on the sky around the planet or on its name (or two fingers sideways on
-  a trackpad). The view pans to the right as if the screen went on: the earth stays in view on the left and goes on
-  behind the settings, which sit on a frosted glass window on the same sky (dark glass by night), so the planet shows
-  through, blurred, and the words stay easy to read. The car name tags fade out as you pan. The settings: sound
-  (the same switch as the one in the corner), graphics (Auto, which makes the picture lighter when the phone slows
-  down, or held at High, Medium, Low or Lowest) and your car's paint; each is kept for next time. Tap the planet,
-  swipe back, or press Escape to return. A drag on the planet itself still spins it.
-- **Move or hide the settings window:** hold the bar under it (or its title) and drag it; let go and it eases to the
-  nearest of six places (left or right; top, middle or bottom). With a keyboard, the arrow keys on that bar move it a
-  place at a time. The minus button beside that bar hides it into a small Settings button where it stood, so you see the whole
-  earth; tap that to have the settings back (you can drag it too). Where it stands and whether it is hidden are kept
-  for next time.
-- **The planet's name** sits on a glass card at the foot of the screen, the planet going on under it, blurred; the
-  "Drag to spin the planet" line is a small glass pill just above it.
+- **Money:** every lap your car drives on the first screen pays, by the length of the road (most of a kilometre, so
+  about $75 a lap at the start). Your money and what a lap pays are on the planet's card, under its name; the thin
+  line over them, in your car's colour, is your car's lap, filling as it goes round. Money is earned only while the
+  cars are driving on the first screen (with motion reduced they stand still, and laps are counted by the clock at the
+  pace they would be driven). It is kept for next time, and shared by every open tab of the game. While the game is
+  being tested every player is given $100,000 once (`SHOP.start` in `src/30-base.js`; set it to 0 for the real game).
+- **The shop:** tap Shop on the planet's card (a dot on it means there is something you can pay for), or swipe to
+  the window beside the planet. Three parts, eight levels each, every level dearer than the last: the **engine** and
+  the **tyres** each make laps 5% quicker (the engine leans the car to sliding more, the tyres to less), the
+  **sponsor** pays 30% more a lap. With every engine and tyre level a lap takes under half the time; buying
+  everything takes about half an hour of laps. A price you cannot pay yet is plain grey; tapped, the part's line says
+  how much is missing. Both cars get the parts, so they still drift together, and the planet keeps them in view beside
+  the shop. The pictures of the parts were made with Gemini.
+- **The shop and the settings beside the planet:** swipe left on the sky around the planet or on its name (or two
+  fingers sideways on a trackpad). The view pans to the right as if the screen went on: the earth stays in view on the
+  left and goes on behind two windows, frosted glass panes on the same sky (dark glass by night), so the planet shows
+  through, blurred, and the words stay easy to read. The car name tags fade out as you pan. The shop and the settings
+  are each a window of their own, and both can be open at once; at first the settings are a small button under the
+  shop: tap it to open them. The settings: sound (the same switch as the one in the corner), graphics (Auto, which
+  makes the picture lighter when the phone slows down, or held at High, Medium, Low or Lowest) and your car's paint;
+  each is kept for next time. Tap the planet, swipe back, or press Escape to return. A drag on the planet itself
+  still spins it.
+- **Move or hide a window:** hold the bar under it (or its title) and drag it; let go and it eases to the nearest of
+  six places (left or right; top, middle or bottom); dropped where the other window stands, the two change places.
+  Two on one side share it, one over the other; both open, each takes half the height and scrolls. With a keyboard,
+  the arrow keys on that bar move it a place at a time. The minus button beside that bar hides it into a small button,
+  named Shop or Settings, where it stood, so you see more of the earth; tap that to have the window back (you can
+  drag it too). The window you touched last is in front. Where each stands and whether it is hidden are kept for next
+  time. On a short screen a window scrolls, and its bar stays.
+- **The planet's name** sits on a glass card at the foot of the screen, with your money under it, the planet going on
+  under the card, blurred; the "Drag to spin the planet" line is a small glass pill just above it.
 - **Ideas (the sparkle button):** type anything into the box at the foot of the screen and press Enter; it is read as
   the nearest thing the planet can do and starts it, and the box says what it understood, e.g. "big wind" gives
   "Huge tornado (from “big wind”)". Or tap one of the chips. Words like huge or small change how strong it is, typos
@@ -163,4 +180,10 @@ Training the AI drivers: the scripts and their results are in `train/` (`train/R
 
 The disasters' pictures are in `src/56-hztex.js` (small WebP images inside the page). They were made with Gemini's image
 model by `tools/hztex/gen.py` (its key is read from a header file kept out of the repo, and it stops itself before a
-set spending cap) and cut, keyed and tiled for the game by `tools/hztex/pack2.py`.
+set spending cap) and cut, keyed and tiled for the game by `tools/hztex/pack2.py`. The shop's three part pictures are
+in the same file (`SHOP_ART`): asked of Gemini by `tools/shopart/gen.py` (through the same guarded tool, one ledger and
+one cap) and cut out of their green backdrop by `tools/shopart/key.py`.
+
+How the shop's numbers were chosen (`SHOP` in `src/30-base.js`): the AI driver was measured on eight planets with the
+cars made quicker in two ways. More engine alone barely helps on roads this twisty and makes it crash, so a level
+makes the whole drive quicker instead (the same line in less time), which it drives just as well at every level.

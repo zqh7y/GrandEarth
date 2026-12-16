@@ -390,6 +390,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   color:var(--mute);
 }
 .eyebrow b{font-weight:var(--w-mark);color:var(--ink)}
+/* your money: a figure, here and in the shop; on the card, under the planet's name, with what a lap pays and the way
+   to the shop. The line over it is your car's lap (--lap, 0 to 1), in the car's colour */
+.sum{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums;letter-spacing:normal}
+.eyebrow-row.is-purse,.stats.is-shop{position:relative}
+.eyebrow-row.is-purse::before,.stats.is-shop::before{
+  content:"";position:absolute;left:0;right:0;top:calc(var(--hair-w) * -1);height:calc(var(--hair-w) * 2);
+  background:var(--mark, var(--accent));transform:scaleX(var(--lap, 0));transform-origin:0 50%;transition:transform var(--fast) linear;
+}
+.eyebrow-row.is-purse .eyebrow span{display:inline-block}
+.eyebrow-row.is-purse .is-paid{animation:paid var(--loop) var(--ease-out)}   /* a lap has just paid */
+/* by night the car's colour, where it marks something, is its own lighter night one (a dark paint would sink into the night) */
+.stage.is-night,.stage.is-night ~ .space{--mark:var(--accent-night, var(--accent))}
 @container (max-width:343px){.no-word{display:none}}
 .chip-btn{
   flex:none;
@@ -416,10 +428,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   text-transform:uppercase;
   white-space:nowrap;
 }
-.stats{
+.stats,.eyebrow-row.is-purse{
   margin:var(--u) 0 0;
   padding-top:calc(var(--u) * 3);
   border-top:var(--hair);
+}
+.stats{
   display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:calc(var(--u) * 4);
 }
 .stats div{display:grid;gap:calc(var(--u) * 2);align-content:start}
@@ -604,9 +618,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transition:opacity var(--fast) ease;
   will-change:transform,opacity;
 }
-.tag i{width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--ink)}
+.tag i,.chip-btn .dot{width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--ink)}
+.chip-btn .dot{background:var(--mark, var(--accent))}
 .tag.is-you{translate:-50% calc(var(--u) * 3)}
-.tag.is-you i{background:var(--accent)}
+.tag.is-you i{background:var(--mark, var(--accent))}
 .frame.is-moving .tag,.frame.is-away .tag{filter:opacity(calc(1 - var(--pan)))}   /* the names go with the rest of the main screen, so none floats over the settings */
 
 /* ---------- beside the planet: the settings, on the same sky, the planet still in view on the left ---------- */
@@ -633,22 +648,26 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transform:translateX(calc((1 - var(--pan)) * var(--aside) * 100cqw));
 }
 .window-inner{position:relative;width:100%;height:100%}
-/* the settings window: it stands at one of six places (left or right; top, middle or bottom: --wx, --wy), and the
-   finger moves it by --dx, --dy while it holds the grab bar; let go, it eases to the nearest place */
+/* a window (the shop, the settings): it stands at one of six places (left or right; top, middle or bottom: --wx, --wy),
+   and the finger moves it by --dx, --dy while it holds the grab bar; let go, it eases to the nearest place. Where two
+   meet, the one last touched is in front */
 .window-pane{
   position:absolute;
   left:calc(var(--wx, 1) * 100%);top:calc(var(--wy, 0) * 100%);
   translate:calc(var(--wx, 1) * -100% + var(--dx, 0px)) calc(var(--wy, 0) * -100% + var(--dy, 0px));
   width:calc(var(--aside) * 100cqw - var(--edge) * 2);max-height:100%;
-  display:grid;grid-template-rows:minmax(0, auto) auto;justify-items:stretch;
+  display:flex;flex-direction:column;                  /* the window gives way, and scrolls, when the screen is too short for it; the bar under it stays */
   pointer-events:auto;
   opacity:var(--pan);                                  /* it comes in with the view; at rest beside the main screen, it is not there */
   transition:left var(--slow) var(--ease-out),top var(--slow) var(--ease-out),translate var(--slow) var(--ease-out);
 }
-.window-pane.is-grabbed{transition:none}
-.window-pane.is-hidden{width:auto;justify-items:center}
+.window-pane.is-front{z-index:1}
+.window-pane.is-half{max-height:calc(50% - var(--u))}   /* both open on one side: one over the other, a gap between */
+.window-pane.is-room{max-height:calc(100% - var(--tap) * 2 - var(--u) * 4)}   /* the other hidden on this side: room for its small button and grab bar */
+.window-pane.is-grabbed{transition:none;z-index:2}
+.window-pane.is-hidden{width:auto;align-items:center}
 .window-pane:focus{outline:none}                      /* it takes the focus as it comes in, to read from; it is no control, and a ring would draw a card */
-/* the settings: a glass pane over the planet, which shows through it blurred, so the words stay calm to read;
+/* a window's pane: glass over the planet, which shows through it blurred, so the words stay calm to read;
    titled level with the top bar, in a sheet's rows (no rank: the name, and its switch) */
 .settings{
   padding:calc(var(--u) * 2) var(--card-pad) calc(var(--u) * 3);
@@ -657,14 +676,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transform-origin:calc(var(--wx, 1) * 100%) calc(var(--wy, 0) * 100%);
   animation:pane-in var(--quick) var(--ease-out);
 }
-.settings-head{min-height:var(--tap);margin-bottom:calc(var(--u) * 2);display:flex;align-items:center;cursor:grab;touch-action:none}
+.settings-head{min-height:var(--tap);margin-bottom:calc(var(--u) * 2);display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 3);cursor:grab;touch-action:none}
 .settings-head .sheet-title{margin:0}
-/* hidden, the window is a small glass button where it stood: tap it to have the settings back, or grab it too */
+/* hidden, a window is a small glass button where it stood, named for it: tap it to have the window back, or grab it too */
 .chip-btn.is-glass{height:var(--tap);padding:0 calc(var(--u) * 4) 0 calc(var(--u) * 3);touch-action:none;animation:pane-in var(--quick) var(--ease-out)}
 .chip-btn.is-glass svg{width:calc(var(--u) * 4);height:calc(var(--u) * 4)}
 /* under the window, as on a headset's: the grab bar in the middle (hold it and move the window), the hide button at
    the side */
-.window-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-top:calc(var(--u) * 2)}
+.window-bar{flex:none;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-top:calc(var(--u) * 2)}
 .window-bar .icon-btn{grid-column:3;justify-self:end}
 .grab{
   grid-column:2;
@@ -683,10 +702,21 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .grab:focus-visible{outline:none}
 .grab:focus-visible i{outline:var(--focus);outline-offset:calc(var(--u) * 1)}
 .rows.is-settings li{grid-template-columns:1fr auto}
-.settings .chip-btn svg{color:var(--accent)}
-@container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name */
+.rows.is-settings .chip-btn svg{color:var(--accent)}
+/* the shop: what a lap pays and your last lap, then a row for each part (its picture, its name and level, its price) */
+.stats.is-shop{grid-template-columns:1fr 1fr;padding-bottom:calc(var(--u) * 3)}
+.rows.is-shop .part{width:var(--tap);height:var(--tap);object-fit:contain}
+.rows.is-shop .who{min-width:0}
+.rows.is-shop .who strong{flex-wrap:wrap}             /* on the narrowest phones a long name's level goes under it */
+.rows.is-shop .who .is-short{color:var(--ink)}         /* tapped a price you cannot pay yet: how much is missing, for a moment */
+/* a price you are still saving for: plain, not dimmed, as it is the figure you look at; no fill, as it cannot be tapped yet */
+.rows.is-shop .chip-btn[aria-disabled="true"]{opacity:1;color:var(--mute);background:transparent}
+
+@container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name, each price under its part */
   .rows.is-settings li{grid-template-columns:1fr;gap:calc(var(--u) * 3)}
   .rows.is-settings li > button{justify-self:start}
+  .rows.is-shop li{grid-template-columns:auto 1fr}
+  .rows.is-shop li > button{grid-column:1 / -1;justify-content:center}
 }
 
 /* ---------- sheet ---------- */
@@ -727,7 +757,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .rows .who strong{font:var(--type-strong);display:flex;align-items:center;gap:calc(var(--u) * 2)}
 .rows .who span{color:var(--mute);font:var(--type-meta)}
 .rows .time{font:var(--type-value);font-variant-numeric:tabular-nums;text-align:right}
-.rows .time.is-empty{color:var(--mute);font:var(--type-eyebrow)}
+.rows .time.is-empty,.stats.is-shop .is-empty{color:var(--mute);font:var(--type-eyebrow)}
 .rows .who .badge{
   font:var(--type-tag);letter-spacing:var(--ls-label);color:var(--ink);
   padding:var(--u) calc(var(--u) * 2);
@@ -758,6 +788,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @keyframes row-in{from{transform:translateY(calc(var(--u) * 2));opacity:0}}
 @keyframes count-in{from{scale:var(--count-from);opacity:0}}
 @keyframes turn{to{transform:rotate(360deg)}}
+@keyframes paid{from{color:var(--ink);translate:0 calc(var(--u) * -1)}}
 @keyframes nudge{0%,70%,100%{transform:none}85%{transform:translateX(var(--u))}}
 @keyframes fx-fall{from{transform:translateY(calc(var(--u) * -3))}to{transform:translateY(calc(var(--u) * 9))}}
 @keyframes fx-flake{0%{transform:translate(0, calc(var(--u) * -2));opacity:0}25%{opacity:1}100%{transform:translate(var(--sway, 2px), var(--u));opacity:0}}

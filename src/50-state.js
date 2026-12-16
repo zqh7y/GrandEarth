@@ -28,6 +28,26 @@ const runKey = (p) => (p.drawn && drawing ? p.seed + '-' + drawing.reduce((h, [x
 const recordOf = (s) => { const r = records[s]; return r && r.km > 0 && r.gates >= 0 && PLACES[r.place - 1] ? r : null; };   // your best run on a planet, if you have run there
 const bestRunOf = (p) => { const r = recordOf(runKey(p)); return r && r.km > p.parKm ? r.km : p.parKm; };   // yours, or the fastest AI's par
 
+/* ---------- money: every lap your car drives on the first screen pays, and buys parts in the shop (SHOP) ---------- */
+const keptMoney = () => { const m = Number(store.get('money', 0)); return Number.isFinite(m) && m > 0 ? Math.min(SHOP.most, Math.floor(m)) : 0; };
+function keptParts(o) {           // how many times each part has been bought, as kept
+  const kept = store.get('parts', null);
+  for (const k in SHOP.parts) o[k] = kept && Number.isInteger(kept[k]) ? clamp(kept[k], 0, SHOP.levels) : 0;
+  return o;
+}
+let money = keptMoney();
+const parts = keptParts({});
+if (store.get('given', 0) !== SHOP.start) {   // the testers' money, once (again only if the amount changes)
+  money = Math.min(SHOP.most, Math.max(money, SHOP.start));
+  store.set('money', money);
+  store.set('given', SHOP.start);
+}
+let lastLap = null;               // your car's last lap: { key: the road it was on, secs }
+const priceOf = (k) => (parts[k] >= SHOP.levels ? null : roundPrice(SHOP.parts[k].cost * Math.pow(SHOP.parts[k].grow, parts[k])));   // the next level's; none once it has them all
+const lapKm = () => planet.lengthKm / planet.kmPerUnit / METRE_PR / 1000;   // the road's length at the size of the cars and the houses on it (the planet's own kilometres are bigger: its name for its size)
+const lapPay = () => Math.max(1, Math.round(SHOP.perKm * lapKm() * Math.pow(SHOP.gain, parts.sponsor)));
+const tuneOf = () => ({ tempo: Math.pow(SHOP.tempo, parts.engine + parts.tyres), top: SHOP.top + SHOP.lean * (parts.engine - parts.tyres) });   // for the first screen's cars (the view's tune)
+
 /* ---------- sound: short blips and ticks, only while sound is on ---------- */
 let audio = null;
 function wakeAudio() {           // call from a tap or a released drag
@@ -58,10 +78,108 @@ function renderInfo() {
   $('#planetKind').textContent = kindOf(planet);
   $('#planetName').textContent = planet.name;
   $('#tagAiText').textContent = planet.rivals[0].name + ' · AI';
+  showMoney();                   // a lap pays by this planet's road
 }
+// Your money, on the planet's card and in the shop: what there is, what a lap pays here, your last lap, and each
+// part's level and price. A price you cannot pay yet is dimmed, and says how much is missing when tapped.
+const purseSum = $('#purseSum'), purseRate = $('#purseRate'), shopDot = $('#shopDot'), shopOpen = $('#shopOpen');
+const shopRows = {};
+let shortTimer = 0, shortK = null;
+function makeShop() {            // the shop's rows, one for each part: its picture, name, level and what it does, and its price to tap
+  for (const k in SHOP.parts) {
+    const def = SHOP.parts[k], li = make('li'), art = make('img', 'part'), who = make('div', 'who'), name = make('strong', null, def.name);
+    const level = make('span', 'badge'), note = make('span', null, def.note), btn = make('button', 'chip-btn is-text');
+    art.src = SHOP_ART[k]; art.alt = ''; art.width = art.height = 44; art.decoding = 'async';
+    note.id = 'shopNote-' + k;
+    btn.type = 'button';
+    btn.setAttribute('aria-describedby', note.id);
+    btn.addEventListener('click', () => buyPart(k));
+    name.append(level);
+    who.append(name, note);
+    li.append(art, who, btn);
+    $('#shopRows').append(li);
+    shopRows[k] = { level, note, btn };
+  }
+}
+function showMoney() {
+  const sum = formatCash(money), pay = formatCash(lapPay());
+  let can = false;
+  purseSum.textContent = sum;
+  $('#shopSum').textContent = sum;
+  const idle = roadless || !view || building;   // no lap to be paid for: no road yet, no 3D planet, or one still being built
+  purseRate.textContent = idle ? '' : '+' + pay + ' a lap';
+  $('#shopRate').textContent = !view ? 'No 3D planet' : building ? 'Building' : roadless ? 'No road yet' : pay;
+  $('#shopRate').classList.toggle('is-empty', idle);
+  $('#shopLap').textContent = lastLap && lastLap.key === runKey(planet) && !idle ? formatLeft(lastLap.secs) : '-:--.-';
+  for (const k in shopRows) {
+    const row = shopRows[k], def = SHOP.parts[k], price = priceOf(k), short = price == null || money < price;
+    row.level.textContent = parts[k] + '/' + SHOP.levels;
+    row.btn.textContent = price == null ? 'Max' : formatCash(price);
+    if (short) row.btn.setAttribute('aria-disabled', 'true'); else row.btn.removeAttribute('aria-disabled');
+    row.btn.setAttribute('aria-label', def.name + ', level ' + parts[k] + ' of ' + SHOP.levels + '. ' + (price == null ? 'It has every level.' : 'Next level for ' + formatCash(price) + (short ? ': you need ' + formatCash(price - money) + ' more.' : '.')));
+    if (!short) can = true;
+  }
+  shopDot.hidden = !can;         // a dot on the Shop button: there is something you can pay for
+  shopOpen.setAttribute('aria-label', can ? 'Shop. You can pay for a part.' : 'Shop');
+}
+function onLap(secs) {           // your car has driven a whole lap on the first screen (the view tells)
+  money = Math.min(SHOP.most, money + lapPay());
+  store.set('money', money);
+  lastLap = { key: runKey(planet), secs };
+  showMoney();
+  purseRate.classList.remove('is-paid');
+  void purseRate.offsetWidth;    // so the flash starts again
+  purseRate.classList.add('is-paid');
+  tone(880, 0.07, 0.035);
+  setTimeout(() => tone(1320, 0.1, 0.035), 80);
+}
+function buyPart(k) {
+  const def = SHOP.parts[k], price = priceOf(k);
+  if (price == null) return;
+  if (money < price) {           // short of it: the part's line says how much is missing, for a moment (a message up on the planet's screen would be out of sight here)
+    const need = formatCash(price - money), note = shopRows[k].note;
+    shortNote();
+    note.style.minHeight = note.offsetHeight + 'px';   // the row keeps its height as the words change
+    note.textContent = 'You need ' + need + ' more.';
+    note.classList.add('is-short');
+    shortK = k;
+    shortTimer = setTimeout(shortNote, 1800);
+    live.textContent = 'You need ' + need + ' more for the ' + def.name.toLowerCase() + '.';
+    blip(300, 0.08);
+    return;
+  }
+  money -= price;
+  parts[k]++;
+  store.set('money', money);
+  store.set('parts', parts);
+  if (view) view.tune(tuneOf());
+  showMoney();
+  live.textContent = def.name + ' is now level ' + parts[k] + ' of ' + SHOP.levels + '. ' + def.note;
+  blip(660, 0.07);
+  setTimeout(() => tone(990, 0.12, 0.05), 90);
+}
+function shortNote() {           // the part's own words back, after how much was missing
+  clearTimeout(shortTimer);
+  if (shortK == null) return;
+  const note = shopRows[shortK].note;
+  note.textContent = SHOP.parts[shortK].note;
+  note.classList.remove('is-short');
+  note.style.minHeight = '';
+  shortK = null;
+}
+// Another tab of the game paid or bought: take its money and parts, so neither tab undoes the other's.
+addEventListener('storage', (e) => {
+  if (e.key !== 'pebblegp.money' && e.key !== 'pebblegp.parts') return;
+  money = keptMoney();
+  keptParts(parts);
+  if (view) view.tune(tuneOf());
+  showMoney();
+});
 function applyPaint() {
-  stage.style.setProperty('--accent', paint.hex);
-  $('#space').style.setProperty('--accent', paint.hex);   // the settings' paint swatch
+  for (const el of [stage, $('#space')]) {   // the space: the settings' paint swatch, and the shop's lap line
+    el.style.setProperty('--accent', paint.hex);
+    el.style.setProperty('--accent-night', paint.night || paint.hex);
+  }
   if (view) view.setPaint(paint.hex);
 }
 

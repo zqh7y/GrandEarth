@@ -319,7 +319,7 @@ document.addEventListener('keyup', (e) => {
   if (keysDown.delete(keyOf(e))) sendKeys();
 });
 
-if ('debug' in DEV) window.pebble = { view, planet: () => planet };
+if ('debug' in DEV) window.pebble = { view, planet: () => planet, shop: { state: () => ({ money, parts: Object.assign({}, parts), pay: lapPay(), tune: tuneOf(), lastLap }), give(n) { money = Math.max(0, money + n); store.set('money', money); showMoney(); }, lap: onLap } };
 })();
 </script>
 </body>

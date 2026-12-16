@@ -261,6 +261,23 @@ const AI_NET = [
 // narrow without rubbing, so whichever is ahead leads. `pace`: their top speed, a share of a race's. Smoke and marks
 // past `smoke` of slide; driven in steps of `step` seconds, a puff every `puff`.
 const TANDEM = { gap: 0.09, near: 0.07, pull: 1.4, most: 0.1, wait: 4, ease: 0.4, pace: 0.96, smoke: 0.17, step: 1 / 120, puff: 0.05 };
+// The shop. Every lap your car drives on the first screen pays `perKm` dollars a kilometre of road (at the size of the
+// cars on it: a lap is most of a kilometre); the money buys the
+// parts, each up to `levels` times, the first for `cost`, each next one `grow` times dearer (rounded to a round price).
+// A level of the engine or of the tyres makes the whole drive `tempo` times as quick (the same line in less time: the
+// AI drives it just as well), and leans the car by `lean`: the engine to more top speed and pull than the tyres are
+// matched to (it slides more), the tyres to less (it slides less), from `top` (a share of the show's top speed) with
+// none of either. A level of the sponsor pays `gain` times as much a lap. Measured on eight planets (shop/duel.js):
+// with every part bought a lap takes under half the time, and the car is put back on the road no more often.
+const SHOP = {
+  perKm: 100, levels: 8, tempo: 1.05, lean: 0.005, top: 0.95, gain: 1.3, most: 999e12,   // most: as much money as it keeps ($999T, the last figure it can write)
+  start: 100000,                  // while the game is tested: money given once to every player, new or not (0 for the real game)
+  parts: {
+    engine: { name: 'Engine', note: 'Laps 5% quicker. It slides more.', cost: 60, grow: 1.6 },
+    tyres: { name: 'Tyres', note: 'Laps 5% quicker. It slides less.', cost: 70, grow: 1.6 },
+    sponsor: { name: 'Sponsor', note: '30% more money a lap.', cost: 90, grow: 1.8 }
+  }
+};
 // The sky: seconds in a day and in the moon's month, and how far the sun's path leans off its axis. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
 // the moon's ball), how wide the arc spans, its top in grid units from the planet's room (up into the header's row; in
@@ -420,9 +437,9 @@ const BIOMES = [
 ];
 const PAINTS = [
   { id: 'vermilion', name: 'Vermilion', hex: '#ff4a1c' },
-  { id: 'cobalt', name: 'Cobalt', hex: '#2348ff' },
+  { id: 'cobalt', name: 'Cobalt', hex: '#2348ff', night: '#7d93ff' },
   { id: 'mint', name: 'Mint', hex: '#00a86b' },
-  { id: 'graphite', name: 'Graphite', hex: '#3a3e46' }
+  { id: 'graphite', name: 'Graphite', hex: '#3a3e46', night: '#a9afbd' }
 ];
 
 /* ---------- vector maths on plain arrays, so a planet generates without the 3D library ---------- */
@@ -488,6 +505,17 @@ const formatLap = (t) => {
   return m + ':' + (t - m * 60).toFixed(2).padStart(5, '0');
 };
 const formatKm = (km) => km.toFixed(2) + ' km';
+// Money, in as few figures as tell it: every dollar up to ten thousand, then three figures and K, M, B or T. Never
+// rounded up: it does not show more than there is.
+const formatCash = (n) => {
+  if (n < 1e4) return '$' + Math.floor(n).toLocaleString('en-US');
+  let v = n, i = -1;
+  while (v >= 1000 && i < 3) { v /= 1000; i++; }
+  const d = v >= 100 ? 0 : v >= 10 ? 1 : 2, f = Math.pow(10, d);
+  return '$' + (Math.floor(v * f + 1e-9) / f).toFixed(d) + 'KMBT'[i];
+};
+// A round price near x: two figures, the second a 0 or a 5 (95, 150, 2,500).
+const roundPrice = (x) => { const m = Math.pow(10, Math.floor(Math.log10(x)) - 1) * 5; return Math.max(m, Math.round(x / m) * m); };
 const formatLeft = (t) => {             // the run's clock: minutes, seconds and tenths
   const m = Math.floor(t / 60);
   return m + ':' + (t - m * 60).toFixed(1).padStart(4, '0');

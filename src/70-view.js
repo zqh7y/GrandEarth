@@ -1468,6 +1468,7 @@
     qPrev.copy(qStart); qUser.copy(qStart);
     Object.assign(car, aiBody(data, back(0.3), LANE, data.v[Math.floor(back(0.3))]), { t: 0 });
     car.me = aiBody(data, back(0.165), -LANE, data.v[Math.floor(back(0.165))]);   // yours starts from its place on the grid
+    car.lapWas = car.me.lap; car.paidAt = car.me.dist; car.rest = 0; car.lapT = 0;
     car.parked = car.me.u;
     skids.clear();
     showCar(playerCar, car.me, true);
@@ -1782,7 +1783,7 @@
   const fa = new T3.Vector3(), fb = new T3.Vector3(), fc = new T3.Vector3();
   // On the first screen: how fast the planet turns the cars back to its middle (a second, for each radian they are off
   // it), at most, and how quickly its turn takes that up (a second)
-  const FOLLOW = { pull: 1.2, most: 0.8, rate: 3 };
+  const FOLLOW = { pull: 1.2, most: 0.8, rate: 3, aside: 0.8 };   // aside: the most the cars are kept off the planet's middle, panned to the shop (the sine of the angle)
   const youAt = { x: 0, y: 0, shown: 0, w: 0, h: 0 }, aiAt = { x: 0, y: 0, shown: 0, w: 0, h: 0 };
   const raceTags = rivalCars.map(() => {         // one name tag for each AI car in the race
     const el = make('div', 'tag'), text = make('span');
@@ -2460,7 +2461,7 @@
     const g = C.grip * grip;
     const nf = g * Math.max(0.1, b / L - C.transfer * c.ax / g), nr = g * C.rear * Math.max(0.1, a / L + C.transfer * c.ax / g);
     // the engine, through the rear wheels; the brakes on all four, `front` of them on the front; the air and the road
-    const drive = c.th * DRIVE.power * Math.max(0, 1 - Math.pow(Math.max(c.vx, 0) / top, C.curve)) - (c.vx > top ? (c.vx - top) * 1.6 : 0);
+    const drive = c.th * DRIVE.power * (c.pw || 1) * Math.max(0, 1 - Math.pow(Math.max(c.vx, 0) / top, C.curve)) - (c.vx > top ? (c.vx - top) * 1.6 : 0);
     const bk = brake ? C.brake * g : 0, sx = Math.sign(c.vx), slowF = Math.min(Math.abs(c.vx) / dt * 0.5, bk * C.front), slowR = Math.min(Math.abs(c.vx) / dt * 0.5, bk * (1 - C.front));
     const drag = C.roll * c.vx * (1 - c.th);
     // the rear tyres: rolling, their grip shared between the pull along the car and across it; locked, sliding
@@ -3061,18 +3062,24 @@
       if (resting) target.set(0, 0, 0);
       else {
         // Keep the two cars in the middle of the planet's face: turn the planet back under them as they run (the AI's
-        // car's own turn round the planet), and toward them by however far they are from the middle.
+        // car's own turn round the planet), and toward them by however far they are from the middle. All of it at
+        // the cars' own pace (the shop's tuning: they live `tempo` times as fast). With the view panned aside, to the
+        // shop, the middle is that of the part of the planet still in view, to the right of the planet's own.
         fa.set(car.p[0], car.p[1], car.p[2]).applyQuaternion(globe.quaternion);
         fb.set(car.d[0], car.d[1], car.d[2]).applyQuaternion(globe.quaternion);
-        target.crossVectors(fa, fb).multiplyScalar(-car.v);
+        target.crossVectors(fa, fb).multiplyScalar(-car.v * tune.tempo);
         aiCar.getWorldPosition(wp); playerCar.getWorldPosition(fc);
         wp.normalize().add(fc.normalize()).normalize();
         fb.copy(camera.position).normalize();
+        if (side > 0) {
+          const s = Math.min(FOLLOW.aside, side * camera.aspect * Math.tan(camera.fov * Math.PI / 360) * camera.position.length() / R);   // half the pan, as the sine of the angle round the planet
+          fb.multiplyScalar(Math.sqrt(1 - s * s)).addScaledVector(fc.set(1, 0, 0).applyQuaternion(camera.quaternion), s);
+        }
         fa.crossVectors(wp, fb);
         const off = Math.atan2(fa.length(), wp.dot(fb));
-        if (off > 1e-4) target.addScaledVector(fa.normalize(), Math.min(off * FOLLOW.pull, FOLLOW.most));
+        if (off > 1e-4) target.addScaledVector(fa.normalize(), Math.min(off * FOLLOW.pull, FOLLOW.most) * tune.tempo);
       }
-      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : FOLLOW.rate)));
+      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : FOLLOW.rate * tune.tempo)));
       const angle = omega.length() * dt;
       if (angle > 1e-6) globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(omega).normalize(), angle)).normalize();
     }
@@ -3114,22 +3121,43 @@
       if (tickAcc > 0.45) { tickAcc = 0; onSpinTick(spinS, dragging); }
     } else if (spinning) { spinning = false; onSpinEnd(); }
 
-    if (!calm && cur && !build && !bareShow) duel(dt);
+    if (cur && !build && !bareShow) { if (calm) restLaps(dt); else duel(dt); }
   }
   // The first screen's show: your car and the AI's drift in tandem, as at a drift event: the lead drives its own line
   // and the chase follows it close behind (yours starts ahead, on its place on the grid). Both are driven by the AI, in
   // the cars of a race: the same tyres, the same walls, and they knock into each other; both leave smoke and marks.
+  // The shop's tuning (SHOP, tuneOf): both cars live `tempo` times as fast as the car the AI learned to drive, the same
+  // drive on the same line in less time (so that much more speed, and its square more grip, pull and braking: it
+  // drives them just as well); `top` a little more or less top speed and pull than those tyres are matched to. A lap
+  // of yours is told to the page (onLap, with the seconds it took) once it has gone the whole way round: the first
+  // time over the line, off the grid, is no lap.
+  const tune = { tempo: 1, top: 1 };
+  function lapDone(me) {
+    if (me.lap <= car.lapWas) return;
+    car.lapWas = me.lap;
+    if (me.dist - car.paidAt > cur.L * 0.9) onLap(car.lapT);
+    car.paidAt = me.dist; car.lapT = 0;
+  }
+  // With motion reduced the cars stand still: your laps are counted by the clock, at the pace they would be driven.
+  function restLaps(dt) {
+    if (!car.me) return;
+    const lap = cur.lapTime / TANDEM.pace / tune.tempo;
+    car.rest = (car.rest || 0) + dt / lap;
+    if (car.rest >= 1) { car.rest -= 1; onLap(lap); }
+  }
   function duel(dt) {
     const me = car.me, T = TANDEM;
     if (!me) return;
     car.t += dt;
+    car.lapT += dt;
     skids.now.value += dt;
     let apart = cumAt(car.u) - cumAt(me.u);
     apart -= cur.L * Math.round(apart / cur.L);                       // how far the AI's car is ahead of yours, along the road
-    const lead = apart > 0 ? car : me, behind = Math.abs(apart), top = cur.vmax * 1.04 * T.pace;
-    const n = Math.ceil(dt / T.step - 1e-6), h = dt / n;
+    const lead = apart > 0 ? car : me, behind = Math.abs(apart), top = cur.vmax * 1.04 * T.pace * tune.top;
+    const ds = dt * tune.tempo, n = Math.ceil(ds / T.step - 1e-6), h = ds / n;
     for (let k = 0; k < n; k++) {
       for (const c of [car, me]) {
+        c.car.pw = tune.top;
         // the lead drives its own line and waits for a chase that has fallen back; the chase follows the same line, as
         // near as `gap`. Neither looks out for the other: the chase keeps its distance by its speed alone
         const keep = c === lead ? -clamp((behind - T.gap) * T.wait, 0, T.ease) : clamp((behind - T.gap) * T.pull, -T.most, T.most);
@@ -3140,6 +3168,7 @@
       carsHit(car, me, cur);
       if (close(car, me)) { locateOn(car, cur); locateOn(me, cur); }
     }
+    lapDone(me);
     for (const [c, obj, mk] of [[car, aiCar, 2], [me, playerCar, 0]]) {
       c.slip = c.car.ang;
       showCar(obj, c, false);
@@ -4594,6 +4623,8 @@
     placeFree() { return wxPlaceFree(); },                    // the place let go: back the way it came, then its own round
     placeState() { return wxPlaceState(); },
     chosen() { return { weather: wx.picked ? wx.kind : null, hour: wx.hold, place: wx.heldPlace }; },   // what the idea box has set and holds
+    tune(t) { tune.tempo = t.tempo; tune.top = t.top; },   // the shop's tuning of the show's cars
+    lapShare() { return !cur || !car.me ? 0 : reduceMotion.matches ? clamp(car.rest || 0, 0, 1) : clamp((car.me.dist - car.paidAt) / cur.L, 0, 1); },   // how far round its lap your car is
     air() { return movers.filter((m) => m.plane).map((m) => { const p = v3(m.plane.at).applyQuaternion(m.obj.quaternion); return { kind: m.plane.kind, speed: m.plane.speed, alt: m.plane.alt, at: [p.x, p.y, p.z], t: seaTime.value }; }); },   // where the planes are now, and the world's clock, for tests
     quiet(on) { wx.quiet = !!on; },                          // while you draw, no disaster starts
     weatherState() {                                         // for tests
