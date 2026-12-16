@@ -52,10 +52,15 @@
       </p>
       <div class="reads" id="reads" role="group" aria-label="How the AI read your drawing" hidden></div>
       <p class="count" id="count" aria-hidden="true" hidden></p>
-      <!-- the die: it rolls by itself; the ring round it fills to its next roll. Tap it for the dice beside the planet -->
-      <button class="icon-btn glass die-btn" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
-        <svg class="die" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="3.4"/><g fill="currentColor" stroke="none"><circle cx="7.1" cy="7.1" r="1.25"/><circle cx="12.9" cy="7.1" r="1.25"/><circle cx="7.1" cy="10" r="1.25"/><circle cx="10" cy="10" r="1.25"/><circle cx="12.9" cy="10" r="1.25"/><circle cx="7.1" cy="12.9" r="1.25"/><circle cx="12.9" cy="12.9" r="1.25"/></g></svg>
-        <i class="ring" aria-hidden="true"></i>
+      <!-- the roller, under the top bar: the die tumbles as it rolls by itself and the names run by, then what it rolled
+           stays till the next roll; the line along its foot fills to that. Tap it for the dice beside the planet -->
+      <button class="roller glass" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
+        <span class="cube-box" aria-hidden="true"><span class="cube" id="cube"></span></span>
+        <span class="roller-what" aria-hidden="true">
+          <span class="eyebrow roller-tier"><span><i class="tier-dot" id="rollerDot"></i><span id="rollerTier">Rolls by itself</span></span><b id="rollerOdds"></b></span>
+          <span class="roller-name" id="rollerName"><span>Dice</span></span>
+        </span>
+        <i class="roller-line" aria-hidden="true"></i>
       </button>
     </div>
 
@@ -200,10 +205,10 @@
             <button class="chip-btn is-text" id="diceAuto" type="button" aria-pressed="true" aria-describedby="diceAutoNote">On</button>
           </li>
         </ul>
-        <p class="eyebrow dice-sub" id="packsTitle">Lucky rolls</p>
-        <ul class="rows is-shop" id="packRows" aria-labelledby="packsTitle"></ul>
         <p class="eyebrow dice-sub" id="wornTitle">On your car</p>
         <ul class="rows is-dice" id="wornRows" aria-labelledby="wornTitle"></ul>
+        <p class="eyebrow dice-sub" id="packsTitle">Lucky rolls</p>
+        <ul class="rows is-shop" id="packRows" aria-labelledby="packsTitle"></ul>
         <button class="chip-btn is-text dice-all" id="allBtn" type="button" aria-expanded="false" aria-controls="allRows">All rolls</button>
         <ul class="rows is-dice" id="allRows" aria-label="All rolls" hidden></ul>
       </div>

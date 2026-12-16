@@ -298,8 +298,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #scene:focus-visible{outline-offset:calc(var(--u) * -2)}
 .stage.is-cut #scene{opacity:0}                      /* a blink while the camera jumps */
 /* while the page starts: the header at once; the planet, its name and the hint when the first picture is drawn */
-.stage.is-booting #scene,.stage.is-booting .info,.stage.is-booting .hint{opacity:0}
-.stage .info{transition:opacity var(--slow) ease}
+.stage.is-booting #scene,.stage.is-booting .info,.stage.is-booting .hint,.stage.is-booting .roller{opacity:0}
+.stage .info,.stage .roller{transition:opacity var(--slow) ease}
 .stage.is-racing #scene{touch-action:none;cursor:default}
 .stage.is-racing #scene:focus-visible{outline:none}  /* in a race the picture is the whole screen: no frame round it */
 @media (max-height:559px){
@@ -764,8 +764,68 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .die-btn.is-filling .ring{animation:roll-fill var(--roll-for, var(--roll)) linear forwards}
 .die-btn.is-rolling .die{animation:die-spin var(--fast) linear infinite}
-.slot .die-btn{position:absolute;right:var(--edge);bottom:calc(var(--u) * 2)}   /* over the planet, by the card's right end */
-.slot.is-tight .die-btn{display:none}
+/* the roller: under the top bar, over the planet; a die that tumbles as it rolls, and what it rolled (its tier and odds
+   over its name, the names running by as it spins); the line along its foot fills to the next roll (the script restarts
+   it, is-filling); as a roll lands it lights in its tier's colour */
+.roller{
+  position:absolute;left:50%;top:calc(var(--u) * 2);translate:-50% 0;
+  width:min(calc(100% - var(--edge) * 2), calc(var(--u) * 88));
+  display:flex;align-items:center;gap:calc(var(--u) * 3);
+  padding:calc(var(--u) * 2) calc(var(--u) * 4) calc(var(--u) * 3) calc(var(--u) * 3);
+  color:var(--ink);text-align:left;
+  container-type:inline-size;
+}
+.roller::before{                                       /* the light as a roll lands */
+  content:"";position:absolute;inset:calc(var(--hair-w) * -1);border-radius:inherit;pointer-events:none;
+  box-shadow:0 0 0 calc(var(--hair-w) * 2) var(--tier, var(--tier-0)),0 0 calc(var(--u) * 6) var(--tier, var(--tier-0));
+  opacity:0;
+}
+.roller.is-mythic::before{box-shadow:0 0 0 calc(var(--hair-w) * 2) var(--glow-3),0 0 calc(var(--u) * 6) var(--glow-1)}
+.roller.is-landed::before{animation:roller-glow var(--roll-show, 1.8s) var(--ease-out) forwards}
+.roller-what{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0, 1fr);gap:var(--u)}
+.roller-tier{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 2)}
+.roller-tier > span{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}   /* a long tier and slot give way to the odds */
+.roller-tier .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}
+.roller-tier b{flex:none;font-weight:var(--w-mark);color:var(--ink);font-variant-numeric:tabular-nums}
+.roller-tier b:empty{display:none}
+.roller-name{display:block;overflow:hidden;font:var(--type-title);font-size:min(var(--t-title), 6.4cqw);font-stretch:var(--wide);text-transform:uppercase;white-space:nowrap}   /* a touch smaller on the smallest phones, so the longest name fits */
+.roller-name > span{display:block;overflow:hidden;text-overflow:ellipsis}
+.roller.is-rolling .roller-name > span{animation:reel-in var(--reel, 60ms) linear}      /* each name runs up into view */
+.roller.is-landed .roller-name > span{animation:reel-land var(--slow) var(--ease-out)}
+.roller-line{
+  position:absolute;left:var(--radius-sheet);right:var(--radius-sheet);bottom:var(--u);
+  height:calc(var(--hair-w) * 2);border-radius:var(--pill);
+  background:var(--ink);opacity:.35;
+  transform-origin:left;scale:var(--roll-k) 1;
+}
+.roller.is-filling .roller-line{animation:roll-fill var(--roll-for, var(--roll)) linear forwards}
+/* the die: a cube, its faces one to six pips on a 3×3 grid (the script turns the face of the roll's tier to the front:
+   one pip for common, six for mythic, as the window's die shows); it hops as it tumbles */
+.cube-box{flex:none;display:grid;place-items:center;width:calc(var(--u) * 10);height:calc(var(--u) * 10);perspective:calc(var(--u) * 50)}
+.cube{
+  position:relative;width:calc(var(--u) * 8);height:calc(var(--u) * 8);
+  transform-style:preserve-3d;
+  transform:rotateX(-16deg) rotateY(22deg) rotateX(0deg) rotateY(0deg);
+  transition:transform var(--tumble, 1s) var(--ease-out);
+  --half:calc(var(--u) * 4);
+}
+.cube i{
+  position:absolute;inset:0;
+  display:grid;grid-template:repeat(3, 1fr) / repeat(3, 1fr);padding:calc(var(--u) * 1);
+  border:var(--hair);border-radius:calc(var(--u) * 2);
+  background:var(--paper);
+  box-shadow:inset 0 0 calc(var(--u) * 2) rgb(var(--shade) / .12);   /* soft edges, the same on every face, to read as a block */
+  backface-visibility:hidden;
+}
+.cube i:nth-child(1){transform:translateZ(var(--half))}
+.cube i:nth-child(2){transform:rotateY(90deg) translateZ(var(--half))}
+.cube i:nth-child(3){transform:rotateX(90deg) translateZ(var(--half))}
+.cube i:nth-child(4){transform:rotateX(-90deg) translateZ(var(--half))}
+.cube i:nth-child(5){transform:rotateY(-90deg) translateZ(var(--half))}
+.cube i:nth-child(6){transform:rotateY(180deg) translateZ(var(--half))}
+.cube b{place-self:center;width:var(--u);height:var(--u);border-radius:50%;background:var(--ink)}
+.roller.is-rolling .cube-box{animation:die-hop var(--tumble, 1s) var(--ease-out)}
+.slot.is-tight .roller{display:none}                  /* no room while you pick the AI's reading of your drawing */
 /* what it rolled, over your car for a moment (the tag stands where the car is; the pill in it comes and goes) */
 .tag.is-roll{padding:0;border:0;background:none;z-index:3}
 .roll-pop{
@@ -778,8 +838,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .roll-pop.is-spinning{opacity:1;color:var(--mute)}
 .roll-pop.is-landed{animation:roll-land var(--roll-show, 1.8s) var(--ease-out) forwards}
 .roll-pop b{font-weight:var(--w-mark);color:var(--ink)}
-/* the window: the last roll big, the die beside it; then luck, rolls and the rarest; then the bought rolls, what is on
-   your car, and every roll there is (found, or still hidden) */
+/* the window: the last roll big, the die beside it; then luck, rolls and the rarest; then what is on your car, the
+   bought rolls, and every roll there is (found, or still hidden) */
 .roll{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 3);padding:calc(var(--u) * 1) 0 calc(var(--u) * 4)}
 .roll-what{display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 2);min-width:0}
 .roll-what .eyebrow{white-space:normal}               /* a narrow window: the line wraps, never runs under the die */
@@ -823,6 +883,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .reveal-name{margin:0;font:var(--type-name);font-size:min(var(--t-name), 9cqw);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;text-wrap:balance}
 .reveal-odds{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums}
 @keyframes roll-fill{from{--roll-k:0}to{--roll-k:1}}
+@keyframes roller-glow{0%{opacity:1}60%{opacity:.8}100%{opacity:0}}
+@keyframes reel-in{from{translate:0 80%;opacity:.25}}
+@keyframes reel-land{0%{translate:0 70%;opacity:0}60%{translate:0 -10%;opacity:1}100%{translate:0 0}}
+@keyframes die-hop{0%{translate:0 0}14%{translate:0 calc(var(--u) * -2)}32%{translate:0 0}46%{translate:0 calc(var(--u) * -1)}60%{translate:0 0}72%{translate:0 calc(var(--u) * -.5)}84%,100%{translate:0 0}}
 @keyframes die-spin{0%{rotate:0deg}25%{rotate:-14deg}75%{rotate:14deg}100%{rotate:0deg}}
 @keyframes roll-land{0%{opacity:1;scale:1.25}12%{scale:1}80%{opacity:1}100%{opacity:0;translate:0 calc(var(--u) * -3)}}
 @keyframes reveal-in{0%{opacity:0;scale:.6}10%{opacity:1;scale:1.06}16%{scale:1}85%{opacity:1;scale:1}100%{opacity:0;scale:.96}}
@@ -946,7 +1010,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .sketch .ghost{opacity:var(--dim)}                   /* the example loop stands still, drawn */
   .idea-chip .fx{display:none}                         /* the chips' touches would only stand still over them: none at all */
   .die-btn .ring{--roll-k:1}                           /* the die's ring stands full: no count down to the next roll */
+  .roller-line{display:none}                           /* the roller's line too: none, rather than one that never moves */
   .roll-pop.is-landed{opacity:1}                       /* what it rolled stands, and goes when its time is up */
+  .roller.is-landed::before{opacity:.6}                /* the roller's light too */
   .reveal::before{opacity:.6}
 }
 </style>
@@ -1003,10 +1069,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       </p>
       <div class="reads" id="reads" role="group" aria-label="How the AI read your drawing" hidden></div>
       <p class="count" id="count" aria-hidden="true" hidden></p>
-      <!-- the die: it rolls by itself; the ring round it fills to its next roll. Tap it for the dice beside the planet -->
-      <button class="icon-btn glass die-btn" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
-        <svg class="die" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="3.4"/><g fill="currentColor" stroke="none"><circle cx="7.1" cy="7.1" r="1.25"/><circle cx="12.9" cy="7.1" r="1.25"/><circle cx="7.1" cy="10" r="1.25"/><circle cx="10" cy="10" r="1.25"/><circle cx="12.9" cy="10" r="1.25"/><circle cx="7.1" cy="12.9" r="1.25"/><circle cx="12.9" cy="12.9" r="1.25"/></g></svg>
-        <i class="ring" aria-hidden="true"></i>
+      <!-- the roller, under the top bar: the die tumbles as it rolls by itself and the names run by, then what it rolled
+           stays till the next roll; the line along its foot fills to that. Tap it for the dice beside the planet -->
+      <button class="roller glass" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
+        <span class="cube-box" aria-hidden="true"><span class="cube" id="cube"></span></span>
+        <span class="roller-what" aria-hidden="true">
+          <span class="eyebrow roller-tier"><span><i class="tier-dot" id="rollerDot"></i><span id="rollerTier">Rolls by itself</span></span><b id="rollerOdds"></b></span>
+          <span class="roller-name" id="rollerName"><span>Dice</span></span>
+        </span>
+        <i class="roller-line" aria-hidden="true"></i>
       </button>
     </div>
 
@@ -1151,10 +1222,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
             <button class="chip-btn is-text" id="diceAuto" type="button" aria-pressed="true" aria-describedby="diceAutoNote">On</button>
           </li>
         </ul>
-        <p class="eyebrow dice-sub" id="packsTitle">Lucky rolls</p>
-        <ul class="rows is-shop" id="packRows" aria-labelledby="packsTitle"></ul>
         <p class="eyebrow dice-sub" id="wornTitle">On your car</p>
         <ul class="rows is-dice" id="wornRows" aria-labelledby="wornTitle"></ul>
+        <p class="eyebrow dice-sub" id="packsTitle">Lucky rolls</p>
+        <ul class="rows is-shop" id="packRows" aria-labelledby="packsTitle"></ul>
         <button class="chip-btn is-text dice-all" id="allBtn" type="button" aria-expanded="false" aria-controls="allRows">All rolls</button>
         <ul class="rows is-dice" id="allRows" aria-label="All rolls" hidden></ul>
       </div>
@@ -1528,7 +1599,7 @@ const SHOP = {
 // script's cost a frame hardly moves up to 5.5, shop/dice/cost.js). From 1 in `big`, what is rolled is shown big over the
 // planet. The tiers name the odds from their own 1 in `n` up.
 const DICE = {
-  every: 3, spin: 0.8, lucky: 10, luckyGain: 2, big: 1000, cap: 3.2, burst: 4.5,
+  every: 3, spin: 1.3, lucky: 10, luckyGain: 2, big: 1000, cap: 3.2, burst: 4.5,
   tiers: [{ n: 1, name: 'Common' }, { n: 10, name: 'Uncommon' }, { n: 100, name: 'Rare' }, { n: 1000, name: 'Epic' }, { n: 10000, name: 'Legendary' }, { n: 100000, name: 'Mythic' }],
   slots: { car: 'Car', engine: 'Engine', tyres: 'Tyres', nitro: 'Nitro' },
   items: [
@@ -4416,16 +4487,27 @@ function closeSheet(quiet) {     // quiet: a button of the sheet closed it, and 
    The die rolls every DICE.every seconds while the first screen's show runs (with Auto roll off, at a tap on the die in
    its window, as often). A roll spins for DICE.spin s (names flick by over your car, the die tumbles), then lands: it is
    counted and kept, and if it is rarer than what your car has for that slot, your car takes it (its finish and what a
-   lap pays, its pace, its nitro). What it rolled shows over your car for a moment, and the die's face shows how rare (one
-   pip for common, six for mythic); from 1 in DICE.big it is shown big over everything, and the die waits till that has
-   gone. The window shows the last roll, your luck, the lucky rolls to buy, what is on your car, and every roll there is. */
+   lap pays, its pace, its nitro). It all shows on the roller under the top bar: the die tumbles as the names run by,
+   slower and slower, then lands with the face of how rare (one pip for common, six for mythic) and the roll's tier,
+   odds and name, lit in the tier's colour. What goes on your car says so over the car for a moment. From 1 in DICE.big
+   it is shown big over everything, and the die waits till that has gone. The window shows the last roll, your luck,
+   what is on your car, the lucky rolls to buy, and every roll there is. */
 const diceOpen = $('#diceOpen'), rollNowBtn = $('#rollNow'), rollPop = $('#rollPop'), rollPopText = $('#rollPopText');
 const reveal = $('#reveal'), allBtn = $('#allBtn'), allRowsEl = $('#allRows'), diceAutoBtn = $('#diceAuto');
-const dieBtns = [diceOpen, rollNowBtn];
-// flick: ms between the names flicking by as it spins; show: seconds a roll stays over your car (a rare one, rare);
-// reveal: seconds a roll shown big stays, from Epic up (DICE.tiers); notes: the chime as it lands, a note more for each
-// tier up; pips: the die's face for each tier
-const ROLL = { flick: 70, show: 1.8, rare: 3, reveal: [3.2, 4.2, 5.2], notes: [523, 659, 784, 988, 1175, 1568], pips: [[3], [0, 6], [0, 3, 6], [0, 1, 5, 6], [0, 1, 3, 5, 6], [0, 1, 2, 4, 5, 6]] };
+const cube = $('#cube'), rollerName = $('#rollerName'), rollerTier = $('#rollerTier'), rollerOdds = $('#rollerOdds'), rollerDot = $('#rollerDot');
+const dieBtns = [rollNowBtn];        // the flat die in the window (the roller has the cube)
+// reel: ms the first name stays as it spins, each next one `grow` times longer, none after `stop` ms before it lands;
+// show: seconds a roll's light stays, and what goes on your car stays over it (a rare one, rare); reveal: seconds a roll
+// shown big stays, from Epic up (DICE.tiers); notes: the chime as it lands, a note more for each tier up; pips: the flat
+// die's face for each tier; face: the cube's turn (x, y) that brings 1 to 6 pips to the front; tilt: how it leans, to
+// read as a block; turns: whole turns (x, y) it tumbles through in a roll
+const ROLL = {
+  reel: 45, grow: 1.16, stop: 90, show: 1.8, rare: 3, reveal: [3.2, 4.2, 5.2], notes: [523, 659, 784, 988, 1175, 1568],
+  pips: [[3], [0, 6], [0, 3, 6], [0, 1, 5, 6], [0, 1, 3, 5, 6], [0, 1, 2, 4, 5, 6]],
+  grid: [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]],
+  face: [[0, 0], [0, -90], [-90, 0], [90, 0], [0, 90], [0, 180]], tilt: [-16, 22], turns: [2, 3]
+};
+let cubeX = 0, cubeY = 0, glowTimer = 0;
 const packRows = [], wornRows = {}, allRows = {};
 let rollState = 'idle', rollReady = 0, revealUntil = 0, lastRoll = null, flickTimer = 0, popTimer = 0, revealTimer = 0, packShortTimer = 0, packShortI = -1;
 
@@ -4445,6 +4527,36 @@ function tierOn(el, it) {          // an element's dot (and light) in the colour
 function dieFace(btn, t) {         // t: the tier, shown as that many pips and one
   const on = ROLL.pips[clamp(t, 0, ROLL.pips.length - 1)];
   btn.querySelectorAll('.die circle').forEach((c, i) => { c.style.display = on.includes(i) ? '' : 'none'; });
+}
+// The cube's six faces, one to six pips (on the face's 3×3 grid).
+function makeCube() {
+  ROLL.grid.forEach((on) => {
+    const face = make('i');
+    for (const k of on) { const pip = make('b'); pip.style.gridArea = (Math.floor(k / 3) + 1) + ' / ' + (k % 3 + 1); face.append(pip); }
+    cube.append(face);
+  });
+}
+// Turns the face with v pips to the front: on from where it is, through `spin` whole turns (none: straight there).
+function cubeTo(v, spin) {
+  const [fx, fy] = ROLL.face[v - 1], [tx, ty] = ROLL.tilt;
+  const on = (cur, f) => f + 360 * Math.ceil((cur - f) / 360);   // the next angle from here that ends on that face
+  if (spin) {                       // from the same place, in small numbers: what it shows does not change
+    cubeX %= 360; cubeY %= 360;
+    cube.style.transition = 'none';
+    cube.style.transform = 'rotateX(' + tx + 'deg) rotateY(' + ty + 'deg) rotateX(' + cubeX + 'deg) rotateY(' + cubeY + 'deg)';
+    void cube.offsetWidth;
+    cube.style.transition = '';
+  }
+  cubeX = on(cubeX, fx) + (spin ? 360 * ROLL.turns[0] : 0);
+  cubeY = on(cubeY, fy) + (spin ? 360 * ROLL.turns[1] : 0);
+  cube.style.transform = 'rotateX(' + tx + 'deg) rotateY(' + ty + 'deg) rotateX(' + cubeX + 'deg) rotateY(' + cubeY + 'deg)';
+}
+// The roller's words: the tier (and slot) over the name, the odds at the right.
+function rollerSay(tier, odds, name, it) {
+  rollerTier.textContent = tier;
+  rollerOdds.textContent = odds;
+  rollerName.replaceChildren(make('span', null, name));
+  tierOn(rollerDot, it);
 }
 function canRoll() { return !!view && !roadless && !building && !racing && !drawingOn && !document.hidden; }
 
@@ -4496,7 +4608,12 @@ function makeDice() {
   });
   showDice();
   showWorn();
-  dieFace(diceOpen, 0); dieFace(rollNowBtn, 0);
+  makeCube();
+  diceOpen.style.setProperty('--tumble', DICE.spin + 's');
+  const best = RAREST.find((it) => dice.found[it.id]);   // till the first roll: your rarest, or what the die does
+  if (best) { rollerSay('Your rarest', oddsText(best.n), best.name, best); cubeTo(tierOf(best.n) + 1, 0); diceOpen.setAttribute('aria-label', 'Dice. Your rarest: ' + best.name + ', ' + oddsText(best.n) + '.'); }
+  else { rollerSay('Rolls by itself', '', 'Dice', null); cubeTo(1, 0); }
+  dieFace(rollNowBtn, 0);
   rollReady = performance.now() + DICE.every * 1000;   // the first roll, once the ring has filled
   ringFill();
 }
@@ -4558,7 +4675,7 @@ function wearDice() {
 // The ring round the die fills to its next roll (with Auto roll off: to when a tap can roll again).
 function ringFill() {
   const ms = Math.max(0, rollReady - performance.now());
-  for (const b of dieBtns) {
+  for (const b of [...dieBtns, diceOpen]) {
     b.classList.remove('is-filling');
     b.style.setProperty('--roll-for', ms + 'ms');
     void b.offsetWidth;
@@ -4572,49 +4689,64 @@ function startRoll(tapped) {
   if (b >= 0) dice.packs[b]--;
   let it = RAREST[RAREST.length - 1];
   for (const x of RAREST) if (Math.random() * x.n < luck) { it = x; break; }   // the rarest that comes up, else the commonest
-  for (const btn of dieBtns) { btn.classList.add('is-rolling'); btn.classList.remove('is-filling'); }
-  view.rollTag(true);
-  clearTimeout(popTimer);
-  rollPop.classList.remove('is-landed');
-  rollPop.classList.add('is-spinning');
-  tierOn(rollPop, null);
+  for (const btn of [...dieBtns, diceOpen]) { btn.classList.add('is-rolling'); btn.classList.remove('is-filling'); }
+  diceOpen.classList.remove('is-landed');
+  tierOn(diceOpen, null);           // no tier's colour till it lands
   const calm = reduceMotion.matches;
-  let k = 0;
-  clearInterval(flickTimer);
-  const flick = () => {             // names flick by, and the die's face with them
+  // a bought one, or every DICE.lucky-th, says so; with reduced motion no names run by, and the name says it rolls
+  rollerSay(lucky || b >= 0 ? 'Lucky roll' : calm ? 'Dice' : 'Rolling', luck > 1 ? 'Luck ×' + luck : '', calm ? 'Rolling' : '', null);
+  cubeTo(tierOf(it.n) + 1, !calm);  // it tumbles, and comes to rest on the face of how rare
+  // the names run by, slower and slower (and the window's die with them), each with a tick
+  clearTimeout(flickTimer);
+  const end = performance.now() + DICE.spin * 1000 - ROLL.stop;
+  let gap = ROLL.reel;
+  const flick = () => {
     const x = DICE.items[Math.floor(Math.random() * DICE.items.length)];
-    rollPopText.textContent = calm ? 'Rolling' : x.name;
+    diceOpen.style.setProperty('--reel', Math.round(Math.min(gap, 160)) + 'ms');
+    rollerName.replaceChildren(make('span', null, x.name));
     for (const btn of dieBtns) dieFace(btn, Math.floor(Math.random() * ROLL.pips.length));
-    if (!calm && k++ % 2 === 0) tone(700 + Math.random() * 300, 0.02, 0.01);
+    tone(900 - Math.min(gap, 300), 0.02, 0.012);
+    gap *= ROLL.grow;
+    if (performance.now() + gap < end) flickTimer = setTimeout(flick, gap);
   };
-  flick();
-  if (!calm) flickTimer = setInterval(flick, ROLL.flick);
+  if (!calm) flick();
   setTimeout(() => land(it, luck, lucky, tapped), DICE.spin * 1000);
   if (tapped) wakeAudio();
   return true;
 }
 function land(it, luck, lucky, tapped) {
-  clearInterval(flickTimer);
+  clearTimeout(flickTimer);
   const was = wornOf(it.slot), isNew = !dice.found[it.id], better = !was || it.n > was.n, t = tierOf(it.n);
   dice.found[it.id] = (dice.found[it.id] || 0) + 1;
   dice.rolls++;
   keepDice();
   lastRoll = { id: it.id, luck, lucky, isNew, better };
   if (better) wearDice();
-  // over your car, and on the die
-  for (const btn of dieBtns) { btn.classList.remove('is-rolling'); dieFace(btn, t); }
-  rollPopText.textContent = '';
-  rollPopText.append(it.name + ' ', make('b', null, oddsText(it.n)));
-  tierOn(rollPop, it);
-  rollPop.classList.remove('is-spinning');
-  view.rollTag(true);                               // (a roll that lands with no spin, too: the AI's tag gives it room)
+  // on the roller: the die on its face, the tier and odds over the name, lit in the tier's colour
   const show = t >= 2 ? ROLL.rare : ROLL.show;
-  rollPop.style.setProperty('--roll-show', show + 's');
-  void rollPop.offsetWidth;
-  rollPop.classList.add('is-landed');
-  clearTimeout(popTimer);
-  popTimer = setTimeout(() => { rollPop.classList.remove('is-landed'); if (rollState === 'idle') view.rollTag(false); }, show * 1000);   // gone (with reduced motion it does not fade by itself)
+  for (const btn of [...dieBtns, diceOpen]) btn.classList.remove('is-rolling');
+  for (const btn of dieBtns) dieFace(btn, t);
+  cubeTo(t + 1, false);
+  rollerSay(tierName(it) + (isNew ? ' · New' : ''), oddsText(it.n), it.name, it);   // (the name says what it is for; the window says the slot)
+  tierOn(diceOpen, it);
+  diceOpen.style.setProperty('--roll-show', show + 's');
+  void diceOpen.offsetWidth;
+  diceOpen.classList.add('is-landed');
+  clearTimeout(glowTimer);
+  glowTimer = setTimeout(() => diceOpen.classList.remove('is-landed'), show * 1000);   // its light gone (with reduced motion it stands till then)
   diceOpen.setAttribute('aria-label', 'Dice. Last roll: ' + it.name + ', ' + oddsText(it.n) + '.');
+  // over your car, when it goes on it (the AI's tag gives it room)
+  clearTimeout(popTimer);
+  rollPop.classList.remove('is-landed');
+  if (better) {
+    rollPopText.replaceChildren(it.name + ' ', make('b', null, 'on your car'));
+    tierOn(rollPop, it);
+    view.rollTag(true);
+    rollPop.style.setProperty('--roll-show', show + 's');
+    void rollPop.offsetWidth;
+    rollPop.classList.add('is-landed');
+    popTimer = setTimeout(() => { rollPop.classList.remove('is-landed'); view.rollTag(false); }, show * 1000);   // gone (with reduced motion it does not fade by itself)
+  } else view.rollTag(false);
   // in the window
   const roll = $('#roll');
   $('#rollName').textContent = it.name;

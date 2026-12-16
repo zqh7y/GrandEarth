@@ -289,7 +289,7 @@ const SHOP = {
 // script's cost a frame hardly moves up to 5.5, shop/dice/cost.js). From 1 in `big`, what is rolled is shown big over the
 // planet. The tiers name the odds from their own 1 in `n` up.
 const DICE = {
-  every: 3, spin: 0.8, lucky: 10, luckyGain: 2, big: 1000, cap: 3.2, burst: 4.5,
+  every: 3, spin: 1.3, lucky: 10, luckyGain: 2, big: 1000, cap: 3.2, burst: 4.5,
   tiers: [{ n: 1, name: 'Common' }, { n: 10, name: 'Uncommon' }, { n: 100, name: 'Rare' }, { n: 1000, name: 'Epic' }, { n: 10000, name: 'Legendary' }, { n: 100000, name: 'Mythic' }],
   slots: { car: 'Car', engine: 'Engine', tyres: 'Tyres', nitro: 'Nitro' },
   items: [
