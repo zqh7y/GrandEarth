@@ -52,15 +52,14 @@
       </p>
       <div class="reads" id="reads" role="group" aria-label="How the AI read your drawing" hidden></div>
       <p class="count" id="count" aria-hidden="true" hidden></p>
-      <!-- the roller, under the top bar: the die tumbles as it rolls by itself and the names run by, then what it rolled
-           stays till the next roll; the line along its foot fills to that. Tap it for the dice beside the planet -->
-      <button class="roller glass" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
-        <span class="cube-box" aria-hidden="true"><span class="cube" id="cube"></span></span>
+      <!-- the roller, under the top bar, with nothing behind it: as it rolls by itself the pictures of everything run by,
+           then the picture of what it rolled, its name, tier and odds stay till the next roll. Tap it for the dice beside the planet -->
+      <button class="roller" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
+        <span class="reel" aria-hidden="true"><img class="pic roller-pic" id="rollerPic" alt="" width="72" height="72" decoding="async"></span>
         <span class="roller-what" aria-hidden="true">
-          <span class="eyebrow roller-tier"><span><i class="tier-dot" id="rollerDot"></i><span id="rollerTier">Rolls by itself</span></span><b id="rollerOdds"></b></span>
           <span class="roller-name" id="rollerName"><span>Dice</span></span>
+          <span class="eyebrow roller-tier"><span><i class="tier-dot" id="rollerDot"></i><span id="rollerTier">Rolls by itself</span></span><b id="rollerOdds"></b></span>
         </span>
-        <i class="roller-line" aria-hidden="true"></i>
       </button>
     </div>
 
@@ -130,7 +129,7 @@
 
 
   <div class="tag is-you" id="tagYou" aria-hidden="true"><i></i>YOU</div>
-  <div class="tag is-roll" id="tagRoll" aria-hidden="true"><span class="roll-pop" id="rollPop"><i class="tier-dot"></i><span id="rollPopText"></span></span></div>
+  <div class="tag is-roll" id="tagRoll" aria-hidden="true"><span class="roll-pop" id="rollPop"><img class="pic roll-pop-pic" id="rollPopPic" alt="" width="24" height="24" decoding="async"><span id="rollPopText"></span></span></div>
   <div class="tag" id="tagAi" aria-hidden="true"><i></i><span id="tagAiText">AI</span></div>
 
   <div class="scrim" id="scrim" hidden></div>
@@ -183,8 +182,9 @@
           <h2 class="sheet-title" id="diceTitle">Dice</h2>
           <p class="sum"><span class="sr-only">Your money: </span><span id="diceSum">$0</span></p>
         </div>
-        <!-- the last roll: how rare and what it is for, its name and its odds; beside it the die, to tap for a roll -->
+        <!-- the last roll: its picture, how rare and what it is for, its name and its odds; beside it the die, to tap for a roll -->
         <div class="roll" id="roll">
+          <img class="pic roll-pic" id="rollPic" alt="" width="64" height="64" decoding="async" hidden>
           <div class="roll-what">
             <p class="eyebrow"><i class="tier-dot" id="rollDot"></i><span id="rollTier">The die rolls by itself</span></p>
             <p class="roll-name" id="rollName">Cars and parts</p>
@@ -268,9 +268,10 @@
 </section>
 <!-- said for screen readers: outside the stage, which is not there to them while the window beside it is open -->
 <p class="sr-only" id="live" role="status" aria-live="polite"></p>
-<!-- a rare roll, shown big over the planet (and over the windows): how rare, what, and its odds. Read out by #live -->
+<!-- a rare roll, shown big over the planet (and over the windows): its picture, how rare, what, and its odds. Read out by #live -->
 <div class="reveal" id="reveal" aria-hidden="true" hidden>
   <div class="reveal-card glass">
+    <img class="pic reveal-pic" id="revealPic" alt="" width="160" height="160" decoding="async">
     <p class="eyebrow"><i class="tier-dot"></i><span id="revealTier"></span></p>
     <p class="reveal-name" id="revealName"></p>
     <p class="reveal-odds" id="revealOdds"></p>

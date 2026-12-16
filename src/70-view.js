@@ -3,34 +3,16 @@
   scene.add(sun.target);
   const playerCar = makeCar(mat.player, 'coupe'), aiCar = makeCar(mat.rival, 'saloon');   // yours the coupe, the AI's the saloon
   const rivalCars = [aiCar, makeCar(mat.rival, 'saloon'), makeCar(mat.rival, 'saloon')];
-  // Your car's finish, the dice's (DICE: the rarest car rolled) over the paint you chose: how rough and how metal it is,
-  // its own colour where the finish has one (the light it gives off: `glow` of it), and the aurora's colours going round
-  // (a turn every `turn` seconds). With no light round it to mirror, a metal finish keeps some colour of its own.
-  const FINISH = {
-    stock: { rough: 0.4, metal: 0 },
-    matte: { rough: 0.9, metal: 0 },
-    gloss: { rough: 0.16, metal: 0 },
-    metal: { rough: 0.3, metal: 0.45 },
-    pearl: { rough: 0.2, metal: 0.15, white: 0.35, glow: 0.12 },
-    chrome: { rough: 0.08, metal: 0.6, hex: '#e6ebf2', glow: 0.18 },
-    gold: { rough: 0.2, metal: 0.6, hex: '#f2bb3c', glow: 0.22 },
-    aurora: { rough: 0.15, metal: 0.3, turn: 6, glow: 0.45 }
-  };
-  let paintHex = paint.hex, finishId = 'stock';
-  const PEARL = col('#ffffff');
+  // Your car as the dice have made it (the rarest car rolled): its colour, how rough and how metal its paint is, the
+  // light it gives off (`glow` of its colour); with none rolled, the paint you chose. With no light round it to mirror,
+  // a metal paint keeps some colour of its own.
+  const STOCK = { rough: 0.4, metal: 0 };
+  let paintHex = paint.hex, look = null;
   function dressPlayer() {
-    const f = FINISH[finishId], m = mat.player;
+    const f = look || STOCK, m = mat.player;
     m.roughness = f.rough; m.metalness = f.metal;
     m.color.copy(col(f.hex || paintHex));
-    if (f.white) m.color.lerp(PEARL, f.white);
     m.emissive.copy(m.color).multiplyScalar(f.glow || 0);
-    if (f.turn) auroraStep(0);
-  }
-  let auroraT = 0;
-  function auroraStep(dt) {         // the aurora coupe's colours, going round
-    auroraT = (auroraT + dt / FINISH.aurora.turn) % 1;
-    mat.player.color.setHSL(auroraT, 0.75, 0.55);
-    mat.player.emissive.setHSL((auroraT + 0.15) % 1, 0.9, 0.5).multiplyScalar(FINISH.aurora.glow);
   }
   const head = new T3.Mesh(geo.head, new T3.MeshBasicMaterial({ color: col(SCENE.builder) }));
   head.scale.setScalar(R);                     // the AI's builder, sized for the whole planet in view
@@ -4619,7 +4601,6 @@
     if (mode === 'race') raceFrame(dt, calm, clamp(gap, 0.001, 0.1)); else menuFrame(dt, now, calm);
     if (!calm && cur) blow(dt);
     stepFx(dt);
-    if (finishId === 'aurora' && !calm) auroraStep(dt);
 
     globe.updateMatrixWorld(true);
     skyFrame(calm ? 0 : dt, mode === 'race' ? (fly && rs.phase === 'intro' ? easeInOut(clamp(rs.t / rs.intro, 0, 1)) : 1) : near);
@@ -4692,7 +4673,7 @@
     tune(t) { tune.tempo = tune.now = t.tempo; tune.top = t.top; tune.nitro = t.nitro || null; tune.burst = t.burst || t.tempo; },
     nitro() { return { on: nitro.left > 0, k: +nitro.k.toFixed(2), t: +nitro.t.toFixed(1), now: +tune.now.toFixed(3), flames: nitroFx.visible }; },   // for tests
     nitroNow() { if (tune.nitro) nitro.t = tune.nitro.every; },   // for tests: the next burst now
-    setFinish(id) { finishId = FINISH[id] ? id : 'stock'; dressPlayer(); },
+    setFinish(l) { look = l; dressPlayer(); },   // the car the dice gave you: { hex, rough, metal, glow }, or none
     rollTag(on) { rollOn = !!on; },   // the shop's tuning of the show's cars
     lapShare() { return !cur || !car.me ? 0 : reduceMotion.matches ? clamp(car.rest || 0, 0, 1) : clamp((car.me.dist - car.paidAt) / cur.L, 0, 1); },   // how far round its lap your car is
     air() { return movers.filter((m) => m.plane).map((m) => { const p = v3(m.plane.at).applyQuaternion(m.obj.quaternion); return { kind: m.plane.kind, speed: m.plane.speed, alt: m.plane.alt, at: [p.x, p.y, p.z], t: seaTime.value }; }); },   // where the planes are now, and the world's clock, for tests

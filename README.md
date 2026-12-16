@@ -67,22 +67,27 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   everything takes about half an hour of laps. A price you cannot pay yet is plain grey; tapped, the part's line says
   how much is missing. Both cars get the parts, so they still drift together, and the planet keeps them in view beside
   the shop. The pictures of the parts were made with Gemini.
-- **The dice:** the roller, a wide bar under the top bar, rolls by itself every 3 seconds while the cars drive (the
-  line along its foot fills to the next roll). Each roll gives your car something, each with its odds, shown as
-  "1 in 2,000": a **car** finish (matte, gloss, metallic, pearl, chrome, gold, aurora; a lap pays 1.1 to 20 times as
-  much), an **engine** or **tyres** (laps 1% to 22% quicker) or a **nitro** (every 15 to 40 seconds a burst of 25% to
-  80% more pace, with flames out of the back). The rarer, the better: Common, Uncommon, Rare, Epic, Legendary, Mythic.
-  As it rolls, a 3D die tumbles in the roller and the names run by, slower and slower, for 1.3 seconds; then it lands:
-  the die on the face of how rare it was (one pip to six), the tier, the odds and the name, lit in the tier's colour.
-  When the roll goes on your car, "… on your car" shows over the car for a moment. From 1 in 1,000 it is shown big
-  over everything, in its tier's light. Your car keeps the rarest it has rolled for each slot, on its own. Every 10th
-  roll is lucky (twice the luck). Lucky rolls are bought with money in the Dice window: 10 rolls at 3 times the luck
-  ($600), 10 at 10 times ($5,000), 5 at 50 times ($40,000); the luckiest go first. A roll looks at the odds from the
-  rarest down and takes the first that comes up (with luck L, a "1 in N" comes up L times in N). With every shop part
-  and the best of the dice the cars run at most 3.2 times the stock pace (4.5 in a nitro). Tap the roller for the Dice
-  window: the last roll big, your luck and your rarest, Auto roll (off: tap the die in the window to roll), what is on
-  your car, the lucky rolls, and every roll there is (found, or still ?????). All of it is kept. The pictures of the
-  dice were made with Gemini.
+- **The dice:** the roller, under the top bar, over the planet with nothing behind it, rolls by itself every 3 seconds
+  while the cars drive. Each roll gives your car something, each with its picture and its odds, shown as "1 in 2,000":
+  one of 20 **cars** (hatchback, sedan, station wagon, minivan, pickup, SUV, sports coupe, roadster, off-roader, muscle
+  car, rally car, classic car, monster truck, supercar, touring racer, endurance racer, hypercar, formula racer, rocket
+  car, hover car; from 1 in 2 to 1 in 500,000, a lap pays 1.1 to 25 times as much), one of 6 **engines** or 5
+  **tyres** (laps 1% to 22% quicker) or one of 5 **nitros** (every 15 to 40 seconds a burst of 25% to 80% more pace,
+  with flames out of the back). The rarer, the better: Common, Uncommon, Rare, Epic, Legendary, Mythic. As it rolls,
+  the pictures of everything there is run through, slower and slower, for 1.3 seconds (with reduced motion: the die
+  stands there); then it lands on the picture of what it rolled, with its name, tier and odds; from Epic up its picture
+  has an aura in its tier's colour (Mythic: every colour). When the roll goes on your car, its picture and "… on your
+  car" show over the car for a moment. Your car on the planet keeps its shape and takes the rolled car's colour and its
+  tier's finish (glossier and more metallic the rarer, a glow from Legendary up); a paint picked in Settings after that
+  wins until the dice give a better car. From 1 in 1,000 it is shown big over everything, in its tier's light. Your car
+  keeps the rarest it has rolled for each slot, on its own. Every 10th roll is lucky (twice the luck). Lucky rolls are
+  bought with money in the Dice window: 10 rolls at 3 times the luck ($600), 10 at 10 times ($5,000), 5 at 50 times
+  ($40,000); the luckiest go first. A roll looks at the odds from the rarest down and takes the first that comes up
+  (with luck L, a "1 in N" comes up L times in N). With every shop part and the best of the dice the cars run at most
+  3.2 times the stock pace (4.5 in a nitro). Tap the roller for the Dice window: the last roll big, your luck and your
+  rarest, Auto roll (off: tap the die in the window to roll), what is on your car, the lucky rolls, and every roll
+  there is with its picture (found, or still a shadow and ?????). All of it is kept. The pictures of the dice and of
+  every car and part were made with Gemini.
 - **The shop, the dice and the settings beside the planet:** swipe left on the sky around the planet or on its name
   (or two fingers sideways on a trackpad). The view pans to the right as if the screen went on: the earth stays in view
   on the left and goes on behind the windows, frosted glass panes on the same sky (dark glass by night), so the planet
@@ -201,10 +206,14 @@ model by `tools/hztex/gen.py` (its key is read from a header file kept out of th
 set spending cap) and cut, keyed and tiled for the game by `tools/hztex/pack2.py`. The shop's three part pictures are
 in the same file (`SHOP_ART`): asked of Gemini by `tools/shopart/gen.py` (through the same guarded tool, one ledger and
 one cap) and cut out of their green backdrop by `tools/shopart/key.py`. The dice's three pictures (`DICE_ART`) were
-made the same way, as one picture of three dice, by `tools/dice/gen.py`, and cut apart by `tools/dice/key.py`.
+made the same way, as one picture of three dice, by `tools/dice/gen.py`, and cut apart by `tools/dice/key.py`. The pictures of
+everything a roll gives (`DICE_PIC`, one for each thing in `DICE.items`) were made the same way: the twenty cars as two
+sheets of ten by `tools/dice/cars.py`, cut apart by `tools/dice/cars_key.py`; nine parts by `tools/dice/items.py`, and the
+rest made from those and the shop's pictures (a plainer engine and tyre, hot slicks, smaller and doubled nitro bottles) and
+all cut out by `tools/dice/items_key.py`.
 
-The dice's odds, what each thing does, the lucky rolls and the pace cap are `DICE` in `src/30-base.js`; the roller and
-its die, the rolls and the Dice window are `src/52-dice.js`. Like the shop's levels, the dice make the same drive happen in less time
+The dice's odds, what each thing does (and each car's colour), the lucky rolls, the tiers' finishes and the pace cap are
+`DICE` in `src/30-base.js`; the roller and its pictures, the rolls and the Dice window are `src/52-dice.js`. Like the shop's levels, the dice make the same drive happen in less time
 (the cars do not steer any differently), so the AI drives as well; the cap of 3.2 times the stock pace (4.5 in a nitro)
 keeps the page's script at about 1.2 ms a frame there (measured; about 1.3 ms at the stock pace).
 

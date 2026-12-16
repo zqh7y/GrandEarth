@@ -282,8 +282,9 @@ const SHOP = {
 // and what it rolls goes on your car. Each thing has its odds, 1 in `n`: a roll looks at them from the rarest down and
 // takes the first that comes up (each comes up `luck` times in n), else the commonest. Your luck is 1, `luckyGain`
 // times that on every `lucky`th roll, times a bought roll's own (a pack: `rolls` rolls at `luck`, for `cost`; the
-// luckiest you have go first). Your car keeps the rarest thing it has rolled in each slot: its finish (`pay`: a lap pays
-// that many times as much), its engine and its tyres (`speed`: laps that share quicker, as the shop's levels are), its
+// luckiest you have go first). Your car keeps the rarest thing it has rolled in each slot: a car (`pay`: a lap pays
+// that many times as much; yours takes its colour, `hex`, and the paint of its tier, `finish`: how rough, how metal,
+// how much it glows), its engine and its tyres (`speed`: laps that share quicker, as the shop's levels are), its
 // nitro (every `every` s, `secs` s at `gain` times the pace, flames out of the back). With every part and the best of
 // the dice the first screen's show runs at most `cap` times the stock car's pace, `burst` in a nitro (measured: the
 // script's cost a frame hardly moves up to 5.5, shop/dice/cost.js). From 1 in `big`, what is rolled is shown big over the
@@ -292,14 +293,28 @@ const DICE = {
   every: 3, spin: 1.3, lucky: 10, luckyGain: 2, big: 1000, cap: 3.2, burst: 4.5,
   tiers: [{ n: 1, name: 'Common' }, { n: 10, name: 'Uncommon' }, { n: 100, name: 'Rare' }, { n: 1000, name: 'Epic' }, { n: 10000, name: 'Legendary' }, { n: 100000, name: 'Mythic' }],
   slots: { car: 'Car', engine: 'Engine', tyres: 'Tyres', nitro: 'Nitro' },
+  finish: [{ rough: 0.5, metal: 0 }, { rough: 0.4, metal: 0 }, { rough: 0.3, metal: 0.1 }, { rough: 0.2, metal: 0.25 }, { rough: 0.15, metal: 0.4, glow: 0.08 }, { rough: 0.1, metal: 0.5, glow: 0.2 }],
   items: [
-    { id: 'matte', slot: 'car', name: 'Matte coupe', n: 2, pay: 1.1 },
-    { id: 'gloss', slot: 'car', name: 'Gloss coupe', n: 8, pay: 1.3 },
-    { id: 'metal', slot: 'car', name: 'Metallic coupe', n: 40, pay: 1.7 },
-    { id: 'pearl', slot: 'car', name: 'Pearl coupe', n: 250, pay: 2.5 },
-    { id: 'chrome', slot: 'car', name: 'Chrome coupe', n: 2000, pay: 4 },
-    { id: 'gold', slot: 'car', name: 'Gold coupe', n: 15000, pay: 8 },
-    { id: 'aurora', slot: 'car', name: 'Aurora coupe', n: 120000, pay: 20 },
+    { id: 'hatch', slot: 'car', name: 'Hatchback', n: 2, pay: 1.1, hex: '#f2c230' },
+    { id: 'sedan', slot: 'car', name: 'Sedan', n: 3, pay: 1.15, hex: '#5cb8d6' },
+    { id: 'wagon', slot: 'car', name: 'Station wagon', n: 5, pay: 1.2, hex: '#9c6b42' },
+    { id: 'minivan', slot: 'car', name: 'Minivan', n: 8, pay: 1.25, hex: '#d6d8da' },
+    { id: 'pickup', slot: 'car', name: 'Pickup', n: 12, pay: 1.35, hex: '#e03a2c' },
+    { id: 'suv', slot: 'car', name: 'SUV', n: 20, pay: 1.45, hex: '#24356b' },
+    { id: 'coupe', slot: 'car', name: 'Sports coupe', n: 35, pay: 1.55, hex: '#ff6a2a' },
+    { id: 'roadster', slot: 'car', name: 'Roadster', n: 50, pay: 1.65, hex: '#f27aa0' },
+    { id: 'offroad', slot: 'car', name: 'Off-roader', n: 75, pay: 1.8, hex: '#d9c49a' },
+    { id: 'muscle', slot: 'car', name: 'Muscle car', n: 120, pay: 2, hex: '#1c1d21' },
+    { id: 'rally', slot: 'car', name: 'Rally car', n: 250, pay: 2.3, hex: '#f2f3f5' },
+    { id: 'classic', slot: 'car', name: 'Classic car', n: 400, pay: 2.6, hex: '#efe4c4' },
+    { id: 'monster', slot: 'car', name: 'Monster truck', n: 700, pay: 3, hex: '#7d5ad6' },
+    { id: 'supercar', slot: 'car', name: 'Supercar', n: 1500, pay: 4, hex: '#ff9a2a' },
+    { id: 'touring', slot: 'car', name: 'Touring racer', n: 3000, pay: 5, hex: '#2a55c8' },
+    { id: 'lemans', slot: 'car', name: 'Endurance racer', n: 6000, pay: 6.5, hex: '#e22a2a' },
+    { id: 'hypercar', slot: 'car', name: 'Hypercar', n: 15000, pay: 9, hex: '#24262c' },
+    { id: 'formula', slot: 'car', name: 'Formula racer', n: 40000, pay: 12, hex: '#d61f26' },
+    { id: 'jetcar', slot: 'car', name: 'Rocket car', n: 150000, pay: 16, hex: '#c9ced6' },
+    { id: 'hover', slot: 'car', name: 'Hover car', n: 500000, pay: 25, hex: '#f2f5f8' },
     { id: 'tuned', slot: 'engine', name: 'Tuned engine', n: 3, speed: 0.01 },
     { id: 'sport', slot: 'engine', name: 'Sport engine', n: 20, speed: 0.03 },
     { id: 'race', slot: 'engine', name: 'Race engine', n: 150, speed: 0.06 },

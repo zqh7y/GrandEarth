@@ -55,7 +55,9 @@ qualityBtn.addEventListener('click', () => {
 paintBtn.addEventListener('click', () => {
   paint = PAINTS[(PAINTS.indexOf(paint) + 1) % PAINTS.length];
   store.set('paint', paint.id);
+  store.set('paintOn', (wornOf('car') || {}).id || null);   // over the colour of the car the dice gave you, till they give another
   applyPaint();
+  wearDice();
   showSettings();
   blip(600, 0.06);
 });
