@@ -192,6 +192,19 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   until they fade or you make a new planet.
 - **After a race:** run again, back to the planet, a new planet, or your records.
 
+## On an Android phone
+
+On the phone, download the app from
+https://github.com/zqh7y/GrandEarth/releases/latest/download/GrandEarth.apk, open it and allow installing from the
+browser when Android asks. It is the same page inside a small Android app (`android/`): full screen, portrait, no
+network needed, the phone's Back button closes whatever is open, and the saved game stays in the app.
+
+GitHub builds a new APK every time `index.html` or `android/` changes on master (`.github/workflows/android.yml`) and
+keeps the three newest in Releases; a newer one installs over an older one and keeps the save. They are signed with a
+test key that is in the repository on purpose (`android/app/tester.keystore`), so every build signs the same way;
+Google Play needs its own private key, kept out of the repository. To build it yourself: the Android SDK and Gradle
+8.10 or newer, then `cd android && gradle assembleRelease` (it copies `index.html` in first).
+
 ## Install it as an app
 
 `app/` is the same game as an installable web app: `app/index.html` (made by `build.sh`), a manifest (full screen,

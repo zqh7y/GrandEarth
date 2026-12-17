@@ -1,0 +1,56 @@
+// The Android app: one screen that shows the game's own page (index.html at the top of the repository, made by
+// build.sh), copied into the app's assets each time it is built. Nothing else of the game lives here.
+plugins {
+    id 'com.android.application'
+}
+
+// Each build on GitHub gets the next number, so a newer APK installs over an older one.
+def buildNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+def gameDir = "${layout.buildDirectory.get().asFile}/game"
+
+android {
+    namespace 'io.github.zqh7y.grandearth'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.github.zqh7y.grandearth'
+        minSdk 24
+        targetSdk 35
+        versionCode buildNumber
+        versionName "0.1.${buildNumber}"
+    }
+
+    // A key for test builds only. It is public here on purpose, so every build on GitHub signs the same way and an
+    // update installs over the app without losing the saved game. Google Play needs its own private key, kept out of
+    // the repository.
+    signingConfigs {
+        tester {
+            storeFile file('tester.keystore')
+            storePassword 'grandearth-tester'
+            keyAlias 'grandearth'
+            keyPassword 'grandearth-tester'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.tester
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main { assets.srcDirs = [gameDir] }
+    }
+}
+
+def copyGame = tasks.register('copyGame', Copy) {
+    from rootProject.file('../index.html')
+    into gameDir
+}
+preBuild.dependsOn copyGame
