@@ -1198,20 +1198,59 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     for (let d = -50; d <= 50; d++) if (nearStart(wrap(x + d))) return false;
     return true;
   }));
+  // Where bridges follow one another on the road with their ramps meeting, it stays up between their decks: each sample
+  // of a run of bridge (on) is raised to the lower of the highest before it and the highest after it in that run, and
+  // the corners of what was filled are rounded off, so the road neither dips into a V nor kinks onto a ramp. A run of
+  // one bridge alone (up, level, down) is left as it is.
+  const levelBetween = (E, on) => {
+    let s0 = 0;
+    while (s0 < M && on[s0]) s0++;
+    if (s0 === M) return;
+    for (let j = 0; j < M;) {
+      const a = wrap(s0 + j);
+      if (!on[a]) { j++; continue; }
+      let n = 0;
+      while (n < M && on[wrap(a + n)]) n++;
+      const before = new Float32Array(n), after = new Float32Array(n);
+      for (let k = 0, m = 0; k < n; k++) before[k] = m = Math.max(m, E[wrap(a + k)]);
+      for (let k = n - 1, m = 0; k >= 0; k--) after[k] = m = Math.max(m, E[wrap(a + k)]);
+      let lo = -1, hi = -1;
+      for (let k = 0; k < n; k++) {
+        const i = wrap(a + k), up = Math.min(before[k], after[k]);
+        if (up > E[i] + 1e-5) { E[i] = up; if (lo < 0) lo = k; hi = k; }
+      }
+      if (lo >= 0) {                               // rounded: a few passes of a short average over it and its edges
+        const from = Math.max(1, lo - OVER.round), to = Math.min(n - 2, hi + OVER.round), was = new Float32Array(to - from + 3);
+        for (let pass = 0; pass < OVER.round; pass++) {
+          for (let k = from - 1; k <= to + 1; k++) was[k - from + 1] = E[wrap(a + k)];
+          for (let k = from; k <= to; k++) E[wrap(a + k)] = Math.max(0, (was[k - from] + 2 * was[k - from + 1] + was[k - from + 2]) / 4);
+        }
+      }
+      j += n;
+    }
+  };
   const masks = (st) => {
     const E = new Float32Array(M), bank = new Float32Array(M).fill(1), tun = new Float32Array(M), hill = new Float32Array(M), gorge = new Float32Array(M);
+    const on = new Uint8Array(M);                  // the road on a bridge or its ramps (on its walls, or its deck)
     for (const cell of st.cells) {
       if (!cell) continue;
       for (const br of cell.bridges) {             // a ramp up from the land, a level deck over the water (or the road), a ramp down
         const ramp = br.ramp || BRIDGE_RAMP, total = br.n + ramp * 2, top = br.over ? br.top : deckTop(br.len);
-        for (let j = 0; j <= total; j++) { const i = wrap(br.a - ramp + j); E[i] = Math.max(E[i], top * smooth(0, ramp, j) * smooth(0, ramp, total - j)); }
+        for (let j = 0; j <= total; j++) { const i = wrap(br.a - ramp + j); E[i] = Math.max(E[i], top * smooth(0, ramp, j) * smooth(0, ramp, total - j)); if (j > 0 && j < total) on[i] = 1; }
         if (!br.over) for (let j = -3; j < br.n + 3; j++) { const i = wrap(br.a + j); bank[i] = Math.min(bank[i], 1 - smooth(0, 3, Math.min(j + 3, br.n + 2 - j))); }
       }
+    }
+    // Two bridges whose ramps meet (an overpass beside a bridge over water) are one run of bridge: the road stays up
+    // between their decks, as high as the lower of them, instead of dipping down into a V and up again. Only where the
+    // road stands on one of them all the way between, so it is never left in the air over the land.
+    levelBetween(E, on);
+    for (const cell of st.cells) {
+      if (!cell) continue;
       if (cell.tunnel) {                           // the road sinks into a cutting, runs under a hill, and climbs out again
         const { a, n } = cell.tunnel, cut = TUNNEL.cut;
         for (let j = -cut - 8; j <= n + cut + 8; j++) {
-          const i = wrap(a + j);
-          E[i] = Math.min(E[i], -TUNNEL.dip * smooth(-cut, -2, j) * smooth(-cut, -2, n - j));
+          const i = wrap(a + j), sink = smooth(-cut, -2, j) * smooth(-cut, -2, n - j);
+          if (sink > 0) E[i] = Math.min(E[i], -TUNNEL.dip * sink);   // only in its cutting: a bridge's ramp just before it comes down whole, not cut off
           hill[i] = Math.max(hill[i], smooth(-cut - 8, -2, j) * smooth(-cut - 8, -2, n - j));
           if (j >= -4 && j <= n + 4) tun[i] = Math.max(tun[i], smooth(0, 4, Math.min(j + 4, n + 4 - j)));
         }
@@ -1275,18 +1314,26 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       for (const x of [i, j]) for (let d = -OVER.keep; d <= OVER.keep; d++) busy[wrap(x + d)] = 1;
       const span = (x, ds) => Math.ceil((2 * HW + OVER.margin) / sin / ds);
       const ways = [[j, i], [i, j]].map(([up, low]) => {
-        const n = span(up, st.ds[up]), from = wrap(up - (n >> 1) - OVER.ramp);
-        let bend = 0, plain = true;
-        for (let d = 0; d <= n + 2 * OVER.ramp; d++) { const x = wrap(from + d); bend = Math.max(bend, Math.abs(K[x])); if (nearStart(x)) plain = false; }
-        return { up, low, n, bend, plain };
+        const n = span(up, st.ds[up]);
+        let under = 0;                                 // the road below at its highest under the deck (it may be climbing a causeway)
+        for (let d = -(n >> 1) - 4; d <= (n >> 1) + 4; d++) under = Math.max(under, st.E[wrap(low + d)]);
+        const lay = (ramp) => {
+          const from = wrap(up - (n >> 1) - ramp);
+          let bend = 0, plain = true;
+          for (let d = 0; d <= n + 2 * ramp; d++) { const x = wrap(from + d); bend = Math.max(bend, Math.abs(K[x])); if (nearStart(x)) plain = false; }
+          return { up, low, n, bend, plain, ramp, top: under + OVER.clear };
+        };
+        // Over a road that is up on a bridge itself, the deck stands that much higher: its ramps are as much longer, so
+        // they climb no steeper than any other overpass's (shorter again only where the long ones would reach the grid).
+        let w = lay(under > OVER.deck ? Math.round(OVER.ramp * (under + OVER.clear) / OVER.clear) : OVER.ramp);
+        while (!w.plain && w.ramp > OVER.ramp) w = lay(Math.max(OVER.ramp, w.ramp - 4));
+        return w;
       }).filter((w) => w.plain).sort((x, y) => x.bend - y.bend);
       if (!ways.length) continue;
-      const { up, low, n } = ways[0], c = cellOf(st, up);
+      const { up, low, n, ramp, top } = ways[0], c = cellOf(st, up);
       if (!doing.has(c)) continue;
       const a = wrap(up - (n >> 1));
-      let under = 0;                                   // the road below at its highest under the deck (it may be climbing a causeway)
-      for (let d = -(n >> 1) - 4; d <= (n >> 1) + 4; d++) under = Math.max(under, st.E[wrap(low + d)]);
-      st.cells[c].bridges.push({ a, n, len: arcLen(st, a, n), over: true, ramp: OVER.ramp, up, under: low, top: under + OVER.clear });
+      st.cells[c].bridges.push({ a, n, len: arcLen(st, a, n), over: true, ramp, up, under: low, top });
     }
     masks(st);
     st.busy = busy;

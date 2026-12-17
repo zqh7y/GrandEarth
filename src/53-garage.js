@@ -3,7 +3,8 @@
    each its picture alone (no box round it, its tier's dot at its foot) and, on its corner, how many there are. Tap one
    and the row at the window's foot says what it is (its name) and does, with the way to drive it (a car) or fit it to
    the car you drive (a part; a fitted one comes off again). The Bag button on the planet's
-   card shows how many things there are, and jumps as a roll lands in it.
+   card jumps as a roll lands in it, and has a red dot while there is something new in the bag you have not looked at
+   (a car or a part you did not have before; one more of what you had is not news).
    The garage is a screen of its own, on the planet's left: a white room with the car you drive in it, in 3D (the
    view's showroom), big, to drag round and look at from any side. Over it its name, what kind of car it is, how rare
    (its tier and its chance, in per cent) and what a lap pays, and which of your cars it is (3 / 12); the arrows to
@@ -13,9 +14,9 @@
    lifts off and turns to glass for the engine, the turbo and the nitro; the car goes up on the lift and the wheels
    come out for the tyres), and the row under shows the parts you have for it: point at one and the bars show what it
    would do, tap it and it is swapped in, in front of you. A part is on one car at a time: one with no spare in the
-   bag comes off the car that has it. Fit the best does every slot at once. A dot on the Garage button: the bag has
+   bag comes off the car that has it. Fit the best does every slot at once. A red dot on the Tuning button: the bag has
    something rarer than what is fitted. */
-const bagNum = $('#bagNum'), bagOpen = $('#bagOpen'), garageOpen = $('#garageOpen'), bagPick = $('#bagPick'), bagPickGo = $('#bagPickGo');
+const bagDot = $('#bagDot'), bagOpen = $('#bagOpen'), garageOpen = $('#garageOpen'), bagPick = $('#bagPick'), bagPickGo = $('#bagPickGo');
 const bayView = $('#bayView'), tray = $('#tray'), trayList = $('#trayList'), slotRow = $('#slotRow'), fitBestBtn = $('#fitBest');
 const carPrev = $('#carPrev'), carNext = $('#carNext'), bayNameBox = $('#bayNameBox');
 const slotBtns = {}, statBars = {};
@@ -87,13 +88,19 @@ function tileOf(it, o = {}) {
   return li;
 }
 const usedBy = (it) => (it.slot === 'car' ? (dice.car === it.id ? 'the car you drive' : '') : fittedOn(it.id).includes(dice.car) ? 'fitted to your car' : '');
+// How many different things the bag has, and how many it had when you last looked in it (kept): more now is the red dot
+const kinds = () => Object.keys(dice.found).filter((id) => dice.found[id] > 0).length;
+let bagSeen = Number(store.get('bagSeen', -1));
+if (!Number.isInteger(bagSeen) || bagSeen < 0) store.set('bagSeen', bagSeen = kinds());   // a save from before: nothing new yet
 function showBag(landed) {          // landed: the things a roll has just put in (the Bag button jumps)
-  const n = bagCount();
-  bagNum.textContent = n ? n.toLocaleString('en-US') : '';
-  bagOpen.setAttribute('aria-label', 'Bag' + (n ? ': ' + n + (n === 1 ? ' thing.' : ' things.') : ''));
+  const n = bagCount(), k = kinds();
+  if (bagOn && document.getElementById('frame').classList.contains('is-away') && k !== bagSeen) store.set('bagSeen', bagSeen = k);   // looking at it: seen
+  const news = Math.max(0, k - bagSeen);
+  bagDot.hidden = $('#bagDockDot').hidden = !news;   // a red dot on the Bag button and on its tab: something new in it
+  bagOpen.setAttribute('aria-label', 'Bag' + (n ? ': ' + n + (n === 1 ? ' thing' : ' things') : '') + (news ? ', ' + news + ' new.' : '.'));
   const better = betterParts().length > 0 || ownedCars().some((c) => c.n > carNow().n);
   $('#garageDot').hidden = !better;
-  garageOpen.setAttribute('aria-label', better ? 'Garage. The bag has something rarer than what you drive.' : 'Garage');
+  garageOpen.setAttribute('aria-label', better ? 'Tuning. The bag has something rarer than what you drive.' : 'Tuning');
   if (landed) { bagOpen.classList.remove('is-bumped'); void bagOpen.offsetWidth; bagOpen.classList.add('is-bumped'); }
   if (!bagMade || !bagOn) return;   // (the window fills in as it opens)
   $('#bagSum').textContent = n.toLocaleString('en-US');

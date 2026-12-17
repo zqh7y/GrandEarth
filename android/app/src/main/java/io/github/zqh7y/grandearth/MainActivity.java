@@ -9,11 +9,14 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.DisplayCutout;
+import android.view.RoundedCorner;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -25,10 +28,16 @@ import android.widget.FrameLayout;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collections;
+import java.util.Locale;
 
 /**
  * The whole game is one web page, index.html, put in the app's assets when the app is built. This screen shows it,
  * full screen, and hands the phone's Back button to it.
+ *
+ * The page fills the whole screen, edge to edge: under the notch and where the phone's bars would be (they are hidden;
+ * a swipe from the edge shows them for a moment, over the game). The keyboard never makes the page smaller. Instead the
+ * page is told, in CSS pixels, how far in from each edge its buttons must stand (the notch), how round the screen's
+ * bottom corners are, and how tall the keyboard is while it is up, and it moves its own things out of their way.
  */
 public class MainActivity extends Activity {
 
@@ -40,11 +49,18 @@ public class MainActivity extends Activity {
     private static final String PAGE = "https://" + HOST + "/index.html#app";
 
     private WebView web;
+    private float density = 1;
+    // What the page is told (see edges()), in CSS pixels: the notch's room at each edge, the bottom corners' radius and
+    // the keyboard's height. Read by the page from its own thread, so kept whole in one string.
+    private volatile String edges = "{\"top\":0,\"right\":0,\"bottom\":0,\"left\":0,\"corner\":0,\"kb\":0}";
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // the screen stays on while you play
+        Window w = getWindow();
+        w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // the screen stays on while you play
+        density = getResources().getDisplayMetrics().density;
+        edgeToEdge(w);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
@@ -52,7 +68,7 @@ public class MainActivity extends Activity {
         web.setBackgroundColor(Color.WHITE);
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        keepClear(root);
+        watchEdges(root);
         hideBars();
 
         WebSettings s = web.getSettings();
@@ -62,6 +78,8 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setTextZoom(100);                              // the game sizes its own text, as in the browser it was tested in
+        s.setUserAgentString(s.getUserAgentString() + " GrandEarthApp/1");   // the page knows it is in the app
+        web.addJavascriptInterface(new Edges(), "GrandEarthApp");            // only the game's own page is ever loaded here
 
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
@@ -90,29 +108,75 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                sendEdges();                             // (the page also reads them itself as it starts)
+            }
         });
 
         web.loadUrl(PAGE);
     }
 
-    // The game's area stays clear of a notch (and, on newer phones, of the keyboard while you type an idea); the strip
-    // left over is white, like the game.
-    private void keepClear(View root) {
-        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+    // The window reaches every edge of the screen and into the notch; the phone's bars, when a swipe shows them, are see
+    // through over the game. The keyboard does not shrink the window: on Android 11 and newer the page is told how tall
+    // it is; on older phones the window slides up to keep the idea box in view.
+    @SuppressWarnings("deprecation")
+    private void edgeToEdge(Window w) {
+        if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
+        else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+        }
+        w.setStatusBarColor(Color.TRANSPARENT);
+        w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            w.setStatusBarContrastEnforced(false);
+            w.setNavigationBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
+    }
+
+    // Each time the notch, the bars or the keyboard change, the page is told; nothing here is moved or padded.
+    @SuppressWarnings("deprecation")
+    private void watchEdges(View root) {
         root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int left = 0, top = 0, right = 0, bottom = 0, kb = 0, corner = 0;
             if (Build.VERSION.SDK_INT >= 30) {
-                Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                v.setPadding(i.left, i.top, i.right, i.bottom);
-                return WindowInsets.CONSUMED;
-            }
-            if (Build.VERSION.SDK_INT >= 28) {
+                Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                left = i.left; top = i.top; right = i.right; bottom = i.bottom;
+                kb = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            } else if (Build.VERSION.SDK_INT >= 28) {
                 DisplayCutout c = insets.getDisplayCutout();
-                if (c != null) v.setPadding(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(), c.getSafeInsetBottom());
-                else v.setPadding(0, 0, 0, 0);
-                return insets.consumeDisplayCutout();
+                if (c != null) { left = c.getSafeInsetLeft(); top = c.getSafeInsetTop(); right = c.getSafeInsetRight(); bottom = c.getSafeInsetBottom(); }
             }
-            return insets;
+            if (Build.VERSION.SDK_INT >= 31) {
+                for (int pos : new int[] { RoundedCorner.POSITION_BOTTOM_LEFT, RoundedCorner.POSITION_BOTTOM_RIGHT }) {
+                    RoundedCorner rc = insets.getRoundedCorner(pos);
+                    if (rc != null) corner = Math.max(corner, rc.getRadius());
+                }
+            }
+            edges = String.format(Locale.US, "{\"top\":%.1f,\"right\":%.1f,\"bottom\":%.1f,\"left\":%.1f,\"corner\":%.1f,\"kb\":%.1f}",
+                    top / density, right / density, bottom / density, left / density, corner / density, kb / density);
+            sendEdges();
+            return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : insets.consumeSystemWindowInsets();   // the web view itself is never resized or padded by them
         });
+    }
+
+    private void sendEdges() {
+        if (web != null) web.evaluateJavascript("window.grandEarthEdges && window.grandEarthEdges(" + edges + ")", null);
+    }
+
+    // The page asks for them as it starts, before its first picture.
+    private class Edges {
+        @JavascriptInterface
+        public String edges() { return edges; }
     }
 
     // Full screen: the phone's bars stay hidden; a swipe from the edge shows them for a moment.
@@ -126,7 +190,8 @@ public class MainActivity extends Activity {
             }
         } else {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
     }
 

@@ -68,13 +68,15 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   cars are driving on the first screen (with motion reduced they stand still, and laps are counted by the clock at the
   pace they would be driven). It is kept for next time, and shared by every open tab of the game. While the game is
   being tested every player is given $100,000 once (`SHOP.start` in `src/30-base.js`; set it to 0 for the real game).
-- **The shop:** tap the Shop button (a tag) on the planet's card (a dot on it means there is something you can pay for), or swipe to
+- **The shop:** tap the Shop button on the planet's card (a red dot on it means there is something you can pay for), or swipe to
   the window beside the planet. It sells upgrades for the dice only, every level dearer than the last: **Faster
   rolls** (8 levels, each makes rolls come 12% sooner: from every 3 seconds down to about 1.1), **More rolls** (4
   levels, one more roll at once each: up to 5 at once, the rarest of them counts) and **Luck** (8 levels, +0.5 luck on
-  every roll each: up to 5 times the luck). A price you cannot pay yet is plain grey; tapped, the upgrade's line says
-  how much is missing. The pictures of the upgrades (a stopwatch with a die, a stack of dice, a four-leaf clover) were
-  made with Gemini.
+  every roll each: up to 5 times the luck). Each upgrade says in plain words what it does, its level ("Level 2 of 8"),
+  what it gives **Now** and at the **Next** level (e.g. "a roll every 2.6 s" then "every 2.3 s"), and has one button
+  across its row: **Buy for $X** (filled) when you can pay, **Need $X more** (plain) while you save, and **Every level
+  bought** at the top. The Dice window's lucky rolls are sold with the same buttons. The pictures of the upgrades (a
+  stopwatch with a die, a stack of dice, a four-leaf clover) were made with Gemini.
 - **The dice:** the roller, under the top bar, over the planet with nothing behind it, rolls by itself every 3 seconds
   while the cars drive. Each roll gives your car something, each with its picture and its chance, shown in per cent ("0.05%", that is 1 in
   2,000):
@@ -117,12 +119,13 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   how many of it you have, each thing with its picture, name and chance (not found yet: its shadow). What is on
   your car is the garage's to show. All of it is kept. The pictures of the dice and of every car were made
   with Gemini; the tuning parts' pictures are rendered from their own 3D models.
-- **The bag:** tap the Bag button on the planet's card (it counts what you have, and jumps as a roll lands in it). Two sections:
+- **The bag:** tap the Bag button on the planet's card (a red dot on it means a roll has brought something you have not
+  had before and not looked at yet; it jumps as a roll lands in it). Two sections:
   **Cars** and **Tuning parts** (engines, turbos, tyres, nitros), each thing its picture alone, small, with no box
   round it, its tier's dot at its foot and "×3" on its corner when you have more than one. Tap one and the row at the
   window's foot names it and says what it is and does: **Drive it** for a car, **Fit it** for a part (on the car you
   drive; **Take it off** once it is on). Every car and part is pictured facing right.
-- **The garage:** tap the Garage button (a spanner) on the planet's card, or swipe right on the planet's screen: a plain white screen comes
+- **Tuning (the garage):** tap the Tuning button (a spanner) on the planet's card, or swipe right on the planet's screen: a plain white screen comes
   in from the left (the planet's screen goes off to the right) with the car you drive in it, in 3D, on a soft shadow.
   Drag it to turn it round and over, like a stone in your hand; pinch or scroll to come closer. The car fills the
   screen's width, framed close whichever way it is turned. Over it its model name, big, with its kind and what a lap
@@ -138,32 +141,29 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   what is inside stays hidden, as in a real car. For the tyres the car goes up on a lift and the wheels come off. The row under it then shows the parts you have for
   that slot: tap one and it is swapped in in front of you, the old part out, the new one in, with a flash in its
   tier's colour; pointing at a part first shows on the bars what it would add or take away. **Fit the best** fills
-  every slot at once. A part is on one car at a time. A dot on the Garage button means the bag
+  every slot at once. A part is on one car at a time. A red dot on the Tuning button means the bag
   has something better than what is fitted. Back: the arrow, Escape, or swipe left. While the garage covers the
   screen the cars keep driving (and paying), but the planet is not drawn. A save from before the parts had their
   names keeps everything: each old part becomes its new one, and you drive your rarest car with your rarest parts
   fitted.
-- **The windows beside the planet (shop, dice, bag, settings):** swipe left on the sky around the planet or on its name
-  (or two fingers sideways on a trackpad). The view pans to the right as if the screen went on: the earth stays in view
-  on the left and goes on behind the windows, frosted glass panes on the same sky (dark glass by night), so the planet
-  shows through, blurred, and the words stay easy to read. The car name tags fade out as you pan. The shop, the dice,
-  the bag and the settings are each a window of their own, and up to all four can be open at once, laid out for you
-  like windows snapped side by side on a computer screen, none over another. A dock under them opens and closes each,
-  goes back to the planet, and picks the layout: **tidy by itself** (the one you opened last gets the room it needs),
-  **one over another**, **side by side** (halves, or one down the left and two on the right, or quarters), or **one big,
-  the others under it** (on a phone, two to a row). The settings: sound (the same switch as the one in the corner),
-  graphics (Auto, which makes the picture lighter when the phone slows down, or held at High, Medium, Low or Lowest)
-  and your car's paint;
-  each is kept for next time. Tap the planet, swipe back, or press Escape to return. A drag on the planet itself
-  still spins it.
-- **Move a window:** hold its title and drag it over another one: let go and the two change places. With a keyboard,
-  Alt and an arrow key moves it a place. There are no bars to hold and nothing to hide: the windows tidy themselves.
-  Which are open, in which order and how they are laid out is kept for next time. On a short screen a window scrolls.
-- **The planet's name** sits at the foot of the screen on one slim glass pill, kept small so the planet shows: its
-  name and number, your money and what a lap pays (the thin line along its foot is your car's lap), and four round
-  buttons: Shop, Bag (its count on its corner), Garage and New planet (a sparkle). A name too long to fit whole on
-  that line (on a small phone) gets a line of its own over the rest. The "Drag to spin the planet" line is a small
-  glass pill just above it.
+- **The windows beside the planet (shop, dice, bag, settings):** tap Shop or Bag on the planet's card, swipe left on
+  the sky around the planet or on its name (or two fingers sideways on a trackpad). The view pans to the right as if
+  the screen went on: the earth stays in view on the left and goes on behind the window, a frosted glass pane on the
+  same sky (dark glass by night), so the planet shows through, blurred, and the words stay easy to read. The car name
+  tags fade out as you pan. Only one window is shown at a time, so there is never too much on the screen: a bar under
+  it has a back arrow (to the planet) and a tab for each window, its sign over its name (**Shop**, **Dice**, **Bag**,
+  **Settings**); the one shown is filled in, and a red dot on Shop or Bag means something is waiting there. The ×
+  in a window's corner, a tap on the planet, a swipe back or Escape return to the planet. The window you looked at
+  last is the one shown next time. A long window scrolls, with no scroll bar showing. The settings: sound (the same
+  switch as the one in the corner), graphics (Auto, which makes the picture lighter when the phone slows down, or held
+  at High, Medium, Low or Lowest) and your car's paint; each is kept for next time. A drag on the planet itself still
+  spins it.
+- **The planet's card** sits at the foot of the screen on one glass card, clear of the phone's rounded corners and its
+  bottom bar: the planet's name and number, your money and what a lap pays (the thin line over them is your car's
+  lap), New planet (a sparkle), and under them three labelled buttons that lead off this screen: **Tuning**, **Bag**
+  and **Shop**, each with a small red dot when there is something new or something you can buy there. A name too
+  long to fit whole beside the money (on a small phone) gets a line of its own over the rest. The "Drag to spin the
+  planet" line is a small glass pill just above it.
 - **Ideas (the sparkle button):** type anything into the box at the foot of the screen and press Enter; it is read as
   the nearest thing the planet can do and starts it, and the box says what it understood, e.g. "big wind" gives
   "Huge tornado (from “big wind”)". Or tap one of the chips. Words like huge or small change how strong it is, typos
@@ -197,7 +197,11 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
 On the phone, download the app from
 https://github.com/zqh7y/GrandEarth/releases/latest/download/GrandEarth.apk, open it and allow installing from the
 browser when Android asks. It is the same page inside a small Android app (`android/`): full screen, portrait, no
-network needed, the phone's Back button closes whatever is open, and the saved game stays in the app.
+network needed, the phone's Back button closes whatever is open, and the saved game stays in the app. The game draws
+right to the phone's edges, under the clock and the notch: the app tells the page how big the status bar, the notch,
+the bottom bar, the screen's rounded corners and the keyboard are (`window.grandEarthEdges`, as CSS variables
+`--app-top`, `--app-bottom`, `--app-corner`, `--app-kb` and so on), and the page keeps its buttons clear of them. The
+keyboard never shrinks the game: only the idea box moves up above it.
 
 GitHub builds a new APK every time `index.html` or `android/` changes on master (`.github/workflows/android.yml`) and
 keeps the three newest in Releases; a newer one installs over an older one and keeps the save. They are signed with a
@@ -217,7 +221,9 @@ Google's Bubblewrap tool) would point at. The icons are drawn by `tools/icons.js
 
 - An endless road: while you race, the AI remakes the far side of the planet out of sight, so the road never repeats.
 - Big corners: long C-shaped hairpins that turn the road right back, and O-shaped loops that go all the way round,
-  made for long drifts. Where the road crosses itself, it goes over on a bridge: a slim deck on paired columns with walled ramps, a
+  made for long drifts. Where the road crosses itself, it goes over on a bridge: a slim deck on paired columns with walled ramps
+  (gentle ones: a deck over another bridge gets longer ramps, the dip between two bridges close together is filled in
+  level, and a tunnel just after a bridge waits for its ramp to come down; the road's path is never changed), a
   railing and lamps. Over water the road crosses on stone arches, and a long, straight enough crossing hangs from
   two towers on cables, as a suspension bridge; in Japan they are painted vermilion. Their lanterns glow at night.
 - Three kinds of country that take turns about once a minute of driving: forest; Japanese cherry-blossom country with

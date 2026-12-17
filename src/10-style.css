@@ -20,6 +20,7 @@
   --mute:var(--mute-day);
   --line:var(--line-day);
   --accent:#ff4a1c;
+  --notify:#ff3b30;                 /* a red dot on a button: something new behind it */
   --shade:21 23 27;
 
   --font-display:"Archivo","Helvetica Neue",Arial,sans-serif;
@@ -130,6 +131,17 @@
   --shadow-sheet:0 -12px 40px rgb(var(--shade) / .12);
   --scrim:rgb(var(--shade) / .22);
 
+  /* How far in from the screen's edges things stand. A notch: the browser's safe area, or the Android app's own figures
+     (--app-top and the rest, CSS px, set by the app as the phone tells it); the screen's round bottom corners
+     (--app-corner, the app's; 0 where nobody says); and the keyboard while it is up (--app-kb: the app's, or the
+     browser's own on the web): the screen never shrinks for it, the idea box moves up over it instead. */
+  --safe-top:max(env(safe-area-inset-top, 0px), var(--app-top, 0px));
+  --safe-right:max(env(safe-area-inset-right, 0px), var(--app-right, 0px));
+  --safe-bottom:max(env(safe-area-inset-bottom, 0px), var(--app-bottom, 0px));
+  --safe-left:max(env(safe-area-inset-left, 0px), var(--app-left, 0px));
+  --corner:var(--app-corner, 0px);
+  --kb:var(--app-kb, 0px);
+
   color-scheme:light;
 }
 
@@ -183,6 +195,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   --blur:blur(calc(var(--u) * 4)) saturate(1.2);
   --edge:calc(var(--u) * 2);                            /* glass cards stand this far in from the screen's edges, */
   --card-pad:calc(var(--gutter) - var(--edge) - var(--hair-w));   /* so their words line up with the top bar's, past the card's hairline */
+  /* the cards and bars at the foot of the screen stand further in: clear of a notch, of the phone's round corners (a
+     card's own round corners keep off them) and of the bottom edge, where a thumb comes in */
+  --foot-in:calc(var(--u) * 3 + max(0px, (var(--corner) - var(--radius-sheet)) * .3));
+  --foot-left:max(var(--foot-in), calc(var(--safe-left) + var(--u) * 2));
+  --foot-right:max(var(--foot-in), calc(var(--safe-right) + var(--u) * 2));
+  --foot-bottom:max(var(--foot-in), calc(var(--safe-bottom) + var(--u) * 2));
   --halo:0 0 var(--u) var(--paper),0 0 calc(var(--u) * 2) var(--paper),0 0 calc(var(--u) * 4) var(--paper);   /* text over the planet, on paper wherever it lands */
   --halo-tight:0 0 var(--hair-w) var(--paper),0 0 var(--hair-w) var(--paper),0 0 calc(var(--hair-w) * 2) var(--paper),var(--halo);   /* small type over the planet: a crisp paper edge round each letter first */
   background:var(--paper);
@@ -297,7 +315,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* ---------- top bar ---------- */
 .top{
   display:flex;align-items:center;justify-content:space-between;
-  padding:max(calc(var(--u) * 4), env(safe-area-inset-top)) var(--gutter) 0;
+  padding:max(calc(var(--u) * 4), var(--safe-top)) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
 }
 .wordmark{
   margin:0;
@@ -381,9 +399,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   text-align:center;color:var(--mute);
 }
 
-.info{                                               /* the foot of the screen: the planet's name on a small glass card, the planet going on under it */
-  margin:0 var(--edge) max(var(--edge), env(safe-area-inset-bottom));
-  padding:calc(var(--u) * 3) var(--card-pad);         /* its words on the gutter, as the top bar's */
+.info{                                               /* the foot of the screen: the planet's name on a glass card, the planet going on under it */
+  margin:0 var(--foot-right) var(--foot-bottom) var(--foot-left);
   display:grid;gap:calc(var(--u) * 2);position:relative;
 }
 .glass{
@@ -417,10 +434,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* the card's first line: the planet's name, its number beside it, and the way to a new planet at the end */
 .eyebrow-row.is-name{justify-content:flex-start;gap:calc(var(--u) * 2)}
 .eyebrow-row.is-name .chip-btn{margin-left:auto}
-/* beside the money: the ways to the windows beside the planet, round, each its sign (the bag's count on its corner) */
-.apps{display:flex;gap:calc(var(--u) * 2)}
+/* under the money: the ways off this screen, each its sign and its name, side by side across the card; a red dot on
+   one's corner when there is something new there */
+.apps{display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:calc(var(--u) * 2)}
 .chip-btn.is-round{width:calc(var(--u) * 8);padding:0;justify-content:center}
-.chip-btn.is-round .dot{position:absolute;top:0;right:0}
+.chip-btn.is-go{height:var(--tap);min-width:0;padding:0 calc(var(--u) * 2);justify-content:center;font:var(--type-link);letter-spacing:var(--ls-text)}
+.chip-btn.is-go svg{width:calc(var(--u) * 4);height:calc(var(--u) * 4)}
+.chip-btn.is-go span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip-btn.is-go::after{inset:calc(var(--u) * -1) calc(var(--u) * -1)}   /* to tap: as far as half the gap between them */
+.chip-btn.is-go .dot{position:absolute;top:calc(var(--u) * 2);right:calc(var(--u) * 3)}
 .chip-btn.is-bumped{animation:bump var(--slow) var(--ease-out)}   /* a roll has just gone into the bag */
 .eyebrow-row.is-purse .eyebrow span{display:inline-block}
 .eyebrow-row.is-purse .is-paid{animation:paid var(--loop) var(--ease-out)}   /* a lap has just paid */
@@ -459,33 +481,31 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   border-top:var(--hair);
 }
 .eyebrow-row.is-purse{margin:0;padding-top:calc(var(--u) * 2)}   /* on the small card: closer under the name */
-/* ---------- the card as a pill: one slim line, the name and number, the money (its lap line along the foot), the three
-   ways beside the planet and a new planet as a round button. The rows stand aside (display:contents) so their pieces
-   sit on the pill's grid ---------- */
+/* ---------- the card: the name and number, the money beside them (its lap line along the card's foot) and a new planet
+   as a round button; across the card under them, the ways off this screen with their names. The rows stand aside
+   (display:contents) so their pieces sit on the card's grid ---------- */
 .info .eyebrow-row{display:contents}
 .info .eyebrow-row.is-purse::before{top:auto;bottom:calc(var(--hair-w) * -1)}   /* the lap: along the foot */
 .info .is-purse > .eyebrow{display:grid;gap:var(--u);align-content:center}
 .info .is-purse > .eyebrow span{display:block}
-.info .apps{align-self:center}
 .info{
-  grid-template-columns:minmax(0, 1fr) auto auto auto;grid-template-rows:auto auto;align-items:center;gap:var(--u) calc(var(--u) * 3);
-  padding:calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 2) var(--card-pad);
-  border-radius:var(--pill);
+  grid-template-columns:minmax(0, 1fr) auto auto;grid-template-rows:auto auto auto;align-items:center;gap:var(--u) calc(var(--u) * 3);
+  padding:calc(var(--u) * 3) calc(var(--u) * 3) calc(var(--u) * 3) calc(var(--u) * 4);
 }
-.info .planet-name{grid-area:1 / 1;align-self:end;font-size:var(--t-value)}
+.info .planet-name{grid-area:1 / 1;align-self:end;font-size:var(--t-action)}
 .info .planet-no{grid-area:2 / 1;align-self:start}
 .info .is-purse > .eyebrow{grid-area:1 / 2 / 3 / 3;justify-items:end}
-.info .apps{grid-area:1 / 3 / 3 / 4}
-.info #newPlanet{grid-area:1 / 4 / 3 / 5;margin:0}
+.info .is-purse .sum{font-size:var(--t-action)}
+.info #newPlanet{grid-area:1 / 3 / 3 / 4;width:calc(var(--u) * 10);height:calc(var(--u) * 10);margin:0}
+.info #newPlanet svg{width:calc(var(--u) * 4);height:calc(var(--u) * 4)}
+.info .apps{grid-area:3 / 1 / 4 / 4;margin-top:calc(var(--u) * 2)}
 .info .eyebrow-row.is-purse::before{left:calc(var(--u) * 6);right:calc(var(--u) * 6)}
-/* a name that would not fit whole beside the money and the buttons (a small phone, a long name) gets a line of its own
-   (is-tight, set by fitPill), so it can be read */
-.info.is-tight{grid-template-columns:minmax(0, 1fr) auto auto;grid-template-rows:auto auto;border-radius:var(--radius-sheet)}
+/* a name that would not fit whole beside the money (a small phone, a long name) gets a line of its own (is-tight, set
+   by fitPill), so it can be read */
 .info.is-tight .planet-name{grid-area:1 / 1 / 2 / 3}
 .info.is-tight #newPlanet{grid-area:1 / 3;justify-self:end}
 .info.is-tight .planet-no{grid-area:2 / 1}
-.info.is-tight .is-purse > .eyebrow{grid-area:2 / 2}
-.info.is-tight .apps{grid-area:2 / 3}
+.info.is-tight .is-purse > .eyebrow{grid-area:2 / 2 / 3 / 4}
 .stats{
   display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:calc(var(--u) * 4);
 }
@@ -532,7 +552,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* ---------- the idea box: over the foot of the screen, a glass card of its own ---------- */
 .idea-bar{
   position:absolute;z-index:4;
-  left:var(--edge);right:var(--edge);bottom:max(var(--edge), env(safe-area-inset-bottom));
+  left:var(--foot-left);right:var(--foot-right);bottom:max(var(--foot-bottom), calc(var(--kb) + var(--u) * 2));   /* over the keyboard while it is up */
+  max-height:calc(100% - var(--safe-top) - max(var(--foot-bottom), calc(var(--kb) + var(--u) * 2)) - var(--u) * 4);overflow:hidden auto;overscroll-behavior:contain;
+  transition:bottom var(--quick) var(--ease-out);
   margin:0;padding:calc(var(--u) * 3) var(--card-pad) calc(var(--u) * 4);
   display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 3);   /* the column never wider than the bar */
   transform-origin:50% 100%;
@@ -671,8 +693,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transition:opacity var(--fast) ease;
   will-change:transform,opacity;
 }
-.tag i,.chip-btn .dot{width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--ink)}
-.chip-btn .dot{background:var(--mark, var(--accent))}
+.tag i,.chip-btn .dot,.dock-btn .dot{width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--ink)}
+.chip-btn .dot,.dock-btn .dot{background:var(--notify)}
 .tag.is-you{translate:-50% calc(var(--u) * 3)}
 .tag.is-you i{background:var(--mark, var(--accent))}
 .frame.is-moving .tag,.frame.is-away .tag{filter:opacity(calc(1 - var(--pan)))}   /* the names go with the rest of the main screen, so none floats over the settings */
@@ -696,7 +718,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .peek:focus-visible{outline-offset:calc(var(--u) * -2)}
 .window{                                             /* the screen beside the planet, coming in with the pan */
   position:absolute;inset:0;
-  padding:max(var(--edge), env(safe-area-inset-top)) var(--edge) max(var(--edge), env(safe-area-inset-bottom));
+  padding:max(var(--edge), var(--safe-top)) var(--foot-right) var(--foot-bottom) max(var(--edge), var(--safe-left));   /* its bar at the foot as clear of the corners as the planet's card */
   pointer-events:none;
   transform:translateX(calc((1 - var(--pan)) * var(--aside) * 100cqw));
 }
@@ -705,10 +727,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   --win-gap:calc(var(--u) * 2);                         /* between two windows, and between them and the bar */
   --dock-h:calc(var(--tap) + var(--u) * 2);
 }
-/* a window (the shop, the dice, the bag, the garage, the settings): the script tiles the open ones, each in its own
-   part of the screen (--tx, --ty: where; --tw, --th: how big), none over another; they ease to their places as one
-   opens or closes. Held by its title, a window follows the finger (--dx, --dy), and the one it is let go over
-   (is-drop) changes places with it */
+/* a window (the shop, the dice, the bag, the settings): one at a time, over the bar, in the room the script gives it
+   beside the planet (--tx, --ty: where; --tw, --th: how big) */
 .window-pane{
   position:absolute;left:0;top:0;
   width:var(--tw, 100%);height:var(--th, 100%);
@@ -719,10 +739,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transition:translate var(--slow) var(--ease-out),width var(--slow) var(--ease-out),height var(--slow) var(--ease-out);
 }
 .window-pane[hidden]{display:none}
-.window-pane.is-new{transition:none}                  /* just opened: it is where it belongs at once, and comes in there */
-.window-pane.is-grabbed{transition:none;z-index:2;translate:calc(var(--tx, 0px) + var(--dx, 0px)) calc(var(--ty, 0px) + var(--dy, 0px))}
-.window-pane.is-grabbed .settings{box-shadow:var(--shadow-sheet)}
-.window-pane.is-drop .settings{border-color:var(--ink)}
+.window-pane.is-new{transition:none}                  /* just shown: it is where it belongs at once, and comes in there */
 .window-pane:focus{outline:none}                      /* it takes the focus as it comes in, to read from; it is no control, and a ring would draw a card */
 /* a window's pane: glass over the planet, which shows through it blurred, so the words stay calm to read;
    titled level with the top bar, in a sheet's rows (no rank: the name, and its switch) */
@@ -733,17 +750,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;
   animation:pane-in var(--quick) var(--ease-out);
 }
-/* where a pane scrolls: a thin line in the text's colour on no track, never the system's grey bar with its arrows */
-.settings,.sheet{scrollbar-width:thin;scrollbar-color:color-mix(in oklab, var(--ink) 26%, transparent) transparent}
-.settings::-webkit-scrollbar,.sheet::-webkit-scrollbar{width:calc(var(--u) * 1.5);background:transparent}
-.settings::-webkit-scrollbar-thumb,.sheet::-webkit-scrollbar-thumb{border-radius:var(--pill);background:color-mix(in oklab, var(--ink) 26%, transparent)}
-/* its head: the title (hold it to move the window), what it counts, and the cross that closes it */
-.settings-head{min-height:var(--tap);margin-bottom:calc(var(--u) * 2);display:flex;align-items:center;gap:calc(var(--u) * 2);cursor:grab;touch-action:none}
+/* where a pane scrolls: no bar to show how far, as the garage's row to slide (a finger, the wheel or the keys scroll it) */
+.settings,.sheet,.idea-bar{scrollbar-width:none}
+.settings::-webkit-scrollbar,.sheet::-webkit-scrollbar,.idea-bar::-webkit-scrollbar{display:none}
+/* its head: the title, what it counts, and the cross that goes back to the planet */
+.settings-head{min-height:var(--tap);margin-bottom:calc(var(--u) * 2);display:flex;align-items:center;gap:calc(var(--u) * 2)}
 .settings-head .sheet-title{margin:0 auto 0 0;min-width:0}
-.window-pane.is-grabbed,.window-pane.is-grabbed *{cursor:grabbing}
 .icon-btn.is-plain{flex:none;border:0;background:none;margin-right:calc(var(--u) * -3)}   /* no ring round the cross: it stands in line with the pane's words */
-/* the bar under the windows, as a desktop's: back to the planet, a button for each window (inked while it is open),
-   and how they are laid out (its sign shows which way: a star for by itself, or the lines the windows meet at) */
+/* the bar under the window: back to the planet, then a tab for each window, its sign over its name (inked: the one
+   shown; a red dot: something new in it) */
 .dock{
   position:absolute;left:0;right:0;bottom:0;
   max-width:calc(var(--u) * 100);margin-inline:auto;
@@ -754,25 +769,37 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .dock-btn{
   flex:1 1 0;min-width:0;height:var(--tap);
-  display:grid;place-items:center;position:relative;
+  display:grid;place-items:center;align-content:center;gap:var(--u);position:relative;
   border-radius:var(--pill);
   transition:background var(--fast) ease,color var(--fast) ease;
 }
-.dock-btn svg{width:calc(var(--u) * 5);height:calc(var(--u) * 5)}
+.dock-btn svg{width:calc(var(--u) * 4);height:calc(var(--u) * 4)}
+.dock-btn.is-back{flex:0 0 var(--tap)}
+.dock-btn.is-back svg{width:calc(var(--u) * 5);height:calc(var(--u) * 5)}
+.dock-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--type-label);letter-spacing:var(--ls-label);text-transform:uppercase}
 .dock-btn[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 .dock-btn:focus-visible{outline-offset:calc(var(--u) * -1)}
-.dock-btn .dot{position:absolute;top:calc(var(--u) * 2);left:calc(50% + var(--u) * 2);width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--mark, var(--accent))}
+.dock-btn .dot{position:absolute;top:calc(var(--u) * 2);left:calc(50% + var(--u) * 2)}   /* its look: the shared dot's (.chip-btn .dot) */
 .dock-rule{flex:none;width:var(--hair-w);height:calc(var(--u) * 5);background:var(--line)}
-.dock-btn:not([data-layout="auto"]) .is-auto,.dock-btn:not([data-layout="rows"]) .is-rows,.dock-btn:not([data-layout="split"]) .is-split,.dock-btn:not([data-layout="focus"]) .is-focus{display:none}
 .rows.is-settings li{grid-template-columns:1fr auto}
 .rows.is-settings .chip-btn svg{color:var(--accent)}
-/* the shop: what a lap pays and your last lap, then a row for each part (its picture, its name and level, its price) */
+/* the shop: what a lap pays and your last lap, then a row for each upgrade: its picture, its name and level and what it
+   does; under them, what it gives now and at the next level; and one button across the row to buy it */
 .stats.is-shop{grid-template-columns:1fr 1fr;padding-bottom:calc(var(--u) * 3)}
+.rows.is-shop li{grid-template-columns:auto 1fr;align-items:start}
 .rows.is-shop .part{width:var(--tap);height:var(--tap);object-fit:contain}
 .rows.is-shop .who{min-width:0}
-.rows.is-shop .who strong{flex-wrap:wrap}             /* on the narrowest phones a long name's level goes under it */
-.rows.is-shop .who .is-short{color:var(--ink)}         /* tapped a price you cannot pay yet: how much is missing, for a moment */
-/* a price you are still saving for: plain, not dimmed, as it is the figure you look at; no fill, as it cannot be tapped yet */
+.rows.is-shop .who strong{flex-wrap:wrap;row-gap:var(--u)}   /* on the narrowest phones the level goes under the name */
+.shop-step{
+  grid-column:1 / -1;margin:0;
+  display:grid;grid-template-columns:auto 1fr;gap:var(--u) calc(var(--u) * 3);align-items:baseline;
+  font:var(--type-meta);color:var(--ink);
+}
+.shop-step span{font:var(--type-label);letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--mute)}
+.shop-step b{font-weight:var(--w-mark)}
+.rows.is-shop li > button{grid-column:1 / -1;justify-content:center}
+.rows.is-shop .chip-btn.is-buy{background:var(--ink);color:var(--paper)}   /* one you can pay for: filled, the way to tap */
+/* a price you are still saving for, or every level bought: plain, not dimmed, as it says what is missing; no fill, as it cannot be tapped yet */
 .rows.is-shop .chip-btn[aria-disabled="true"]{opacity:1;color:var(--mute);background:transparent}
 
 /* ---------- the dice: the roller over the planet, what it rolled over your car, and its window ---------- */
@@ -972,7 +999,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .stage{translate:calc(var(--left) * 100cqw) 0}        /* the main screen goes off to the right as the garage comes in */
 .garage-top{
   display:flex;align-items:center;justify-content:space-between;
-  padding:max(calc(var(--u) * 4), env(safe-area-inset-top)) var(--gutter) 0;
+  padding:max(calc(var(--u) * 4), var(--safe-top)) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
 }
 .garage-car{padding:calc(var(--u) * 4) var(--gutter) 0;display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 2);--name-size:min(var(--t-name), 11cqw)}
 .bay-tier{display:flex;align-items:center;gap:calc(var(--u) * 2)}
@@ -999,7 +1026,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .bay-step.is-prev{left:var(--edge)}
 .bay-step.is-next{right:var(--edge)}
 /* under the car */
-.garage-deck{padding:0 var(--gutter) max(calc(var(--u) * 4), env(safe-area-inset-bottom));container-type:inline-size}
+.garage-deck{padding:0 max(var(--gutter), var(--foot-right)) max(calc(var(--u) * 4), var(--foot-bottom)) max(var(--gutter), var(--foot-left));container-type:inline-size}
 /* how it drives, out of 100: a thin bar each on a hairline, its figure by it. A part pointed at in the row shows,
    lighter, what it would add (is-up), or what it would take away (is-down: the bar drawn back), and the difference */
 .bars{
@@ -1073,7 +1100,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .strip li{flex-basis:calc(var(--u) * 18)}
   .strip .cell{gap:var(--u);padding:var(--u) var(--u) calc(var(--u) * 2)}
   .strip .cell .pic{max-width:calc(var(--u) * 10)}
-  .garage-deck{padding-bottom:max(calc(var(--u) * 3), env(safe-area-inset-bottom))}
+  .garage-deck{padding-bottom:max(calc(var(--u) * 3), var(--foot-bottom))}
 }
 @container (max-height:600px){
   .slot-pic{display:none}
@@ -1148,11 +1175,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @keyframes pic-aura{from{filter:drop-shadow(0 0 var(--u) var(--tier))}to{filter:drop-shadow(0 0 calc(var(--u) * 3) var(--tier))}}
 @keyframes pic-rainbow{0%,100%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-1))}20%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-2))}40%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-3))}60%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-4))}80%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-5))}}
 
-@container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name, each price under its part */
+@container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name */
   .rows.is-settings li{grid-template-columns:1fr;gap:calc(var(--u) * 3)}
   .rows.is-settings li > button{justify-self:start}
-  .rows.is-shop li{grid-template-columns:auto 1fr}
-  .rows.is-shop li > button{grid-column:1 / -1;justify-content:center}
   .rows.is-dice li{grid-template-columns:auto 1fr;row-gap:calc(var(--u) * 2)}
   .rows.is-dice .time{grid-column:2;text-align:left}
   .stats.is-dice{grid-template-columns:repeat(2, minmax(0, 1fr));gap:calc(var(--u) * 3) calc(var(--u) * 2)}   /* luck and rolls side by side, the rarest under them; a note wraps under its figure */
@@ -1179,7 +1204,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   position:absolute;inset:auto 0 0 0;z-index:6;
   width:100%;max-width:none;max-height:var(--sheet-max);
   margin:0;border:0;
-  padding:calc(var(--u) * 5) var(--gutter) max(calc(var(--u) * 6), env(safe-area-inset-bottom));
+  padding:calc(var(--u) * 5) max(var(--gutter), var(--foot-right)) max(calc(var(--u) * 6), var(--foot-bottom)) max(var(--gutter), var(--foot-left));
   border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;
   background:var(--paper);color:var(--ink);
   box-shadow:var(--shadow-sheet);
@@ -1224,7 +1249,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .toast{
   position:absolute;z-index:7;
   left:var(--gutter);right:var(--gutter);
-  top:calc(max(calc(var(--u) * 4), env(safe-area-inset-top)) + var(--tap) + var(--u) * 3);
+  top:calc(max(calc(var(--u) * 4), var(--safe-top)) + var(--tap) + var(--u) * 3);
   margin:0;
   padding:calc(var(--u) * 3) calc(var(--u) * 4);
   border-radius:var(--radius-tile);

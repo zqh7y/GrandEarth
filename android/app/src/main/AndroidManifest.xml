@@ -16,7 +16,8 @@
         android:hardwareAccelerated="true"
         android:supportsRtl="true">
 
-        <!-- Portrait only; a rotation, the keyboard or night mode do not restart the screen (that would make a new planet). -->
+        <!-- Portrait only; a rotation, the keyboard or night mode do not restart the screen (that would make a new planet).
+             adjustResize only lets the screen hear about the keyboard: it never shrinks the game (MainActivity). -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

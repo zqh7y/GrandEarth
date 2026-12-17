@@ -23,7 +23,7 @@ const ROLL = {
   pips: [[3], [0, 6], [0, 3, 6], [0, 1, 5, 6], [0, 1, 3, 5, 6], [0, 1, 2, 4, 5, 6]]
 };
 const packRows = [], dexCells = {}, dexTiers = [];
-let rollState = 'idle', rollReady = 0, revealUntil = 0, lastRoll = null, flickTimer = 0, revealTimer = 0, packShortTimer = 0, packShortI = -1;
+let rollState = 'idle', rollReady = 0, revealUntil = 0, lastRoll = null, flickTimer = 0, revealTimer = 0;
 let reelCells = [], landTimers = [];
 
 const oddsText = (n) => '1 in ' + n.toLocaleString('en-US');
@@ -166,9 +166,10 @@ function showDice() {
     const row = packRows[i], short = money < p.cost;
     row.left.textContent = dice.packs[i] ? dice.packs[i] + ' left' : '';
     row.left.hidden = !dice.packs[i];
-    row.btn.textContent = formatCash(p.cost);
+    row.btn.textContent = short ? 'Need ' + formatCash(p.cost - money) + ' more' : 'Buy for ' + formatCash(p.cost);   // as the shop's upgrades say it
+    row.btn.classList.toggle('is-buy', !short);
     if (short) row.btn.setAttribute('aria-disabled', 'true'); else row.btn.removeAttribute('aria-disabled');
-    row.btn.setAttribute('aria-label', p.rolls + ' rolls at ' + p.luck + ' times the luck, for ' + formatCash(p.cost) + (short ? ': you need ' + formatCash(p.cost - money) + ' more.' : '.') + (dice.packs[i] ? ' You have ' + dice.packs[i] + ' left.' : '') + (i === b ? ' The next roll uses one.' : ''));
+    row.btn.setAttribute('aria-label', row.btn.textContent + ': ' + p.rolls + ' rolls at ' + p.luck + ' times the luck' + (short ? ' (' + formatCash(p.cost) + ').' : '.') + (dice.packs[i] ? ' You have ' + dice.packs[i] + ' left.' : '') + (i === b ? ' The next roll uses one.' : ''));   // its words first, as on the button
   });
   let found = 0;
   for (const it of DICE.items) {
@@ -309,7 +310,7 @@ function land(got, luck, lucky, tapped, step = 0, pack = -1) {
   // said aloud for a roll you tapped, and for Rare and up; the rolls that come by themselves every 3 s stay quiet
   const fitted = it.slot === 'car' ? carNow() : fitOf(it.slot), better = !fitted || it.n > fitted.n;
   if (tapped || t >= 2) live.textContent = 'Rolled ' + it.name + ', ' + chanceSay(it.n) + ', ' + tierName(it).toLowerCase() + (got.length > 1 ? ', the best of ' + got.length : '') + '. It is in your bag.'
-    + (better ? (it.slot === 'car' ? ' Drive it from the garage.' : ' Fit it in the garage: ' + effectText(it).toLowerCase() + '.') : '');
+    + (better ? (it.slot === 'car' ? ' Drive it from Tuning.' : ' Fit it in Tuning: ' + effectText(it).toLowerCase() + '.') : '');
 }
 // A rare roll, big over everything with no box: a flash, the thing itself slamming down into its tier's light, in 3D,
 // to turn with a finger (its picture where there is no 3D), its words rising in, with a rising chime: the rarer, the
@@ -358,16 +359,9 @@ function onNitro(secs) {           // the view: a burst of the dice's nitro has 
   setTimeout(() => tone(360, 0.12, 0.02), 90);
 }
 function buyPack(i) {
-  const p = DICE.packs[i], row = packRows[i];
-  if (money < p.cost) {            // short of it: the pack's line says how much is missing, for a moment
-    const need = formatCash(p.cost - money);
-    packShort();
-    row.note.style.minHeight = row.note.offsetHeight + 'px';
-    row.note.textContent = 'You need ' + need + ' more.';
-    row.note.classList.add('is-short');
-    packShortI = i;
-    packShortTimer = setTimeout(packShort, 1800);
-    live.textContent = 'You need ' + need + ' more for these lucky rolls.';
+  const p = DICE.packs[i];
+  if (money < p.cost) {            // short of it: the button already says how much is missing; a low blip, and the same words read out
+    live.textContent = 'You need ' + formatCash(p.cost - money) + ' more for these lucky rolls.';
     blip(300, 0.08);
     return;
   }
@@ -379,15 +373,6 @@ function buyPack(i) {
   live.textContent = p.rolls + ' rolls at ' + p.luck + ' times the luck. The luckiest you have go first.';
   blip(660, 0.07);
   setTimeout(() => tone(1175, 0.12, 0.05), 90);
-}
-function packShort() {
-  clearTimeout(packShortTimer);
-  if (packShortI < 0) return;
-  const note = packRows[packShortI].note;
-  note.textContent = packNote(DICE.packs[packShortI]);
-  note.classList.remove('is-short');
-  note.style.minHeight = '';
-  packShortI = -1;
 }
 // Another tab rolled or bought: take what it kept.
 addEventListener('storage', (e) => {

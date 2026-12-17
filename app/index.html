@@ -41,6 +41,7 @@
   --mute:var(--mute-day);
   --line:var(--line-day);
   --accent:#ff4a1c;
+  --notify:#ff3b30;                 /* a red dot on a button: something new behind it */
   --shade:21 23 27;
 
   --font-display:"Archivo","Helvetica Neue",Arial,sans-serif;
@@ -151,6 +152,17 @@
   --shadow-sheet:0 -12px 40px rgb(var(--shade) / .12);
   --scrim:rgb(var(--shade) / .22);
 
+  /* How far in from the screen's edges things stand. A notch: the browser's safe area, or the Android app's own figures
+     (--app-top and the rest, CSS px, set by the app as the phone tells it); the screen's round bottom corners
+     (--app-corner, the app's; 0 where nobody says); and the keyboard while it is up (--app-kb: the app's, or the
+     browser's own on the web): the screen never shrinks for it, the idea box moves up over it instead. */
+  --safe-top:max(env(safe-area-inset-top, 0px), var(--app-top, 0px));
+  --safe-right:max(env(safe-area-inset-right, 0px), var(--app-right, 0px));
+  --safe-bottom:max(env(safe-area-inset-bottom, 0px), var(--app-bottom, 0px));
+  --safe-left:max(env(safe-area-inset-left, 0px), var(--app-left, 0px));
+  --corner:var(--app-corner, 0px);
+  --kb:var(--app-kb, 0px);
+
   color-scheme:light;
 }
 
@@ -204,6 +216,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   --blur:blur(calc(var(--u) * 4)) saturate(1.2);
   --edge:calc(var(--u) * 2);                            /* glass cards stand this far in from the screen's edges, */
   --card-pad:calc(var(--gutter) - var(--edge) - var(--hair-w));   /* so their words line up with the top bar's, past the card's hairline */
+  /* the cards and bars at the foot of the screen stand further in: clear of a notch, of the phone's round corners (a
+     card's own round corners keep off them) and of the bottom edge, where a thumb comes in */
+  --foot-in:calc(var(--u) * 3 + max(0px, (var(--corner) - var(--radius-sheet)) * .3));
+  --foot-left:max(var(--foot-in), calc(var(--safe-left) + var(--u) * 2));
+  --foot-right:max(var(--foot-in), calc(var(--safe-right) + var(--u) * 2));
+  --foot-bottom:max(var(--foot-in), calc(var(--safe-bottom) + var(--u) * 2));
   --halo:0 0 var(--u) var(--paper),0 0 calc(var(--u) * 2) var(--paper),0 0 calc(var(--u) * 4) var(--paper);   /* text over the planet, on paper wherever it lands */
   --halo-tight:0 0 var(--hair-w) var(--paper),0 0 var(--hair-w) var(--paper),0 0 calc(var(--hair-w) * 2) var(--paper),var(--halo);   /* small type over the planet: a crisp paper edge round each letter first */
   background:var(--paper);
@@ -318,7 +336,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* ---------- top bar ---------- */
 .top{
   display:flex;align-items:center;justify-content:space-between;
-  padding:max(calc(var(--u) * 4), env(safe-area-inset-top)) var(--gutter) 0;
+  padding:max(calc(var(--u) * 4), var(--safe-top)) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
 }
 .wordmark{
   margin:0;
@@ -402,9 +420,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   text-align:center;color:var(--mute);
 }
 
-.info{                                               /* the foot of the screen: the planet's name on a small glass card, the planet going on under it */
-  margin:0 var(--edge) max(var(--edge), env(safe-area-inset-bottom));
-  padding:calc(var(--u) * 3) var(--card-pad);         /* its words on the gutter, as the top bar's */
+.info{                                               /* the foot of the screen: the planet's name on a glass card, the planet going on under it */
+  margin:0 var(--foot-right) var(--foot-bottom) var(--foot-left);
   display:grid;gap:calc(var(--u) * 2);position:relative;
 }
 .glass{
@@ -438,10 +455,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* the card's first line: the planet's name, its number beside it, and the way to a new planet at the end */
 .eyebrow-row.is-name{justify-content:flex-start;gap:calc(var(--u) * 2)}
 .eyebrow-row.is-name .chip-btn{margin-left:auto}
-/* beside the money: the ways to the windows beside the planet, round, each its sign (the bag's count on its corner) */
-.apps{display:flex;gap:calc(var(--u) * 2)}
+/* under the money: the ways off this screen, each its sign and its name, side by side across the card; a red dot on
+   one's corner when there is something new there */
+.apps{display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:calc(var(--u) * 2)}
 .chip-btn.is-round{width:calc(var(--u) * 8);padding:0;justify-content:center}
-.chip-btn.is-round .dot{position:absolute;top:0;right:0}
+.chip-btn.is-go{height:var(--tap);min-width:0;padding:0 calc(var(--u) * 2);justify-content:center;font:var(--type-link);letter-spacing:var(--ls-text)}
+.chip-btn.is-go svg{width:calc(var(--u) * 4);height:calc(var(--u) * 4)}
+.chip-btn.is-go span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip-btn.is-go::after{inset:calc(var(--u) * -1) calc(var(--u) * -1)}   /* to tap: as far as half the gap between them */
+.chip-btn.is-go .dot{position:absolute;top:calc(var(--u) * 2);right:calc(var(--u) * 3)}
 .chip-btn.is-bumped{animation:bump var(--slow) var(--ease-out)}   /* a roll has just gone into the bag */
 .eyebrow-row.is-purse .eyebrow span{display:inline-block}
 .eyebrow-row.is-purse .is-paid{animation:paid var(--loop) var(--ease-out)}   /* a lap has just paid */
@@ -480,33 +502,31 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   border-top:var(--hair);
 }
 .eyebrow-row.is-purse{margin:0;padding-top:calc(var(--u) * 2)}   /* on the small card: closer under the name */
-/* ---------- the card as a pill: one slim line, the name and number, the money (its lap line along the foot), the three
-   ways beside the planet and a new planet as a round button. The rows stand aside (display:contents) so their pieces
-   sit on the pill's grid ---------- */
+/* ---------- the card: the name and number, the money beside them (its lap line along the card's foot) and a new planet
+   as a round button; across the card under them, the ways off this screen with their names. The rows stand aside
+   (display:contents) so their pieces sit on the card's grid ---------- */
 .info .eyebrow-row{display:contents}
 .info .eyebrow-row.is-purse::before{top:auto;bottom:calc(var(--hair-w) * -1)}   /* the lap: along the foot */
 .info .is-purse > .eyebrow{display:grid;gap:var(--u);align-content:center}
 .info .is-purse > .eyebrow span{display:block}
-.info .apps{align-self:center}
 .info{
-  grid-template-columns:minmax(0, 1fr) auto auto auto;grid-template-rows:auto auto;align-items:center;gap:var(--u) calc(var(--u) * 3);
-  padding:calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 2) var(--card-pad);
-  border-radius:var(--pill);
+  grid-template-columns:minmax(0, 1fr) auto auto;grid-template-rows:auto auto auto;align-items:center;gap:var(--u) calc(var(--u) * 3);
+  padding:calc(var(--u) * 3) calc(var(--u) * 3) calc(var(--u) * 3) calc(var(--u) * 4);
 }
-.info .planet-name{grid-area:1 / 1;align-self:end;font-size:var(--t-value)}
+.info .planet-name{grid-area:1 / 1;align-self:end;font-size:var(--t-action)}
 .info .planet-no{grid-area:2 / 1;align-self:start}
 .info .is-purse > .eyebrow{grid-area:1 / 2 / 3 / 3;justify-items:end}
-.info .apps{grid-area:1 / 3 / 3 / 4}
-.info #newPlanet{grid-area:1 / 4 / 3 / 5;margin:0}
+.info .is-purse .sum{font-size:var(--t-action)}
+.info #newPlanet{grid-area:1 / 3 / 3 / 4;width:calc(var(--u) * 10);height:calc(var(--u) * 10);margin:0}
+.info #newPlanet svg{width:calc(var(--u) * 4);height:calc(var(--u) * 4)}
+.info .apps{grid-area:3 / 1 / 4 / 4;margin-top:calc(var(--u) * 2)}
 .info .eyebrow-row.is-purse::before{left:calc(var(--u) * 6);right:calc(var(--u) * 6)}
-/* a name that would not fit whole beside the money and the buttons (a small phone, a long name) gets a line of its own
-   (is-tight, set by fitPill), so it can be read */
-.info.is-tight{grid-template-columns:minmax(0, 1fr) auto auto;grid-template-rows:auto auto;border-radius:var(--radius-sheet)}
+/* a name that would not fit whole beside the money (a small phone, a long name) gets a line of its own (is-tight, set
+   by fitPill), so it can be read */
 .info.is-tight .planet-name{grid-area:1 / 1 / 2 / 3}
 .info.is-tight #newPlanet{grid-area:1 / 3;justify-self:end}
 .info.is-tight .planet-no{grid-area:2 / 1}
-.info.is-tight .is-purse > .eyebrow{grid-area:2 / 2}
-.info.is-tight .apps{grid-area:2 / 3}
+.info.is-tight .is-purse > .eyebrow{grid-area:2 / 2 / 3 / 4}
 .stats{
   display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:calc(var(--u) * 4);
 }
@@ -553,7 +573,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* ---------- the idea box: over the foot of the screen, a glass card of its own ---------- */
 .idea-bar{
   position:absolute;z-index:4;
-  left:var(--edge);right:var(--edge);bottom:max(var(--edge), env(safe-area-inset-bottom));
+  left:var(--foot-left);right:var(--foot-right);bottom:max(var(--foot-bottom), calc(var(--kb) + var(--u) * 2));   /* over the keyboard while it is up */
+  max-height:calc(100% - var(--safe-top) - max(var(--foot-bottom), calc(var(--kb) + var(--u) * 2)) - var(--u) * 4);overflow:hidden auto;overscroll-behavior:contain;
+  transition:bottom var(--quick) var(--ease-out);
   margin:0;padding:calc(var(--u) * 3) var(--card-pad) calc(var(--u) * 4);
   display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 3);   /* the column never wider than the bar */
   transform-origin:50% 100%;
@@ -692,8 +714,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transition:opacity var(--fast) ease;
   will-change:transform,opacity;
 }
-.tag i,.chip-btn .dot{width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--ink)}
-.chip-btn .dot{background:var(--mark, var(--accent))}
+.tag i,.chip-btn .dot,.dock-btn .dot{width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--ink)}
+.chip-btn .dot,.dock-btn .dot{background:var(--notify)}
 .tag.is-you{translate:-50% calc(var(--u) * 3)}
 .tag.is-you i{background:var(--mark, var(--accent))}
 .frame.is-moving .tag,.frame.is-away .tag{filter:opacity(calc(1 - var(--pan)))}   /* the names go with the rest of the main screen, so none floats over the settings */
@@ -717,7 +739,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .peek:focus-visible{outline-offset:calc(var(--u) * -2)}
 .window{                                             /* the screen beside the planet, coming in with the pan */
   position:absolute;inset:0;
-  padding:max(var(--edge), env(safe-area-inset-top)) var(--edge) max(var(--edge), env(safe-area-inset-bottom));
+  padding:max(var(--edge), var(--safe-top)) var(--foot-right) var(--foot-bottom) max(var(--edge), var(--safe-left));   /* its bar at the foot as clear of the corners as the planet's card */
   pointer-events:none;
   transform:translateX(calc((1 - var(--pan)) * var(--aside) * 100cqw));
 }
@@ -726,10 +748,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   --win-gap:calc(var(--u) * 2);                         /* between two windows, and between them and the bar */
   --dock-h:calc(var(--tap) + var(--u) * 2);
 }
-/* a window (the shop, the dice, the bag, the garage, the settings): the script tiles the open ones, each in its own
-   part of the screen (--tx, --ty: where; --tw, --th: how big), none over another; they ease to their places as one
-   opens or closes. Held by its title, a window follows the finger (--dx, --dy), and the one it is let go over
-   (is-drop) changes places with it */
+/* a window (the shop, the dice, the bag, the settings): one at a time, over the bar, in the room the script gives it
+   beside the planet (--tx, --ty: where; --tw, --th: how big) */
 .window-pane{
   position:absolute;left:0;top:0;
   width:var(--tw, 100%);height:var(--th, 100%);
@@ -740,10 +760,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   transition:translate var(--slow) var(--ease-out),width var(--slow) var(--ease-out),height var(--slow) var(--ease-out);
 }
 .window-pane[hidden]{display:none}
-.window-pane.is-new{transition:none}                  /* just opened: it is where it belongs at once, and comes in there */
-.window-pane.is-grabbed{transition:none;z-index:2;translate:calc(var(--tx, 0px) + var(--dx, 0px)) calc(var(--ty, 0px) + var(--dy, 0px))}
-.window-pane.is-grabbed .settings{box-shadow:var(--shadow-sheet)}
-.window-pane.is-drop .settings{border-color:var(--ink)}
+.window-pane.is-new{transition:none}                  /* just shown: it is where it belongs at once, and comes in there */
 .window-pane:focus{outline:none}                      /* it takes the focus as it comes in, to read from; it is no control, and a ring would draw a card */
 /* a window's pane: glass over the planet, which shows through it blurred, so the words stay calm to read;
    titled level with the top bar, in a sheet's rows (no rank: the name, and its switch) */
@@ -754,17 +771,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   overflow:hidden auto;overscroll-behavior:contain;touch-action:pan-y;
   animation:pane-in var(--quick) var(--ease-out);
 }
-/* where a pane scrolls: a thin line in the text's colour on no track, never the system's grey bar with its arrows */
-.settings,.sheet{scrollbar-width:thin;scrollbar-color:color-mix(in oklab, var(--ink) 26%, transparent) transparent}
-.settings::-webkit-scrollbar,.sheet::-webkit-scrollbar{width:calc(var(--u) * 1.5);background:transparent}
-.settings::-webkit-scrollbar-thumb,.sheet::-webkit-scrollbar-thumb{border-radius:var(--pill);background:color-mix(in oklab, var(--ink) 26%, transparent)}
-/* its head: the title (hold it to move the window), what it counts, and the cross that closes it */
-.settings-head{min-height:var(--tap);margin-bottom:calc(var(--u) * 2);display:flex;align-items:center;gap:calc(var(--u) * 2);cursor:grab;touch-action:none}
+/* where a pane scrolls: no bar to show how far, as the garage's row to slide (a finger, the wheel or the keys scroll it) */
+.settings,.sheet,.idea-bar{scrollbar-width:none}
+.settings::-webkit-scrollbar,.sheet::-webkit-scrollbar,.idea-bar::-webkit-scrollbar{display:none}
+/* its head: the title, what it counts, and the cross that goes back to the planet */
+.settings-head{min-height:var(--tap);margin-bottom:calc(var(--u) * 2);display:flex;align-items:center;gap:calc(var(--u) * 2)}
 .settings-head .sheet-title{margin:0 auto 0 0;min-width:0}
-.window-pane.is-grabbed,.window-pane.is-grabbed *{cursor:grabbing}
 .icon-btn.is-plain{flex:none;border:0;background:none;margin-right:calc(var(--u) * -3)}   /* no ring round the cross: it stands in line with the pane's words */
-/* the bar under the windows, as a desktop's: back to the planet, a button for each window (inked while it is open),
-   and how they are laid out (its sign shows which way: a star for by itself, or the lines the windows meet at) */
+/* the bar under the window: back to the planet, then a tab for each window, its sign over its name (inked: the one
+   shown; a red dot: something new in it) */
 .dock{
   position:absolute;left:0;right:0;bottom:0;
   max-width:calc(var(--u) * 100);margin-inline:auto;
@@ -775,25 +790,37 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .dock-btn{
   flex:1 1 0;min-width:0;height:var(--tap);
-  display:grid;place-items:center;position:relative;
+  display:grid;place-items:center;align-content:center;gap:var(--u);position:relative;
   border-radius:var(--pill);
   transition:background var(--fast) ease,color var(--fast) ease;
 }
-.dock-btn svg{width:calc(var(--u) * 5);height:calc(var(--u) * 5)}
+.dock-btn svg{width:calc(var(--u) * 4);height:calc(var(--u) * 4)}
+.dock-btn.is-back{flex:0 0 var(--tap)}
+.dock-btn.is-back svg{width:calc(var(--u) * 5);height:calc(var(--u) * 5)}
+.dock-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--type-label);letter-spacing:var(--ls-label);text-transform:uppercase}
 .dock-btn[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 .dock-btn:focus-visible{outline-offset:calc(var(--u) * -1)}
-.dock-btn .dot{position:absolute;top:calc(var(--u) * 2);left:calc(50% + var(--u) * 2);width:calc(var(--u) * 2);height:calc(var(--u) * 2);border-radius:50%;background:var(--mark, var(--accent))}
+.dock-btn .dot{position:absolute;top:calc(var(--u) * 2);left:calc(50% + var(--u) * 2)}   /* its look: the shared dot's (.chip-btn .dot) */
 .dock-rule{flex:none;width:var(--hair-w);height:calc(var(--u) * 5);background:var(--line)}
-.dock-btn:not([data-layout="auto"]) .is-auto,.dock-btn:not([data-layout="rows"]) .is-rows,.dock-btn:not([data-layout="split"]) .is-split,.dock-btn:not([data-layout="focus"]) .is-focus{display:none}
 .rows.is-settings li{grid-template-columns:1fr auto}
 .rows.is-settings .chip-btn svg{color:var(--accent)}
-/* the shop: what a lap pays and your last lap, then a row for each part (its picture, its name and level, its price) */
+/* the shop: what a lap pays and your last lap, then a row for each upgrade: its picture, its name and level and what it
+   does; under them, what it gives now and at the next level; and one button across the row to buy it */
 .stats.is-shop{grid-template-columns:1fr 1fr;padding-bottom:calc(var(--u) * 3)}
+.rows.is-shop li{grid-template-columns:auto 1fr;align-items:start}
 .rows.is-shop .part{width:var(--tap);height:var(--tap);object-fit:contain}
 .rows.is-shop .who{min-width:0}
-.rows.is-shop .who strong{flex-wrap:wrap}             /* on the narrowest phones a long name's level goes under it */
-.rows.is-shop .who .is-short{color:var(--ink)}         /* tapped a price you cannot pay yet: how much is missing, for a moment */
-/* a price you are still saving for: plain, not dimmed, as it is the figure you look at; no fill, as it cannot be tapped yet */
+.rows.is-shop .who strong{flex-wrap:wrap;row-gap:var(--u)}   /* on the narrowest phones the level goes under the name */
+.shop-step{
+  grid-column:1 / -1;margin:0;
+  display:grid;grid-template-columns:auto 1fr;gap:var(--u) calc(var(--u) * 3);align-items:baseline;
+  font:var(--type-meta);color:var(--ink);
+}
+.shop-step span{font:var(--type-label);letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--mute)}
+.shop-step b{font-weight:var(--w-mark)}
+.rows.is-shop li > button{grid-column:1 / -1;justify-content:center}
+.rows.is-shop .chip-btn.is-buy{background:var(--ink);color:var(--paper)}   /* one you can pay for: filled, the way to tap */
+/* a price you are still saving for, or every level bought: plain, not dimmed, as it says what is missing; no fill, as it cannot be tapped yet */
 .rows.is-shop .chip-btn[aria-disabled="true"]{opacity:1;color:var(--mute);background:transparent}
 
 /* ---------- the dice: the roller over the planet, what it rolled over your car, and its window ---------- */
@@ -993,7 +1020,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .stage{translate:calc(var(--left) * 100cqw) 0}        /* the main screen goes off to the right as the garage comes in */
 .garage-top{
   display:flex;align-items:center;justify-content:space-between;
-  padding:max(calc(var(--u) * 4), env(safe-area-inset-top)) var(--gutter) 0;
+  padding:max(calc(var(--u) * 4), var(--safe-top)) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
 }
 .garage-car{padding:calc(var(--u) * 4) var(--gutter) 0;display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 2);--name-size:min(var(--t-name), 11cqw)}
 .bay-tier{display:flex;align-items:center;gap:calc(var(--u) * 2)}
@@ -1020,7 +1047,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .bay-step.is-prev{left:var(--edge)}
 .bay-step.is-next{right:var(--edge)}
 /* under the car */
-.garage-deck{padding:0 var(--gutter) max(calc(var(--u) * 4), env(safe-area-inset-bottom));container-type:inline-size}
+.garage-deck{padding:0 max(var(--gutter), var(--foot-right)) max(calc(var(--u) * 4), var(--foot-bottom)) max(var(--gutter), var(--foot-left));container-type:inline-size}
 /* how it drives, out of 100: a thin bar each on a hairline, its figure by it. A part pointed at in the row shows,
    lighter, what it would add (is-up), or what it would take away (is-down: the bar drawn back), and the difference */
 .bars{
@@ -1094,7 +1121,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .strip li{flex-basis:calc(var(--u) * 18)}
   .strip .cell{gap:var(--u);padding:var(--u) var(--u) calc(var(--u) * 2)}
   .strip .cell .pic{max-width:calc(var(--u) * 10)}
-  .garage-deck{padding-bottom:max(calc(var(--u) * 3), env(safe-area-inset-bottom))}
+  .garage-deck{padding-bottom:max(calc(var(--u) * 3), var(--foot-bottom))}
 }
 @container (max-height:600px){
   .slot-pic{display:none}
@@ -1169,11 +1196,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @keyframes pic-aura{from{filter:drop-shadow(0 0 var(--u) var(--tier))}to{filter:drop-shadow(0 0 calc(var(--u) * 3) var(--tier))}}
 @keyframes pic-rainbow{0%,100%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-1))}20%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-2))}40%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-3))}60%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-4))}80%{filter:drop-shadow(0 0 calc(var(--u) * 2) var(--glow-5))}}
 
-@container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name, each price under its part */
+@container (max-width:259px){                         /* a narrow window (a phone's): each switch under its name */
   .rows.is-settings li{grid-template-columns:1fr;gap:calc(var(--u) * 3)}
   .rows.is-settings li > button{justify-self:start}
-  .rows.is-shop li{grid-template-columns:auto 1fr}
-  .rows.is-shop li > button{grid-column:1 / -1;justify-content:center}
   .rows.is-dice li{grid-template-columns:auto 1fr;row-gap:calc(var(--u) * 2)}
   .rows.is-dice .time{grid-column:2;text-align:left}
   .stats.is-dice{grid-template-columns:repeat(2, minmax(0, 1fr));gap:calc(var(--u) * 3) calc(var(--u) * 2)}   /* luck and rolls side by side, the rarest under them; a note wraps under its figure */
@@ -1200,7 +1225,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   position:absolute;inset:auto 0 0 0;z-index:6;
   width:100%;max-width:none;max-height:var(--sheet-max);
   margin:0;border:0;
-  padding:calc(var(--u) * 5) var(--gutter) max(calc(var(--u) * 6), env(safe-area-inset-bottom));
+  padding:calc(var(--u) * 5) max(var(--gutter), var(--foot-right)) max(calc(var(--u) * 6), var(--foot-bottom)) max(var(--gutter), var(--foot-left));
   border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;
   background:var(--paper);color:var(--ink);
   box-shadow:var(--shadow-sheet);
@@ -1245,7 +1270,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .toast{
   position:absolute;z-index:7;
   left:var(--gutter);right:var(--gutter);
-  top:calc(max(calc(var(--u) * 4), env(safe-area-inset-top)) + var(--tap) + var(--u) * 3);
+  top:calc(max(calc(var(--u) * 4), var(--safe-top)) + var(--tap) + var(--u) * 3);
   margin:0;
   padding:calc(var(--u) * 3) calc(var(--u) * 4);
   border-radius:var(--radius-tile);
@@ -1376,9 +1401,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       </template>
     </div>
 
-    <!-- The planet's card at the foot of the screen, a slim pill so the planet shows: its name and number (a name too
-         long for the line gets one of its own), the way to a new planet; beside them your money (every lap your car drives pays; the line over it is your car's lap, filling
-         as it goes round) and the ways beside the planet: the shop and your bag (to the right), the garage (to the left) -->
+    <!-- The planet's card at the foot of the screen: its name and number (a name too long for the line gets one of its
+         own) and the way to a new planet; your money (every lap your car drives pays; the line along the card's foot is
+         your car's lap, filling as it goes round); and under them the ways off this screen, each with its name: Tuning
+         (the garage, on the left), your Bag and the Shop (the windows on the right). A red dot: something new there -->
     <section class="info glass" id="info" aria-labelledby="planetName">
       <div class="eyebrow-row is-name">
         <h2 class="planet-name" id="planetName">Planet</h2>
@@ -1389,15 +1415,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       </div>
       <div class="eyebrow-row is-purse" id="purse">
         <p class="eyebrow"><span class="sr-only">Your money: </span><b class="sum" id="purseSum">$0</b> <span id="purseRate"></span></p>
-        <div class="apps" role="group" aria-label="Beside the planet">
-          <button class="chip-btn is-round" id="shopOpen" type="button" aria-controls="space" aria-label="Shop">
-            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 1.8h4.6l5.8 5.8-4.6 4.6-5.8-5.8z"/><circle cx="4.5" cy="4.5" r=".9"/></svg><i class="dot" id="shopDot" aria-hidden="true" hidden></i>
+        <div class="apps" role="group" aria-label="Off this screen">
+          <button class="chip-btn is-go" id="garageOpen" type="button" aria-controls="garage" aria-label="Tuning">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 1.9a2.9 2.9 0 0 0-3.4 3.8L1.9 9.4a1.2 1.2 0 0 0 0 1.7l1 1a1.2 1.2 0 0 0 1.7 0l3.7-3.7A2.9 2.9 0 0 0 12.1 5L10.3 6.8 8.7 6.4l-.4-1.6z"/></svg><span aria-hidden="true">Tuning</span><i class="dot" id="garageDot" aria-hidden="true" hidden></i>
           </button>
-          <button class="chip-btn is-round" id="bagOpen" type="button" aria-controls="space" aria-label="Bag">
-            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.9 4.8h8.2l.8 7.4H2.1z"/><path d="M4.9 4.8V4a2.1 2.1 0 0 1 4.2 0v.8"/></svg><b class="count-badge" id="bagNum" aria-hidden="true"></b>
+          <button class="chip-btn is-go" id="bagOpen" type="button" aria-controls="space" aria-label="Bag">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.9 4.8h8.2l.8 7.4H2.1z"/><path d="M4.9 4.8V4a2.1 2.1 0 0 1 4.2 0v.8"/></svg><span aria-hidden="true">Bag</span><i class="dot" id="bagDot" aria-hidden="true" hidden></i>
           </button>
-          <button class="chip-btn is-round" id="garageOpen" type="button" aria-controls="garage" aria-label="Garage">
-            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 1.9a2.9 2.9 0 0 0-3.4 3.8L1.9 9.4a1.2 1.2 0 0 0 0 1.7l1 1a1.2 1.2 0 0 0 1.7 0l3.7-3.7A2.9 2.9 0 0 0 12.1 5L10.3 6.8 8.7 6.4l-.4-1.6z"/></svg><i class="dot" id="garageDot" aria-hidden="true" hidden></i>
+          <button class="chip-btn is-go" id="shopOpen" type="button" aria-controls="space" aria-label="Shop">
+            <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 1.8h4.6l5.8 5.8-4.6 4.6-5.8-5.8z"/><circle cx="4.5" cy="4.5" r=".9"/></svg><span aria-hidden="true">Shop</span><i class="dot" id="shopDot" aria-hidden="true" hidden></i>
           </button>
         </div>
       </div>
@@ -1469,16 +1495,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 <!-- Swiped to the side: the view pans right, the planet still on the left, and the windows beside it on the same sky -->
 <section class="space" id="space" aria-label="Beside the planet" inert>
   <button class="peek" id="peek" type="button" aria-label="Back to the planet"></button>
-  <!-- Four windows beside the planet: the shop, the dice, your bag and the settings. All four can be open at
-       once, and they tile themselves: each has its own part of the screen, none over another, sized by what it holds.
-       The bar under them opens and closes each, and picks how they are laid out. -->
+  <!-- Four windows beside the planet: the shop, the dice, your bag and the settings, one at a time. The bar under it
+       has a tab for each. -->
   <div class="window" id="window"><div class="window-inner" id="windowInner">
-    <div class="window-pane" id="shopPane" tabindex="-1" role="region" aria-labelledby="shopTitle" aria-describedby="windowMoveNote" hidden>
+    <div class="window-pane" id="shopPane" tabindex="-1" role="region" aria-labelledby="shopTitle" hidden>
       <div class="settings glass" id="shopPanel">
         <div class="settings-head" id="shopHead">
           <h2 class="sheet-title" id="shopTitle">Shop</h2>
           <p class="sum"><span class="sr-only">Your money: </span><span id="shopSum">$0</span></p>
-          <button class="icon-btn is-plain" id="shopHide" type="button" aria-label="Close the shop"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
+          <button class="icon-btn is-plain" id="shopHide" type="button" aria-label="Back to the planet"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
         </div>
         <!-- what a lap pays and your last lap (the line over them is your car's lap), then the parts -->
         <dl class="stats is-shop" id="shopStats">
@@ -1488,12 +1513,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
         <ul class="rows is-shop" id="shopRows"></ul>
       </div>
     </div>
-    <div class="window-pane" id="dicePane" tabindex="-1" role="region" aria-labelledby="diceTitle" aria-describedby="windowMoveNote" hidden>
+    <div class="window-pane" id="dicePane" tabindex="-1" role="region" aria-labelledby="diceTitle" hidden>
       <div class="settings glass" id="dicePanel">
         <div class="settings-head" id="diceHead">
           <h2 class="sheet-title" id="diceTitle">Dice</h2>
           <p class="sum"><span class="sr-only">Your money: </span><span id="diceSum">$0</span></p>
-          <button class="icon-btn is-plain" id="diceHide" type="button" aria-label="Close the dice"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
+          <button class="icon-btn is-plain" id="diceHide" type="button" aria-label="Back to the planet"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
         </div>
         <!-- in four parts, each under its name: the last roll and the die (tap it to roll now); your luck, the rolls so
              far, the rarest you have, and the auto roll; lucky rolls to buy; and the collection, every car and part
@@ -1534,12 +1559,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
         <div class="dex" id="dex" role="group" aria-labelledby="dexTitle" aria-describedby="dexHow"></div>
       </div>
     </div>
-    <div class="window-pane" id="bagPane" tabindex="-1" role="region" aria-labelledby="bagTitle" aria-describedby="windowMoveNote" hidden>
+    <div class="window-pane" id="bagPane" tabindex="-1" role="region" aria-labelledby="bagTitle" hidden>
       <div class="settings glass" id="bagPanel">
         <div class="settings-head" id="bagHead">
           <h2 class="sheet-title" id="bagTitle">Bag</h2>
           <p class="sum"><span class="sr-only">Things in it: </span><span id="bagSum">0</span></p>
-          <button class="icon-btn is-plain" id="bagHide" type="button" aria-label="Close the bag"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
+          <button class="icon-btn is-plain" id="bagHide" type="button" aria-label="Back to the planet"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
         </div>
         <!-- everything the dice have given you, counted: the cars, then the tuning parts. Tap one for what it is and
              does, and the way to drive it or fit it -->
@@ -1557,11 +1582,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
         </ul>
       </div>
     </div>
-    <div class="window-pane" id="setPane" tabindex="-1" role="region" aria-labelledby="setTitle" aria-describedby="windowMoveNote" hidden>
+    <div class="window-pane" id="setPane" tabindex="-1" role="region" aria-labelledby="setTitle" hidden>
       <div class="settings glass" id="setPanel">
         <div class="settings-head" id="setHead">
           <h2 class="sheet-title" id="setTitle">Settings</h2>
-          <button class="icon-btn is-plain" id="setHide" type="button" aria-label="Close the settings"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
+          <button class="icon-btn is-plain" id="setHide" type="button" aria-label="Back to the planet"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
         </div>
         <ul class="rows is-settings" id="setView">
           <li>
@@ -1588,25 +1613,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
         </ul>
       </div>
     </div>
-    <span class="sr-only" id="windowMoveNote">Alt and an arrow key moves this window to another place.</span>
-    <!-- the bar: back to the planet, the four windows (pressed: open; a dot: something new in it), and how they are laid out -->
+    <!-- the bar: back to the planet, then a tab for each window, its sign and its name (inked: the one shown; a red dot:
+         something new in it) -->
     <div class="dock glass" id="dock" role="group" aria-label="Windows">
-      <button class="dock-btn" id="dockBack" type="button" aria-label="Back to the planet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.8 3.5L5.3 8l4.5 4.5"/></svg></button>
+      <button class="dock-btn is-back" id="dockBack" type="button" aria-label="Back to the planet"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.8 3.5L5.3 8l4.5 4.5"/></svg></button>
       <i class="dock-rule" aria-hidden="true"></i>
-      <button class="dock-btn" id="shopDock" type="button" aria-pressed="false" aria-controls="shopPane" aria-label="Shop"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h5.3l6.7 6.7-5.3 5.3L2 7.3z"/><circle cx="5.1" cy="5.1" r="1"/></svg><i class="dot" id="shopDockDot" aria-hidden="true" hidden></i></button>
-      <button class="dock-btn" id="diceDock" type="button" aria-pressed="false" aria-controls="dicePane" aria-label="Dice"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.8"/><g fill="currentColor" stroke="none"><circle cx="5.6" cy="5.6" r="1.1"/><circle cx="10.4" cy="5.6" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="5.6" cy="10.4" r="1.1"/><circle cx="10.4" cy="10.4" r="1.1"/></g></svg><i class="dot" id="diceDockDot" aria-hidden="true" hidden></i></button>
-      <button class="dock-btn" id="bagDock" type="button" aria-pressed="false" aria-controls="bagPane" aria-label="Bag"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 5.5h9.6l.9 8.3H2.3z"/><path d="M5.6 5.5v-.9a2.4 2.4 0 0 1 4.8 0v.9"/></svg><i class="dot" id="bagDockDot" aria-hidden="true" hidden></i></button>
-      <button class="dock-btn" id="setDock" type="button" aria-pressed="false" aria-controls="setPane" aria-label="Settings"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5H4M7 4.5h6.5M2.5 8H9M12 8h1.5M2.5 11.5h3M8.5 11.5h5"/><circle cx="5.5" cy="4.5" r="1.5"/><circle cx="10.5" cy="8" r="1.5"/><circle cx="7" cy="11.5" r="1.5"/></svg><i class="dot" id="setDockDot" aria-hidden="true" hidden></i></button>
-      <i class="dock-rule" aria-hidden="true"></i>
-      <button class="dock-btn" id="dockLayout" type="button" aria-label="Layout: tidy by itself" data-layout="auto">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.4"/>
-          <path class="is-auto" d="M8 5l.8 2.2L11 8l-2.2.8L8 11l-.8-2.2L5 8l2.2-.8z" fill="currentColor" stroke="none"/>
-          <path class="is-rows" d="M2.2 8h11.6"/>
-          <path class="is-split" d="M8 2.2v11.6"/>
-          <path class="is-focus" d="M2.2 9h11.6M8 9v4.8"/>
-        </svg>
-      </button>
+      <button class="dock-btn" id="shopDock" type="button" aria-pressed="false" aria-controls="shopPane"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h5.3l6.7 6.7-5.3 5.3L2 7.3z"/><circle cx="5.1" cy="5.1" r="1"/></svg><span class="dock-name">Shop</span><i class="dot" id="shopDockDot" aria-hidden="true" hidden></i></button>
+      <button class="dock-btn" id="diceDock" type="button" aria-pressed="false" aria-controls="dicePane"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2.8"/><g fill="currentColor" stroke="none"><circle cx="5.6" cy="5.6" r="1.1"/><circle cx="10.4" cy="5.6" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="5.6" cy="10.4" r="1.1"/><circle cx="10.4" cy="10.4" r="1.1"/></g></svg><span class="dock-name">Dice</span></button>
+      <button class="dock-btn" id="bagDock" type="button" aria-pressed="false" aria-controls="bagPane"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 5.5h9.6l.9 8.3H2.3z"/><path d="M5.6 5.5v-.9a2.4 2.4 0 0 1 4.8 0v.9"/></svg><span class="dock-name">Bag</span><i class="dot" id="bagDockDot" aria-hidden="true" hidden></i></button>
+      <button class="dock-btn" id="setDock" type="button" aria-pressed="false" aria-controls="setPane"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5H4M7 4.5h6.5M2.5 8H9M12 8h1.5M2.5 11.5h3M8.5 11.5h5"/><circle cx="5.5" cy="4.5" r="1.5"/><circle cx="10.5" cy="8" r="1.5"/><circle cx="7" cy="11.5" r="1.5"/></svg><span class="dock-name">Settings</span></button>
     </div>
   </div></div>
 </section>
@@ -1617,7 +1632,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
      the parts you have for it in a row to tap. Back: the arrow, Escape, or swipe it away -->
 <section class="garage" id="garage" aria-labelledby="garageTitle" inert>
   <header class="garage-top">
-    <h2 class="sheet-title garage-title" id="garageTitle">Garage</h2>
+    <h2 class="sheet-title garage-title" id="garageTitle">Tuning</h2>
     <button class="icon-btn" id="garageBack" type="button" aria-label="Back to the planet"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
   </header>
   <div class="garage-car">
@@ -1699,8 +1714,10 @@ const BRIDGE_RAMP = 16;  // samples of road that climb onto a bridge, and come d
 const TUNNEL = { cut: 14, dip: 0.03, hill: 0.11 };   // a tunnel: samples of open cutting at each end, how far the road sinks, how high the hill over it stands
 // Where the road crosses itself, one way goes over the other on a bridge: its deck stands `clear` over the road below
 // (scene units) and spans that road's width and `margin` (planet radii) more, with `ramp` samples of road up to it and
-// down from it. Nothing else (a tunnel, a canyon) comes within `keep` samples of a crossing, on either way.
-const OVER = { clear: 0.065, margin: 0.06, ramp: 20, keep: 44 };
+// down from it. Nothing else (a tunnel, a canyon) comes within `keep` samples of a crossing, on either way. Over a road
+// that is up on a deck already (higher than `deck`), the ramps are longer by as much as the deck stands higher. Where
+// two bridges' ramps meet, the road between them is rounded over `round` samples (levelBetween).
+const OVER = { clear: 0.065, margin: 0.06, ramp: 20, keep: 44, deck: 0.008, round: 8 };
 // A canyon in Japan's mountains, for drifting between rock walls: how likely each block of two pieces is to have one,
 // how long it runs (samples), over the bendiest stretch of dry road there with land on both sides; its walls' inner
 // face and their top edge (from the road's middle, planet radii), how high the land stands over them (scene units),
@@ -1957,9 +1974,9 @@ const SHOP = {
   perKm: 100, levels: 8, top: 0.95, most: 999e12,   // most: as much money as it keeps ($999T, the last figure it can write)
   start: 100000,                  // while the game is tested: money given once to every player, new or not (0 for the real game)
   parts: {
-    faster: { name: 'Faster rolls', note: 'Rolls come 12% sooner.', cost: 150, grow: 1.9, step: 0.88 },
-    more: { name: 'More rolls', note: 'One more roll at once.', cost: 500, grow: 3, levels: 4 },
-    luck: { name: 'Luck', note: '+0.5 luck on every roll.', cost: 300, grow: 2.1, step: 0.5 }
+    faster: { name: 'Faster rolls', note: 'Your dice roll by themselves more often.', cost: 150, grow: 1.9, step: 0.88 },
+    more: { name: 'More rolls', note: 'Each roll lands on more things at once.', cost: 500, grow: 3, levels: 4 },
+    luck: { name: 'Luck', note: 'Rare cars and parts come up more often.', cost: 300, grow: 2.1, step: 0.5 }
   }
 };
 // The dice. A die rolls by itself every `every` seconds (or at a tap, as often), showing its spin for `spin` of them,
@@ -2157,6 +2174,28 @@ const make = (tag, cls, text) => {
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// The screen's edges. In the Android app the page fills the whole screen, under the notch and the hidden bars, and the
+// keyboard never makes it smaller: the app says (grandEarthEdges, and GrandEarthApp.edges() as the page starts) how far
+// in from each edge to keep the buttons, how round the screen's bottom corners are and how tall the keyboard is, in CSS
+// px, and the style takes them (--app-*). On the web, where the browser can, the keyboard is laid over the page the same
+// way and the browser says how tall it is.
+const IN_APP = /GrandEarthApp/.test(navigator.userAgent);
+window.grandEarthEdges = (o) => {
+  const s = document.documentElement.style;
+  for (const k of ['top', 'right', 'bottom', 'left', 'corner', 'kb']) {
+    const v = Number(o && o[k]);
+    s.setProperty('--app-' + k, (Number.isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : 0) + 'px');
+  }
+};
+if (window.GrandEarthApp && typeof window.GrandEarthApp.edges === 'function') {
+  try { window.grandEarthEdges(JSON.parse(window.GrandEarthApp.edges())); } catch (e) {}
+} else if (!IN_APP && window.top === window && navigator.virtualKeyboard) {
+  try {
+    navigator.virtualKeyboard.overlaysContent = true;
+    navigator.virtualKeyboard.addEventListener('geometrychange', (e) => document.documentElement.style.setProperty('--app-kb', Math.round(e.target.boundingRect.height) + 'px'));
+  } catch (e) {}
+}
 
 const store = {
   get(key, fallback) {
@@ -3489,20 +3528,59 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     for (let d = -50; d <= 50; d++) if (nearStart(wrap(x + d))) return false;
     return true;
   }));
+  // Where bridges follow one another on the road with their ramps meeting, it stays up between their decks: each sample
+  // of a run of bridge (on) is raised to the lower of the highest before it and the highest after it in that run, and
+  // the corners of what was filled are rounded off, so the road neither dips into a V nor kinks onto a ramp. A run of
+  // one bridge alone (up, level, down) is left as it is.
+  const levelBetween = (E, on) => {
+    let s0 = 0;
+    while (s0 < M && on[s0]) s0++;
+    if (s0 === M) return;
+    for (let j = 0; j < M;) {
+      const a = wrap(s0 + j);
+      if (!on[a]) { j++; continue; }
+      let n = 0;
+      while (n < M && on[wrap(a + n)]) n++;
+      const before = new Float32Array(n), after = new Float32Array(n);
+      for (let k = 0, m = 0; k < n; k++) before[k] = m = Math.max(m, E[wrap(a + k)]);
+      for (let k = n - 1, m = 0; k >= 0; k--) after[k] = m = Math.max(m, E[wrap(a + k)]);
+      let lo = -1, hi = -1;
+      for (let k = 0; k < n; k++) {
+        const i = wrap(a + k), up = Math.min(before[k], after[k]);
+        if (up > E[i] + 1e-5) { E[i] = up; if (lo < 0) lo = k; hi = k; }
+      }
+      if (lo >= 0) {                               // rounded: a few passes of a short average over it and its edges
+        const from = Math.max(1, lo - OVER.round), to = Math.min(n - 2, hi + OVER.round), was = new Float32Array(to - from + 3);
+        for (let pass = 0; pass < OVER.round; pass++) {
+          for (let k = from - 1; k <= to + 1; k++) was[k - from + 1] = E[wrap(a + k)];
+          for (let k = from; k <= to; k++) E[wrap(a + k)] = Math.max(0, (was[k - from] + 2 * was[k - from + 1] + was[k - from + 2]) / 4);
+        }
+      }
+      j += n;
+    }
+  };
   const masks = (st) => {
     const E = new Float32Array(M), bank = new Float32Array(M).fill(1), tun = new Float32Array(M), hill = new Float32Array(M), gorge = new Float32Array(M);
+    const on = new Uint8Array(M);                  // the road on a bridge or its ramps (on its walls, or its deck)
     for (const cell of st.cells) {
       if (!cell) continue;
       for (const br of cell.bridges) {             // a ramp up from the land, a level deck over the water (or the road), a ramp down
         const ramp = br.ramp || BRIDGE_RAMP, total = br.n + ramp * 2, top = br.over ? br.top : deckTop(br.len);
-        for (let j = 0; j <= total; j++) { const i = wrap(br.a - ramp + j); E[i] = Math.max(E[i], top * smooth(0, ramp, j) * smooth(0, ramp, total - j)); }
+        for (let j = 0; j <= total; j++) { const i = wrap(br.a - ramp + j); E[i] = Math.max(E[i], top * smooth(0, ramp, j) * smooth(0, ramp, total - j)); if (j > 0 && j < total) on[i] = 1; }
         if (!br.over) for (let j = -3; j < br.n + 3; j++) { const i = wrap(br.a + j); bank[i] = Math.min(bank[i], 1 - smooth(0, 3, Math.min(j + 3, br.n + 2 - j))); }
       }
+    }
+    // Two bridges whose ramps meet (an overpass beside a bridge over water) are one run of bridge: the road stays up
+    // between their decks, as high as the lower of them, instead of dipping down into a V and up again. Only where the
+    // road stands on one of them all the way between, so it is never left in the air over the land.
+    levelBetween(E, on);
+    for (const cell of st.cells) {
+      if (!cell) continue;
       if (cell.tunnel) {                           // the road sinks into a cutting, runs under a hill, and climbs out again
         const { a, n } = cell.tunnel, cut = TUNNEL.cut;
         for (let j = -cut - 8; j <= n + cut + 8; j++) {
-          const i = wrap(a + j);
-          E[i] = Math.min(E[i], -TUNNEL.dip * smooth(-cut, -2, j) * smooth(-cut, -2, n - j));
+          const i = wrap(a + j), sink = smooth(-cut, -2, j) * smooth(-cut, -2, n - j);
+          if (sink > 0) E[i] = Math.min(E[i], -TUNNEL.dip * sink);   // only in its cutting: a bridge's ramp just before it comes down whole, not cut off
           hill[i] = Math.max(hill[i], smooth(-cut - 8, -2, j) * smooth(-cut - 8, -2, n - j));
           if (j >= -4 && j <= n + 4) tun[i] = Math.max(tun[i], smooth(0, 4, Math.min(j + 4, n + 4 - j)));
         }
@@ -3566,18 +3644,26 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       for (const x of [i, j]) for (let d = -OVER.keep; d <= OVER.keep; d++) busy[wrap(x + d)] = 1;
       const span = (x, ds) => Math.ceil((2 * HW + OVER.margin) / sin / ds);
       const ways = [[j, i], [i, j]].map(([up, low]) => {
-        const n = span(up, st.ds[up]), from = wrap(up - (n >> 1) - OVER.ramp);
-        let bend = 0, plain = true;
-        for (let d = 0; d <= n + 2 * OVER.ramp; d++) { const x = wrap(from + d); bend = Math.max(bend, Math.abs(K[x])); if (nearStart(x)) plain = false; }
-        return { up, low, n, bend, plain };
+        const n = span(up, st.ds[up]);
+        let under = 0;                                 // the road below at its highest under the deck (it may be climbing a causeway)
+        for (let d = -(n >> 1) - 4; d <= (n >> 1) + 4; d++) under = Math.max(under, st.E[wrap(low + d)]);
+        const lay = (ramp) => {
+          const from = wrap(up - (n >> 1) - ramp);
+          let bend = 0, plain = true;
+          for (let d = 0; d <= n + 2 * ramp; d++) { const x = wrap(from + d); bend = Math.max(bend, Math.abs(K[x])); if (nearStart(x)) plain = false; }
+          return { up, low, n, bend, plain, ramp, top: under + OVER.clear };
+        };
+        // Over a road that is up on a bridge itself, the deck stands that much higher: its ramps are as much longer, so
+        // they climb no steeper than any other overpass's (shorter again only where the long ones would reach the grid).
+        let w = lay(under > OVER.deck ? Math.round(OVER.ramp * (under + OVER.clear) / OVER.clear) : OVER.ramp);
+        while (!w.plain && w.ramp > OVER.ramp) w = lay(Math.max(OVER.ramp, w.ramp - 4));
+        return w;
       }).filter((w) => w.plain).sort((x, y) => x.bend - y.bend);
       if (!ways.length) continue;
-      const { up, low, n } = ways[0], c = cellOf(st, up);
+      const { up, low, n, ramp, top } = ways[0], c = cellOf(st, up);
       if (!doing.has(c)) continue;
       const a = wrap(up - (n >> 1));
-      let under = 0;                                   // the road below at its highest under the deck (it may be climbing a causeway)
-      for (let d = -(n >> 1) - 4; d <= (n >> 1) + 4; d++) under = Math.max(under, st.E[wrap(low + d)]);
-      st.cells[c].bridges.push({ a, n, len: arcLen(st, a, n), over: true, ramp: OVER.ramp, up, under: low, top: under + OVER.clear });
+      st.cells[c].bridges.push({ a, n, len: arcLen(st, a, n), over: true, ramp, up, under: low, top });
     }
     masks(st);
     st.busy = busy;
@@ -5067,24 +5153,31 @@ function renderInfo() {
   showMoney();                   // a lap pays by this planet's road
 }
 // Your money, on the planet's card and in the shop: what there is, what a lap pays here, your last lap, and each
-// upgrade's level and price. A price you cannot pay yet is dimmed, and says how much is missing when tapped.
+// upgrade: its level, what it does now and what the next level gives, and one button to buy it (its price; how much
+// is missing while you save for it; or that it has every level).
 const purseSum = $('#purseSum'), purseRate = $('#purseRate'), shopDot = $('#shopDot'), shopOpen = $('#shopOpen');
 const shopRows = {};
-let shortTimer = 0, shortK = null;
-function makeShop() {            // the shop's rows, one for each upgrade: its picture, name, level and what it does, and its price to tap
+const oneDp = (x) => String(+x.toFixed(1));
+// What an upgrade does at level `l`, in a few words: the roll's wait, the rolls at once, the luck.
+const partNow = {
+  faster: (l) => 'A roll every ' + oneDp(DICE.every * Math.pow(SHOP.parts.faster.step, l)) + ' s',
+  more: (l) => (1 + l) + (l ? ' rolls at once' : ' roll at a time'),
+  luck: (l) => 'Luck ×' + oneDp(1 + SHOP.parts.luck.step * l)
+};
+function makeShop() {            // the shop's rows, one for each upgrade: its picture, its name and level, what it does, now and next, and its button
   for (const k in SHOP.parts) {
     const def = SHOP.parts[k], li = make('li'), art = make('img', 'part'), who = make('div', 'who'), name = make('strong', null, def.name);
-    const level = make('span', 'badge'), note = make('span', null, def.note), btn = make('button', 'chip-btn is-text');
+    const level = make('span', 'badge'), note = make('span', null, def.note), step = make('p', 'shop-step'), btn = make('button', 'chip-btn is-text');
     art.src = SHOP_ART[k]; art.alt = ''; art.width = art.height = 44; art.decoding = 'async';
-    note.id = 'shopNote-' + k;
+    step.id = 'shopStep-' + k;
     btn.type = 'button';
-    btn.setAttribute('aria-describedby', note.id);
+    btn.setAttribute('aria-describedby', step.id);
     btn.addEventListener('click', () => buyPart(k));
     name.append(level);
     who.append(name, note);
-    li.append(art, who, btn);
+    li.append(art, who, step, btn);
     $('#shopRows').append(li);
-    shopRows[k] = { level, note, btn };
+    shopRows[k] = { level, step, btn };
   }
 }
 function showMoney() {
@@ -5098,14 +5191,18 @@ function showMoney() {
   $('#shopRate').classList.toggle('is-empty', idle);
   $('#shopLap').textContent = lastLap && lastLap.key === runKey(planet) && !idle ? formatLeft(lastLap.secs) : '-:--.-';
   for (const k in shopRows) {
-    const row = shopRows[k], def = SHOP.parts[k], price = priceOf(k), short = price == null || money < price;
-    row.level.textContent = parts[k] + '/' + levelsOf(k);
-    row.btn.textContent = price == null ? 'Max' : formatCash(price);
+    const row = shopRows[k], def = SHOP.parts[k], l = parts[k], top = levelsOf(k), price = priceOf(k), short = price == null || money < price;
+    row.level.textContent = 'Level ' + l + ' of ' + top;
+    row.step.replaceChildren(make('span', null, 'Now'), make('b', null, partNow[k](l)));
+    if (price != null) row.step.append(make('span', null, 'Next'), make('b', null, partNow[k](l + 1)));
+    row.btn.textContent = price == null ? 'Every level bought' : short ? 'Need ' + formatCash(price - money) + ' more' : 'Buy for ' + formatCash(price);
+    row.btn.classList.toggle('is-buy', !short);
     if (short) row.btn.setAttribute('aria-disabled', 'true'); else row.btn.removeAttribute('aria-disabled');
-    row.btn.setAttribute('aria-label', def.name + ', level ' + parts[k] + ' of ' + levelsOf(k) + '. ' + (price == null ? 'It has every level.' : 'Next level for ' + formatCash(price) + (short ? ': you need ' + formatCash(price - money) + ' more.' : '.')));
+    row.btn.setAttribute('aria-label', row.btn.textContent + ': ' + (price == null ? def.name + '.' : 'level ' + (l + 1) + ' of ' + def.name + (short ? ' (' + formatCash(price) + ').' : '.')));   // its words first, as on the button
     if (!short) can = true;
   }
-  shopDot.hidden = !can;         // a dot on the Shop button: there is something you can pay for
+  shopDot.hidden = !can;         // a red dot on the Shop button, and on the Shop tab: there is something you can pay for
+  $('#shopDockDot').hidden = !can;
   shopOpen.setAttribute('aria-label', can ? 'Shop. You can pay for an upgrade.' : 'Shop');
   showDice();                    // and the dice's window: the money, and the lucky rolls you can pay for
 }
@@ -5123,15 +5220,8 @@ function onLap(secs) {           // your car has driven a whole lap on the first
 function buyPart(k) {
   const def = SHOP.parts[k], price = priceOf(k);
   if (price == null) return;
-  if (money < price) {           // short of it: the upgrade's line says how much is missing, for a moment (a message up on the planet's screen would be out of sight here)
-    const need = formatCash(price - money), note = shopRows[k].note;
-    shortNote();
-    note.style.minHeight = note.offsetHeight + 'px';   // the row keeps its height as the words change
-    note.textContent = 'You need ' + need + ' more.';
-    note.classList.add('is-short');
-    shortK = k;
-    shortTimer = setTimeout(shortNote, 1800);
-    live.textContent = 'You need ' + need + ' more for the next level of ' + def.name + '.';
+  if (money < price) {           // short of it: the button already says how much is missing; a low blip, and the same words read out
+    live.textContent = 'You need ' + formatCash(price - money) + ' more for the next level of ' + def.name + '.';
     blip(300, 0.08);
     return;
   }
@@ -5141,18 +5231,9 @@ function buyPart(k) {
   store.set('parts', parts);
   showMoney();
   if (k === 'faster') { rollReady = Math.min(rollReady, performance.now() + (rollEvery() - rollSpin()) * 1000); ringFill(); }   // the next roll comes sooner
-  live.textContent = def.name + ' is now level ' + parts[k] + ' of ' + levelsOf(k) + '. ' + def.note;
+  live.textContent = def.name + ' is now level ' + parts[k] + ' of ' + levelsOf(k) + '. ' + partNow[k](parts[k]) + '.';
   blip(660, 0.07);
   setTimeout(() => tone(990, 0.12, 0.05), 90);
-}
-function shortNote() {           // the upgrade's own words back, after how much was missing
-  clearTimeout(shortTimer);
-  if (shortK == null) return;
-  const note = shopRows[shortK].note;
-  note.textContent = SHOP.parts[shortK].note;
-  note.classList.remove('is-short');
-  note.style.minHeight = '';
-  shortK = null;
 }
 // Another tab of the game paid or bought: take its money and upgrades, so neither tab undoes the other's.
 addEventListener('storage', (e) => {
@@ -5357,7 +5438,7 @@ const ROLL = {
   pips: [[3], [0, 6], [0, 3, 6], [0, 1, 5, 6], [0, 1, 3, 5, 6], [0, 1, 2, 4, 5, 6]]
 };
 const packRows = [], dexCells = {}, dexTiers = [];
-let rollState = 'idle', rollReady = 0, revealUntil = 0, lastRoll = null, flickTimer = 0, revealTimer = 0, packShortTimer = 0, packShortI = -1;
+let rollState = 'idle', rollReady = 0, revealUntil = 0, lastRoll = null, flickTimer = 0, revealTimer = 0;
 let reelCells = [], landTimers = [];
 
 const oddsText = (n) => '1 in ' + n.toLocaleString('en-US');
@@ -5500,9 +5581,10 @@ function showDice() {
     const row = packRows[i], short = money < p.cost;
     row.left.textContent = dice.packs[i] ? dice.packs[i] + ' left' : '';
     row.left.hidden = !dice.packs[i];
-    row.btn.textContent = formatCash(p.cost);
+    row.btn.textContent = short ? 'Need ' + formatCash(p.cost - money) + ' more' : 'Buy for ' + formatCash(p.cost);   // as the shop's upgrades say it
+    row.btn.classList.toggle('is-buy', !short);
     if (short) row.btn.setAttribute('aria-disabled', 'true'); else row.btn.removeAttribute('aria-disabled');
-    row.btn.setAttribute('aria-label', p.rolls + ' rolls at ' + p.luck + ' times the luck, for ' + formatCash(p.cost) + (short ? ': you need ' + formatCash(p.cost - money) + ' more.' : '.') + (dice.packs[i] ? ' You have ' + dice.packs[i] + ' left.' : '') + (i === b ? ' The next roll uses one.' : ''));
+    row.btn.setAttribute('aria-label', row.btn.textContent + ': ' + p.rolls + ' rolls at ' + p.luck + ' times the luck' + (short ? ' (' + formatCash(p.cost) + ').' : '.') + (dice.packs[i] ? ' You have ' + dice.packs[i] + ' left.' : '') + (i === b ? ' The next roll uses one.' : ''));   // its words first, as on the button
   });
   let found = 0;
   for (const it of DICE.items) {
@@ -5643,7 +5725,7 @@ function land(got, luck, lucky, tapped, step = 0, pack = -1) {
   // said aloud for a roll you tapped, and for Rare and up; the rolls that come by themselves every 3 s stay quiet
   const fitted = it.slot === 'car' ? carNow() : fitOf(it.slot), better = !fitted || it.n > fitted.n;
   if (tapped || t >= 2) live.textContent = 'Rolled ' + it.name + ', ' + chanceSay(it.n) + ', ' + tierName(it).toLowerCase() + (got.length > 1 ? ', the best of ' + got.length : '') + '. It is in your bag.'
-    + (better ? (it.slot === 'car' ? ' Drive it from the garage.' : ' Fit it in the garage: ' + effectText(it).toLowerCase() + '.') : '');
+    + (better ? (it.slot === 'car' ? ' Drive it from Tuning.' : ' Fit it in Tuning: ' + effectText(it).toLowerCase() + '.') : '');
 }
 // A rare roll, big over everything with no box: a flash, the thing itself slamming down into its tier's light, in 3D,
 // to turn with a finger (its picture where there is no 3D), its words rising in, with a rising chime: the rarer, the
@@ -5692,16 +5774,9 @@ function onNitro(secs) {           // the view: a burst of the dice's nitro has 
   setTimeout(() => tone(360, 0.12, 0.02), 90);
 }
 function buyPack(i) {
-  const p = DICE.packs[i], row = packRows[i];
-  if (money < p.cost) {            // short of it: the pack's line says how much is missing, for a moment
-    const need = formatCash(p.cost - money);
-    packShort();
-    row.note.style.minHeight = row.note.offsetHeight + 'px';
-    row.note.textContent = 'You need ' + need + ' more.';
-    row.note.classList.add('is-short');
-    packShortI = i;
-    packShortTimer = setTimeout(packShort, 1800);
-    live.textContent = 'You need ' + need + ' more for these lucky rolls.';
+  const p = DICE.packs[i];
+  if (money < p.cost) {            // short of it: the button already says how much is missing; a low blip, and the same words read out
+    live.textContent = 'You need ' + formatCash(p.cost - money) + ' more for these lucky rolls.';
     blip(300, 0.08);
     return;
   }
@@ -5713,15 +5788,6 @@ function buyPack(i) {
   live.textContent = p.rolls + ' rolls at ' + p.luck + ' times the luck. The luckiest you have go first.';
   blip(660, 0.07);
   setTimeout(() => tone(1175, 0.12, 0.05), 90);
-}
-function packShort() {
-  clearTimeout(packShortTimer);
-  if (packShortI < 0) return;
-  const note = packRows[packShortI].note;
-  note.textContent = packNote(DICE.packs[packShortI]);
-  note.classList.remove('is-short');
-  note.style.minHeight = '';
-  packShortI = -1;
 }
 // Another tab rolled or bought: take what it kept.
 addEventListener('storage', (e) => {
@@ -5735,7 +5801,8 @@ addEventListener('storage', (e) => {
    each its picture alone (no box round it, its tier's dot at its foot) and, on its corner, how many there are. Tap one
    and the row at the window's foot says what it is (its name) and does, with the way to drive it (a car) or fit it to
    the car you drive (a part; a fitted one comes off again). The Bag button on the planet's
-   card shows how many things there are, and jumps as a roll lands in it.
+   card jumps as a roll lands in it, and has a red dot while there is something new in the bag you have not looked at
+   (a car or a part you did not have before; one more of what you had is not news).
    The garage is a screen of its own, on the planet's left: a white room with the car you drive in it, in 3D (the
    view's showroom), big, to drag round and look at from any side. Over it its name, what kind of car it is, how rare
    (its tier and its chance, in per cent) and what a lap pays, and which of your cars it is (3 / 12); the arrows to
@@ -5745,9 +5812,9 @@ addEventListener('storage', (e) => {
    lifts off and turns to glass for the engine, the turbo and the nitro; the car goes up on the lift and the wheels
    come out for the tyres), and the row under shows the parts you have for it: point at one and the bars show what it
    would do, tap it and it is swapped in, in front of you. A part is on one car at a time: one with no spare in the
-   bag comes off the car that has it. Fit the best does every slot at once. A dot on the Garage button: the bag has
+   bag comes off the car that has it. Fit the best does every slot at once. A red dot on the Tuning button: the bag has
    something rarer than what is fitted. */
-const bagNum = $('#bagNum'), bagOpen = $('#bagOpen'), garageOpen = $('#garageOpen'), bagPick = $('#bagPick'), bagPickGo = $('#bagPickGo');
+const bagDot = $('#bagDot'), bagOpen = $('#bagOpen'), garageOpen = $('#garageOpen'), bagPick = $('#bagPick'), bagPickGo = $('#bagPickGo');
 const bayView = $('#bayView'), tray = $('#tray'), trayList = $('#trayList'), slotRow = $('#slotRow'), fitBestBtn = $('#fitBest');
 const carPrev = $('#carPrev'), carNext = $('#carNext'), bayNameBox = $('#bayNameBox');
 const slotBtns = {}, statBars = {};
@@ -5819,13 +5886,19 @@ function tileOf(it, o = {}) {
   return li;
 }
 const usedBy = (it) => (it.slot === 'car' ? (dice.car === it.id ? 'the car you drive' : '') : fittedOn(it.id).includes(dice.car) ? 'fitted to your car' : '');
+// How many different things the bag has, and how many it had when you last looked in it (kept): more now is the red dot
+const kinds = () => Object.keys(dice.found).filter((id) => dice.found[id] > 0).length;
+let bagSeen = Number(store.get('bagSeen', -1));
+if (!Number.isInteger(bagSeen) || bagSeen < 0) store.set('bagSeen', bagSeen = kinds());   // a save from before: nothing new yet
 function showBag(landed) {          // landed: the things a roll has just put in (the Bag button jumps)
-  const n = bagCount();
-  bagNum.textContent = n ? n.toLocaleString('en-US') : '';
-  bagOpen.setAttribute('aria-label', 'Bag' + (n ? ': ' + n + (n === 1 ? ' thing.' : ' things.') : ''));
+  const n = bagCount(), k = kinds();
+  if (bagOn && document.getElementById('frame').classList.contains('is-away') && k !== bagSeen) store.set('bagSeen', bagSeen = k);   // looking at it: seen
+  const news = Math.max(0, k - bagSeen);
+  bagDot.hidden = $('#bagDockDot').hidden = !news;   // a red dot on the Bag button and on its tab: something new in it
+  bagOpen.setAttribute('aria-label', 'Bag' + (n ? ': ' + n + (n === 1 ? ' thing' : ' things') : '') + (news ? ', ' + news + ' new.' : '.'));
   const better = betterParts().length > 0 || ownedCars().some((c) => c.n > carNow().n);
   $('#garageDot').hidden = !better;
-  garageOpen.setAttribute('aria-label', better ? 'Garage. The bag has something rarer than what you drive.' : 'Garage');
+  garageOpen.setAttribute('aria-label', better ? 'Tuning. The bag has something rarer than what you drive.' : 'Tuning');
   if (landed) { bagOpen.classList.remove('is-bumped'); void bagOpen.offsetWidth; bagOpen.classList.add('is-bumped'); }
   if (!bagMade || !bagOn) return;   // (the window fills in as it opens)
   $('#bagSum').textContent = n.toLocaleString('en-US');
@@ -14377,8 +14450,8 @@ paintBtn.addEventListener('click', () => {
   blip(600, 0.06);
 });
 
-// On the planet's card (a pill) the name shares its line with the money and the buttons; if it would not fit whole there, it is given a
-// line of its own (is-tight). Looked at again when the name or the money changes, or the screen's size.
+// On the planet's card the name shares its line with the money and the new-planet button; if it would not fit whole there, it is given
+// a line of its own (is-tight). Looked at again when the name or the money changes, or the screen's size.
 const infoEl = $('#info'), nameEl = $('#planetName');
 function fitPill() {
   if (scrambleTimer) return;                            // a new name still scrambling: fitted to it when it lands
@@ -14854,7 +14927,7 @@ function goGarage(on, from) {
   leftOn = on;
   stage.inert = on;
   garage.inert = !on;
-  if (on) { garageFrom = from || null; if (!ideaBar.hidden) openIdeas(false, false); garage.focus({ preventScroll: true }); live.textContent = 'The garage: your ' + carNow().name + '.'; }
+  if (on) { garageFrom = from || null; if (!ideaBar.hidden) openIdeas(false, false); garage.focus({ preventScroll: true }); live.textContent = 'Tuning: your ' + carNow().name + '.'; }
   else { (garageFrom && !garageFrom.hidden ? garageFrom : canvas).focus({ preventScroll: true }); garageFrom = null; }
   blip(on ? 560 : 520, 0.06);
 }
@@ -14878,195 +14951,68 @@ garage.addEventListener('pointercancel', (e) => { if (swipe && swipe.id === e.po
 garage.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.target.closest('.strip') && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); asideWheel(e.deltaX); } }, { passive: false });
 
 // ---------- the windows beside the planet: the shop, the dice, the bag and the settings ----------
-// Up to TILES.most of them are open at once, and they tile themselves: each has its own part of the screen beside the
-// planet, none over another. How they are laid out is one of LAYOUTS, picked on the bar (the dock) under them:
-//   auto   the script chooses: one over another while they fit so, each as tall as what it holds needs (what is left
-//          over goes to the ones that need more); four, or a screen wide enough: by the lines below;
-//   rows   one over another;
-//   split  side by side: two halves; three: one down the left, two on the right; four: quarters;
-//   focus  the first one big on top, the others side by side under it (on a phone, two to a row).
-// The windows get as much of the screen's width as they need (each has its own least width, `w`; side by side these add
-// up), from TILES.room of it up to all of it: the planet keeps the rest, and the view pans to it (--aside).
-// The dock opens and closes each window (opening a fifth closes the one used longest ago), goes back to the planet, and
-// picks the layout. A window held by its title follows the finger, and changes places with the one it is let go over;
-// Alt and an arrow key moves it a place. Closing the last one goes back to the planet. Which are open, in which order
-// and how laid out, is kept for next time.
-const winInner = $('#windowInner'), dock = $('#dock'), dockLayout = $('#dockLayout');
-const TILES = { most: 4, start: 6, room: 0.6, top: [0.56, 0.5], wide: 620 };   // start: px before a held window moves; top: the big one's share of the height (focus; with one row under it, with two); wide: px of screen from which auto lays windows side by side
-const LAYOUTS = { auto: 'tidy by itself', rows: 'one over another', split: 'side by side', focus: 'one big, the others under it' };
-const WINS = {                    // w: the least width it reads well at, h: the least height, px
-  shop: { name: 'Shop', the: 'the shop', w: 184, h: 156 },
-  dice: { name: 'Dice', the: 'the dice', w: 184, h: 156 },
-  bag: { name: 'Bag', the: 'the bag', w: 236, h: 196 },
-  set: { name: 'Settings', the: 'the settings', w: 184, h: 156 }
+// One at a time, so there is one thing to read: the bar (the dock) under it has a tab for each, with its sign and its
+// name, and the one shown is inked. A tap on another tab shows that one in its place; the arrow at the bar's start, the
+// cross on the window, a tap on the planet, a swipe back or Escape go back to the planet. The window gets as much of the
+// screen's width as it needs to read well (`w`, px), and at least TILES.room of it: the planet keeps the rest, and the
+// view pans to it (--aside). Which one was shown last is kept, and comes back next time.
+const winInner = $('#windowInner'), dock = $('#dock');
+const TILES = { room: 0.84 };
+const WINS = {                    // w: the least width it reads well at, px
+  shop: { name: 'Shop', the: 'the shop', w: 236 },
+  dice: { name: 'Dice', the: 'the dice', w: 236 },
+  bag: { name: 'Bag', the: 'the bag', w: 236 },
+  set: { name: 'Settings', the: 'the settings', w: 220 }
 };
-const WIN_LIST = Object.values(WINS);
-let winOrder = [], winLayout = 'auto', winTick = 0, grab = null, tileRaf = 0, asideShare = TILES.room, panUntil = 0;
-const openWins = () => winOrder.map((k) => WINS[k]);
-const keepWins = () => store.set('wins', { open: winOrder, layout: winLayout });
-// The open windows' places for a layout, as rows of columns: [[w, ...], ...] (rows: every window its own row).
-function tileRows(list, layout, W) {
-  const n = list.length;
-  if (layout === 'auto') layout = n < 2 ? 'rows' : W >= TILES.wide ? (n === 2 ? 'rows' : n === 3 ? 'focus' : 'split') : n === 4 ? 'split' : 'rows';
-  if (n < 2 || layout === 'rows') return { kind: 'rows', rows: list.map((w) => [w]) };
-  if (layout === 'focus') {        // on a phone the others go two to a row: three side by side are too narrow to read
-    const rest = list.slice(1), per = W >= TILES.wide ? rest.length : 2, rows = [[list[0]]];
-    for (let i = 0; i < rest.length; i += per) rows.push(rest.slice(i, i + per));
-    return { kind: 'focus', rows };
-  }
-  return n === 3 ? { kind: 'left', rows: [[list[0], list[1]], [list[0], list[2]]] } : { kind: 'split', rows: n === 2 ? [list] : [list.slice(0, 2), list.slice(2)] };
-}
-function layoutWins() {
+let winNow = null, tileRaf = 0, asideShare = TILES.room, panUntil = 0;
+function layoutWins() {          // the window shown: across the room beside the planet, over the bar
   tileRaf = 0;
-  const list = openWins(), W = frame.clientWidth, box = winInner.getBoundingClientRect();
-  if (!W || !box.width) return;
-  const cs = getComputedStyle(winInner), gap = parseFloat(cs.getPropertyValue('--win-gap')) || 8, edge = (W - box.width) / 2;
-  const plan = tileRows(list, winLayout, W);
-  // the share of the screen they need: the widest row of them, side by side
-  const need = Math.max(WINS.shop.w, ...plan.rows.map((r) => r.reduce((s, w) => s + w.w, 0) + gap * (r.length - 1)));
-  const share = clamp((need + edge * 2) / W, TILES.room, 1);
+  const W = frame.clientWidth, box = winInner.getBoundingClientRect();
+  if (!W || !box.width || !winNow) return;
+  const cs = getComputedStyle(winInner), gap = parseFloat(cs.getPropertyValue('--win-gap')) || 8, pad = W - box.width;
+  const share = clamp((winNow.w + pad) / W, TILES.room, 1);
   if (Math.abs(share - asideShare) > 1e-3) { asideShare = share; frame.style.setProperty('--aside', share.toFixed(4)); panUntil = performance.now() + 600; if (!panRaf) panRaf = requestAnimationFrame(followPan); }
-  const RW = share * W - edge * 2, RH = box.height - dock.offsetHeight - gap, x0 = box.width - RW;
-  const put = (w, x, y, ww, hh) => {
-    const st = w.pane.style;
-    st.setProperty('--tx', Math.round(x0 + x) + 'px'); st.setProperty('--ty', Math.round(y) + 'px');
-    st.setProperty('--tw', Math.round(ww) + 'px'); st.setProperty('--th', Math.round(hh) + 'px');
-    w.box = { x: x0 + x, y, w: ww, h: hh };
-  };
-  if (plan.kind === 'rows') {      // the one opened last as tall as what it holds needs, the others left at least their least; then each of them as tall as it needs, while there is room
-    const room = RH - gap * (list.length - 1), want = list.map((w) => w.panel.scrollHeight + 2), h = [];
-    const least = list.map((w, i) => Math.min(want[i], w.h)), lead = list.reduce((a, w, i) => ((w.lead || 0) > (list[a].lead || 0) ? i : a), 0);
-    h[lead] = Math.max(least[lead], Math.min(want[lead], room - least.reduce((sum, v, i) => (i === lead ? sum : sum + v), 0)));
-    let left = room - h[lead], n = list.length - 1;
-    for (const i of want.map((_, i) => i).filter((i) => i !== lead).sort((p, q) => want[p] - want[q])) { h[i] = Math.min(want[i], left / n); left -= h[i]; n--; }
-    if (left > 1) h[lead] = Math.min(want[lead], h[lead] + left);
-    let y = 0;
-    list.forEach((w, i) => { put(w, 0, y, RW, h[i]); y += h[i] + gap; });
-  } else if (plan.kind === 'left') {
-    const cw = (RW - gap) / 2, ch = (RH - gap) / 2;
-    put(list[0], 0, 0, cw, RH); put(list[1], cw + gap, 0, cw, ch); put(list[2], cw + gap, ch + gap, cw, ch);
-  } else {
-    const under = Math.max(1, plan.rows.length - 1), top = TILES.top[Math.min(under, 2) - 1], low = ((1 - top) * (RH - gap) - gap * (under - 1)) / under;
-    const hs = plan.rows.length < 2 ? [RH] : plan.kind === 'focus' ? [top * (RH - gap), ...Array(under).fill(low)] : [(RH - gap) / 2, (RH - gap) / 2];
-    let y = 0;
-    plan.rows.forEach((r, j) => {
-      const cw = (RW - gap * (r.length - 1)) / r.length;
-      r.forEach((w, i) => put(w, i * (cw + gap), y, cw, hs[j]));
-      y += hs[j] + gap;
-    });
-  }
+  const RW = share * W - pad, RH = box.height - dock.offsetHeight - gap, st = winNow.pane.style;
+  st.setProperty('--tx', Math.round(box.width - RW) + 'px'); st.setProperty('--ty', '0px');
+  st.setProperty('--tw', Math.round(RW) + 'px'); st.setProperty('--th', Math.round(RH) + 'px');
+  winNow.box = { x: box.width - RW, y: 0, w: RW, h: RH };
 }
 const tidy = () => { if (!tileRaf) tileRaf = requestAnimationFrame(layoutWins); };   // soon: after what changed has its size
-function showWin(w, on, focus) {  // open or close one; the rest make room
-  if (on === !!w.open) { if (on) { w.used = w.lead = ++winTick; tidy(); if (focus) w.pane.focus({ preventScroll: true }); } return; }   // (lead: opened or called last; it gets the room)
-  if (on && winOrder.length >= TILES.most) showWin(openWins().reduce((a, b) => (a.used < b.used ? a : b)), false, false);   // a fifth: the one used longest ago goes
-  w.open = on;
-  w.used = w.lead = ++winTick;
-  w.pane.hidden = !on;
-  w.btn.setAttribute('aria-pressed', String(on));
-  winOrder = on ? [...winOrder, w.key] : winOrder.filter((k) => k !== w.key);
-  if (on) { w.pane.classList.add('is-new'); requestAnimationFrame(() => requestAnimationFrame(() => w.pane.classList.remove('is-new'))); }
-  if (winShown[w.key]) winShown[w.key](on);
-  keepWins();
-  layoutWins();
-  if (focus) (on ? w.pane : w.btn).focus({ preventScroll: true });
-}
-function winFocus() {            // coming in: the window last used; with none open, the shop opens
-  if (!winOrder.length) showWin(WINS.shop, true, false);
-  openWins().reduce((a, b) => (a.used > b.used ? a : b)).pane.focus({ preventScroll: true });
-}
-function moveWin(w, to) {         // to another place among the open ones: the one there takes its place
-  const i = winOrder.indexOf(w.key);
-  if (to < 0 || to >= winOrder.length || to === i) return false;
-  const o = WINS[winOrder[to]];
-  winOrder[to] = w.key; winOrder[i] = o.key;
-  keepWins();
-  layoutWins();
-  live.textContent = w.name + ' and ' + o.name + ' changed places.';
-  return true;
-}
-function grabStart(e, w) {
-  if (grab || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('button')) return;
-  grab = { id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false, w, over: null };
-  e.currentTarget.setPointerCapture(e.pointerId);
-}
-function grabMove(e) {
-  if (!grab || grab.id !== e.pointerId) return;
-  const dx = e.clientX - grab.x0, dy = e.clientY - grab.y0, pane = grab.w.pane;
-  if (!grab.on) {
-    if (Math.hypot(dx, dy) < TILES.start) return;
-    grab.on = true;
-    pane.classList.add('is-grabbed');
+function showWin(w, focus) {      // shows it in the place of the one shown before
+  if (w !== winNow) {
+    const was = winNow;
+    winNow = w;
+    if (was) { was.pane.hidden = true; was.btn.setAttribute('aria-pressed', 'false'); if (winShown[was.key]) winShown[was.key](false); }
+    w.pane.hidden = false;
+    w.btn.setAttribute('aria-pressed', 'true');
+    w.pane.classList.add('is-new'); requestAnimationFrame(() => requestAnimationFrame(() => w.pane.classList.remove('is-new')));
+    if (winShown[w.key]) winShown[w.key](true);
+    store.set('win', w.key);
+    layoutWins();
   }
-  pane.style.setProperty('--dx', dx + 'px');
-  pane.style.setProperty('--dy', dy + 'px');
-  // the window under the finger: where it would go
-  const box = winInner.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
-  const over = openWins().find((o) => o !== grab.w && x >= o.box.x && x <= o.box.x + o.box.w && y >= o.box.y && y <= o.box.y + o.box.h) || null;
-  if (over !== grab.over) { if (grab.over) grab.over.pane.classList.remove('is-drop'); if (over) over.pane.classList.add('is-drop'); grab.over = over; }
+  if (focus) w.pane.focus({ preventScroll: true });
 }
-function grabEnd(e, cancel) {
-  if (!grab || grab.id !== e.pointerId) return;
-  const g = grab;
-  grab = null;
-  if (!g.on) return;
-  g.w.pane.classList.remove('is-grabbed');
-  g.w.pane.style.setProperty('--dx', '0px'); g.w.pane.style.setProperty('--dy', '0px');
-  if (g.over) g.over.pane.classList.remove('is-drop');
-  if (!cancel && g.over && moveWin(g.w, winOrder.indexOf(g.over.key))) blip(560, 0.04);
-}
+function winFocus() { showWin(winNow || WINS.shop, true); if (winNow === WINS.bag) showBag(); }   // coming in: the one shown last (the bag: what is new in it is seen now)
 for (const k in WINS) {
   const w = WINS[k];
-  Object.assign(w, { key: k, open: false, used: 0, box: { x: 0, y: 0, w: 0, h: 0 }, pane: $('#' + k + 'Pane'), panel: $('#' + k + 'Panel'), hide: $('#' + k + 'Hide'), head: $('#' + k + 'Head'), btn: $('#' + k + 'Dock') });
-  w.hide.addEventListener('click', () => {
-    showWin(w, false, true);
-    blip(480, 0.05);
-    if (!winOrder.length && away) goAside(false);   // the last one: back to the planet
-  });
+  Object.assign(w, { key: k, box: { x: 0, y: 0, w: 0, h: 0 }, pane: $('#' + k + 'Pane'), panel: $('#' + k + 'Panel'), hide: $('#' + k + 'Hide'), btn: $('#' + k + 'Dock') });
+  w.hide.addEventListener('click', () => { blip(480, 0.05); goAside(false); });   // the cross: back to the planet
   w.btn.addEventListener('click', () => {
-    showWin(w, !w.open, !w.open);
-    blip(w.open ? 620 : 480, 0.05);
-    live.textContent = w.name + (w.open ? ' is open.' : ' is closed.');
+    if (w === winNow) { w.pane.focus({ preventScroll: true }); return; }
+    showWin(w, true);
+    if (w === WINS.bag) showBag();
+    blip(620, 0.05);
+    live.textContent = w.name + '.';
   });
-  w.head.addEventListener('pointerdown', (e) => grabStart(e, w));
-  w.head.addEventListener('pointermove', grabMove);
-  w.head.addEventListener('pointerup', (e) => grabEnd(e, false));
-  w.head.addEventListener('pointercancel', (e) => grabEnd(e, true));
-  w.pane.addEventListener('keydown', (e) => {
-    const step = e.altKey && { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    if (moveWin(w, winOrder.indexOf(k) + step)) w.pane.focus({ preventScroll: true });
-  });
-  w.pane.addEventListener('pointerdown', () => { w.used = ++winTick; });
-  w.pane.addEventListener('focusin', () => { w.used = ++winTick; });
 }
-{                                 // as kept: which are open, in their order, and the layout (the first time: the shop)
-  const kept = store.get('wins', null);
-  const open = kept && Array.isArray(kept.open) ? [...new Set(kept.open)].filter((k) => Object.hasOwn(WINS, k)).slice(0, TILES.most) : ['shop'];
-  if (kept && Object.hasOwn(LAYOUTS, kept.layout)) winLayout = kept.layout;
-  for (const k of open) showWin(WINS[k], true, false);
-}
-function setLayout(l, tell) {
-  winLayout = l;
-  dockLayout.dataset.layout = l;
-  dockLayout.setAttribute('aria-label', 'Layout: ' + LAYOUTS[l] + '. Change it');
-  if (!tell) return;
-  keepWins();
-  layoutWins();
-  live.textContent = 'Layout: ' + LAYOUTS[l] + '.';
-  blip(600, 0.05);
-}
-setLayout(winLayout, false);
-dockLayout.addEventListener('click', () => { const ks = Object.keys(LAYOUTS); setLayout(ks[(ks.indexOf(winLayout) + 1) % ks.length], true); });
+showWin(WINS[store.get('win', 'shop')] || WINS.shop, false);   // as kept (the first time: the shop)
 $('#dockBack').addEventListener('click', () => goAside(false));
-// what a window holds changes its size, and so the others' places: tidy again
+// what the window holds changes its size: lay it out again
 if ('ResizeObserver' in window) new ResizeObserver(tidy).observe(winInner);
-new MutationObserver(tidy).observe(winInner, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 layoutWins();
 for (const [btn, w] of [[shopOpen, WINS.shop], [diceOpen, WINS.dice], [$('#bagOpen'), WINS.bag]]) btn.addEventListener('click', () => {
   if (!canAside()) { if (building || drawingOn) say(building ? 'The AI is still building this planet. One moment.' : 'Finish your road first.'); return; }
-  showWin(w, true, false);
+  showWin(w, false);
   goAside(true, btn);
   w.pane.focus({ preventScroll: true });
 });
@@ -15522,7 +15468,7 @@ document.addEventListener('keyup', (e) => {
 
 if ('debug' in DEV) window.pebble = { view, planet: () => planet, shop: { state: () => ({ money, parts: Object.assign({}, parts), pay: lapPay(), tune: tuneOf(), lastLap }), give(n) { money = Math.max(0, money + n); store.set('money', money); showMoney(); }, lap: onLap },
   dice: { state: () => ({ rolls: dice.rolls, found: Object.assign({}, dice.found), packs: dice.packs.slice(), auto: dice.auto, luck: luckNow(), car: dice.car, fit: JSON.parse(JSON.stringify(dice.fit)), fitted: Object.fromEntries(PART_SLOTS.map((k) => [k, (fitOf(k) || {}).id || null])), last: lastRoll, state: rollState, pay: lapPay(), tune: tuneOf(), every: rollEvery(), spin: rollSpin(), many: rollsAtOnce() }),
-    land: (...ids) => land(ids.map((id) => DICE_ITEM[id]).sort((x, y) => x.n - y.n), 1, false), fit: (slot, id) => swapPart(slot, id), drive: takeCar, best: fitBest, open: (k, on = true) => (k === 'garage' ? goGarage(on) : showWin(WINS[k], on, false)), layout: (l) => setLayout(l, true), tiles: () => openWins().map((w) => ({ key: w.key, ...w.box })), aside: () => asideShare, slot: (s) => openSlot(s, false), roll: () => startRoll(true), ready() { rollReady = revealUntil = 0; }, buy: buyPack, odds: (id) => (DICE_ITEM[id] || {}).n } };
+    land: (...ids) => land(ids.map((id) => DICE_ITEM[id]).sort((x, y) => x.n - y.n), 1, false), fit: (slot, id) => swapPart(slot, id), drive: takeCar, best: fitBest, open: (k, on = true) => (k === 'garage' ? goGarage(on) : on ? (showWin(WINS[k], false), goAside(true)) : goAside(false)), tiles: () => (winNow ? [{ key: winNow.key, ...winNow.box }] : []), aside: () => asideShare, slot: (s) => openSlot(s, false), roll: () => startRoll(true), ready() { rollReady = revealUntil = 0; }, buy: buyPack, odds: (id) => (DICE_ITEM[id] || {}).n } };
 })();
 </script>
 <script>

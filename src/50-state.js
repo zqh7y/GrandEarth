@@ -158,24 +158,31 @@ function renderInfo() {
   showMoney();                   // a lap pays by this planet's road
 }
 // Your money, on the planet's card and in the shop: what there is, what a lap pays here, your last lap, and each
-// upgrade's level and price. A price you cannot pay yet is dimmed, and says how much is missing when tapped.
+// upgrade: its level, what it does now and what the next level gives, and one button to buy it (its price; how much
+// is missing while you save for it; or that it has every level).
 const purseSum = $('#purseSum'), purseRate = $('#purseRate'), shopDot = $('#shopDot'), shopOpen = $('#shopOpen');
 const shopRows = {};
-let shortTimer = 0, shortK = null;
-function makeShop() {            // the shop's rows, one for each upgrade: its picture, name, level and what it does, and its price to tap
+const oneDp = (x) => String(+x.toFixed(1));
+// What an upgrade does at level `l`, in a few words: the roll's wait, the rolls at once, the luck.
+const partNow = {
+  faster: (l) => 'A roll every ' + oneDp(DICE.every * Math.pow(SHOP.parts.faster.step, l)) + ' s',
+  more: (l) => (1 + l) + (l ? ' rolls at once' : ' roll at a time'),
+  luck: (l) => 'Luck ×' + oneDp(1 + SHOP.parts.luck.step * l)
+};
+function makeShop() {            // the shop's rows, one for each upgrade: its picture, its name and level, what it does, now and next, and its button
   for (const k in SHOP.parts) {
     const def = SHOP.parts[k], li = make('li'), art = make('img', 'part'), who = make('div', 'who'), name = make('strong', null, def.name);
-    const level = make('span', 'badge'), note = make('span', null, def.note), btn = make('button', 'chip-btn is-text');
+    const level = make('span', 'badge'), note = make('span', null, def.note), step = make('p', 'shop-step'), btn = make('button', 'chip-btn is-text');
     art.src = SHOP_ART[k]; art.alt = ''; art.width = art.height = 44; art.decoding = 'async';
-    note.id = 'shopNote-' + k;
+    step.id = 'shopStep-' + k;
     btn.type = 'button';
-    btn.setAttribute('aria-describedby', note.id);
+    btn.setAttribute('aria-describedby', step.id);
     btn.addEventListener('click', () => buyPart(k));
     name.append(level);
     who.append(name, note);
-    li.append(art, who, btn);
+    li.append(art, who, step, btn);
     $('#shopRows').append(li);
-    shopRows[k] = { level, note, btn };
+    shopRows[k] = { level, step, btn };
   }
 }
 function showMoney() {
@@ -189,14 +196,18 @@ function showMoney() {
   $('#shopRate').classList.toggle('is-empty', idle);
   $('#shopLap').textContent = lastLap && lastLap.key === runKey(planet) && !idle ? formatLeft(lastLap.secs) : '-:--.-';
   for (const k in shopRows) {
-    const row = shopRows[k], def = SHOP.parts[k], price = priceOf(k), short = price == null || money < price;
-    row.level.textContent = parts[k] + '/' + levelsOf(k);
-    row.btn.textContent = price == null ? 'Max' : formatCash(price);
+    const row = shopRows[k], def = SHOP.parts[k], l = parts[k], top = levelsOf(k), price = priceOf(k), short = price == null || money < price;
+    row.level.textContent = 'Level ' + l + ' of ' + top;
+    row.step.replaceChildren(make('span', null, 'Now'), make('b', null, partNow[k](l)));
+    if (price != null) row.step.append(make('span', null, 'Next'), make('b', null, partNow[k](l + 1)));
+    row.btn.textContent = price == null ? 'Every level bought' : short ? 'Need ' + formatCash(price - money) + ' more' : 'Buy for ' + formatCash(price);
+    row.btn.classList.toggle('is-buy', !short);
     if (short) row.btn.setAttribute('aria-disabled', 'true'); else row.btn.removeAttribute('aria-disabled');
-    row.btn.setAttribute('aria-label', def.name + ', level ' + parts[k] + ' of ' + levelsOf(k) + '. ' + (price == null ? 'It has every level.' : 'Next level for ' + formatCash(price) + (short ? ': you need ' + formatCash(price - money) + ' more.' : '.')));
+    row.btn.setAttribute('aria-label', row.btn.textContent + ': ' + (price == null ? def.name + '.' : 'level ' + (l + 1) + ' of ' + def.name + (short ? ' (' + formatCash(price) + ').' : '.')));   // its words first, as on the button
     if (!short) can = true;
   }
-  shopDot.hidden = !can;         // a dot on the Shop button: there is something you can pay for
+  shopDot.hidden = !can;         // a red dot on the Shop button, and on the Shop tab: there is something you can pay for
+  $('#shopDockDot').hidden = !can;
   shopOpen.setAttribute('aria-label', can ? 'Shop. You can pay for an upgrade.' : 'Shop');
   showDice();                    // and the dice's window: the money, and the lucky rolls you can pay for
 }
@@ -214,15 +225,8 @@ function onLap(secs) {           // your car has driven a whole lap on the first
 function buyPart(k) {
   const def = SHOP.parts[k], price = priceOf(k);
   if (price == null) return;
-  if (money < price) {           // short of it: the upgrade's line says how much is missing, for a moment (a message up on the planet's screen would be out of sight here)
-    const need = formatCash(price - money), note = shopRows[k].note;
-    shortNote();
-    note.style.minHeight = note.offsetHeight + 'px';   // the row keeps its height as the words change
-    note.textContent = 'You need ' + need + ' more.';
-    note.classList.add('is-short');
-    shortK = k;
-    shortTimer = setTimeout(shortNote, 1800);
-    live.textContent = 'You need ' + need + ' more for the next level of ' + def.name + '.';
+  if (money < price) {           // short of it: the button already says how much is missing; a low blip, and the same words read out
+    live.textContent = 'You need ' + formatCash(price - money) + ' more for the next level of ' + def.name + '.';
     blip(300, 0.08);
     return;
   }
@@ -232,18 +236,9 @@ function buyPart(k) {
   store.set('parts', parts);
   showMoney();
   if (k === 'faster') { rollReady = Math.min(rollReady, performance.now() + (rollEvery() - rollSpin()) * 1000); ringFill(); }   // the next roll comes sooner
-  live.textContent = def.name + ' is now level ' + parts[k] + ' of ' + levelsOf(k) + '. ' + def.note;
+  live.textContent = def.name + ' is now level ' + parts[k] + ' of ' + levelsOf(k) + '. ' + partNow[k](parts[k]) + '.';
   blip(660, 0.07);
   setTimeout(() => tone(990, 0.12, 0.05), 90);
-}
-function shortNote() {           // the upgrade's own words back, after how much was missing
-  clearTimeout(shortTimer);
-  if (shortK == null) return;
-  const note = shopRows[shortK].note;
-  note.textContent = SHOP.parts[shortK].note;
-  note.classList.remove('is-short');
-  note.style.minHeight = '';
-  shortK = null;
 }
 // Another tab of the game paid or bought: take its money and upgrades, so neither tab undoes the other's.
 addEventListener('storage', (e) => {

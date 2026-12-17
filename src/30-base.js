@@ -12,8 +12,10 @@ const BRIDGE_RAMP = 16;  // samples of road that climb onto a bridge, and come d
 const TUNNEL = { cut: 14, dip: 0.03, hill: 0.11 };   // a tunnel: samples of open cutting at each end, how far the road sinks, how high the hill over it stands
 // Where the road crosses itself, one way goes over the other on a bridge: its deck stands `clear` over the road below
 // (scene units) and spans that road's width and `margin` (planet radii) more, with `ramp` samples of road up to it and
-// down from it. Nothing else (a tunnel, a canyon) comes within `keep` samples of a crossing, on either way.
-const OVER = { clear: 0.065, margin: 0.06, ramp: 20, keep: 44 };
+// down from it. Nothing else (a tunnel, a canyon) comes within `keep` samples of a crossing, on either way. Over a road
+// that is up on a deck already (higher than `deck`), the ramps are longer by as much as the deck stands higher. Where
+// two bridges' ramps meet, the road between them is rounded over `round` samples (levelBetween).
+const OVER = { clear: 0.065, margin: 0.06, ramp: 20, keep: 44, deck: 0.008, round: 8 };
 // A canyon in Japan's mountains, for drifting between rock walls: how likely each block of two pieces is to have one,
 // how long it runs (samples), over the bendiest stretch of dry road there with land on both sides; its walls' inner
 // face and their top edge (from the road's middle, planet radii), how high the land stands over them (scene units),
@@ -270,9 +272,9 @@ const SHOP = {
   perKm: 100, levels: 8, top: 0.95, most: 999e12,   // most: as much money as it keeps ($999T, the last figure it can write)
   start: 100000,                  // while the game is tested: money given once to every player, new or not (0 for the real game)
   parts: {
-    faster: { name: 'Faster rolls', note: 'Rolls come 12% sooner.', cost: 150, grow: 1.9, step: 0.88 },
-    more: { name: 'More rolls', note: 'One more roll at once.', cost: 500, grow: 3, levels: 4 },
-    luck: { name: 'Luck', note: '+0.5 luck on every roll.', cost: 300, grow: 2.1, step: 0.5 }
+    faster: { name: 'Faster rolls', note: 'Your dice roll by themselves more often.', cost: 150, grow: 1.9, step: 0.88 },
+    more: { name: 'More rolls', note: 'Each roll lands on more things at once.', cost: 500, grow: 3, levels: 4 },
+    luck: { name: 'Luck', note: 'Rare cars and parts come up more often.', cost: 300, grow: 2.1, step: 0.5 }
   }
 };
 // The dice. A die rolls by itself every `every` seconds (or at a tap, as often), showing its spin for `spin` of them,
@@ -470,6 +472,28 @@ const make = (tag, cls, text) => {
 };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// The screen's edges. In the Android app the page fills the whole screen, under the notch and the hidden bars, and the
+// keyboard never makes it smaller: the app says (grandEarthEdges, and GrandEarthApp.edges() as the page starts) how far
+// in from each edge to keep the buttons, how round the screen's bottom corners are and how tall the keyboard is, in CSS
+// px, and the style takes them (--app-*). On the web, where the browser can, the keyboard is laid over the page the same
+// way and the browser says how tall it is.
+const IN_APP = /GrandEarthApp/.test(navigator.userAgent);
+window.grandEarthEdges = (o) => {
+  const s = document.documentElement.style;
+  for (const k of ['top', 'right', 'bottom', 'left', 'corner', 'kb']) {
+    const v = Number(o && o[k]);
+    s.setProperty('--app-' + k, (Number.isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : 0) + 'px');
+  }
+};
+if (window.GrandEarthApp && typeof window.GrandEarthApp.edges === 'function') {
+  try { window.grandEarthEdges(JSON.parse(window.GrandEarthApp.edges())); } catch (e) {}
+} else if (!IN_APP && window.top === window && navigator.virtualKeyboard) {
+  try {
+    navigator.virtualKeyboard.overlaysContent = true;
+    navigator.virtualKeyboard.addEventListener('geometrychange', (e) => document.documentElement.style.setProperty('--app-kb', Math.round(e.target.boundingRect.height) + 'px'));
+  } catch (e) {}
+}
 
 const store = {
   get(key, fallback) {
