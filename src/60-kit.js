@@ -232,6 +232,7 @@ function initView() {
   // marked: only the parts a model marks (its aGlow, as windows are), and not in every fifth house, so a village is not all lit.
   function glowsAtNight(material, key, hex, strength, marked) {
     const glow = { value: col(hex).multiplyScalar(strength) };
+    material.userData.glow = glow; material.userData.glowBase = glow.value.clone();   // (a solar storm on the Moon makes them flicker)
     material.customProgramCacheKey = () => key;
     material.onBeforeCompile = (sh) => {
       sh.uniforms.uSunDir = sunDir; sh.uniforms.uGlow = glow;
@@ -1134,6 +1135,25 @@ function initView() {
       ...[[0.0044, -1], [-0.0044, 1]].map(([x, s]) => limb(own(box(0.0019, 0.0068, 0.002, x, 0.0128, 0), C.base, 0.82, 1), s * 0.016)),
       own(roundBall(0.0036, 1, 0, 0.0204, 0), C.base, 0.85, 1.05), own(roundBall(0.0026, 1, 0, 0.0204, 0.0016, 1, 0.8, 0.8), C.foil, 0.9, 1.25),
       own(box(0.0046, 0.0012, 0.0002, 0, 0.0128, 0.0023), C.stripe, 1, 1)
+    ]),
+    // the cargo ship that crash-lands on the Moon (a disaster): a long white hull, nose forward (+z), a cockpit, a gold
+    // foil band, two engine pods and three engines behind, short wings and a tail fin; about 0.3 long
+    cargoShip: join([
+      own(new T3.CylinderGeometry(0.034, 0.034, 0.2, 14).rotateX(Math.PI / 2).translate(0, 0.04, 0), C.base, 0.8, 1.05),
+      own(new T3.ConeGeometry(0.034, 0.075, 14).rotateX(Math.PI / 2).translate(0, 0.04, 0.1375), C.base, 0.82, 1.05),
+      own(new T3.CylinderGeometry(0.0345, 0.0345, 0.016, 14).rotateX(Math.PI / 2).translate(0, 0.04, 0.03), C.stripe, 0.9, 1.05),
+      own(new T3.CylinderGeometry(0.0355, 0.0355, 0.05, 14).rotateX(Math.PI / 2).translate(0, 0.04, -0.055), C.foil, 0.85, 1.2),
+      lights(own(box(0.03, 0.01, 0.018, 0, 0.066, 0.11).rotateX(-0.35), C.window, 1, 1)),
+      ...[-1, 1].flatMap((a) => [
+        own(new T3.CylinderGeometry(0.014, 0.014, 0.12, 10).rotateX(Math.PI / 2).translate(a * 0.056, 0.028, -0.03), C.base, 0.8, 1.05),
+        own(new T3.CylinderGeometry(0.0142, 0.0142, 0.012, 10).rotateX(Math.PI / 2).translate(a * 0.056, 0.028, 0.02), C.stripe, 0.9, 1.05),
+        own(box(0.03, 0.006, 0.03, a * 0.04, 0.03, -0.03), C.steel, 0.85, 1),
+        own(box(0.06, 0.004, 0.05, a * 0.09, 0.03, -0.06).rotateZ(a * -0.12), C.base, 0.82, 1.05),
+        own(new T3.CylinderGeometry(0.008, 0.013, 0.02, 10).rotateX(-Math.PI / 2).translate(a * 0.056, 0.028, -0.1), C.carDark, 1, 1)
+      ]),
+      ...[-0.018, 0, 0.018].map((x, k) => own(new T3.CylinderGeometry(0.009, 0.015, 0.026, 10).rotateX(-Math.PI / 2).translate(x, k === 1 ? 0.05 : 0.032, -0.112), C.carDark, 1, 1)),
+      own(box(0.004, 0.045, 0.05, 0, 0.09, -0.075), C.stripe, 0.85, 1.05),
+      ...[[0.02, 0.06], [-0.02, 0.06]].map(([x, z]) => lights(own(roundBall(0.0025, 0, x, 0.075, z), C.beacon, 1, 1)))
     ]),
     // a satellite: a body in gold foil, a wing of solar panels each side, a dish
     satellite: join([

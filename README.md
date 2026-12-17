@@ -80,8 +80,8 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   up in the highlands, the way down into a lava tube (a ramp into the dark hole, lit by lamps, under a frame).
   Rovers drive up and down the tracks, astronauts in white suits bound about the base and the other sites, and
   satellites go round the Moon where an Earth has planes. Two old landers stand out on their own, each with
-  its flag. No weather, no country changes and no volcano, fire or tornado there: only meteors. The idea box says so
-  if you ask for rain or the sea. You can draw your own road on a Moon with the pencil, as on an Earth.
+  its flag. No weather and no country changes there, and the Moon has disasters of its own (see Disasters below).
+  The idea box says so if you ask for rain or the sea. You can draw your own road on a Moon with the pencil, as on an Earth.
 - **Money:** every lap your car drives on the first screen pays, by the length of the road (most of a kilometre, so
   about $75 a lap at the start). Your money and what a lap pays are on the planet's card, under its name; the thin
   line over them, in your car's colour, is your car's lap, filling as it goes round. Money is earned only while the
@@ -185,31 +185,54 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   long to fit whole beside the money (on a small phone) gets a line of its own over the rest. The "Drag to spin the
   planet" line is a small glass pill just above it.
 - **Ideas (the sparkle button):** type anything into the box at the foot of the screen and press Enter; it is read as
-  the nearest thing the planet can do and starts it, and the box says what it understood, e.g. "big wind" gives
-  "Huge tornado (from “big wind”)". Or tap one of the chips. Words like huge or small change how strong it is, typos
-  and Russian words are understood, "stop" (or "calm") ends them all, and an idea it has nothing for (for now, things
-  like "large road" or "change lane") gets "Not on the planet yet" and the list of what there is. Works on the first
-  screen and in a race; the box closes by itself a moment after an idea is taken, and in a race the keys go straight
-  back to the car (the space bar is the handbrake again). The five so far, all in 3D, their pictures (meteorite rock,
-  crater, the funnel's dust, flame, char, rubber and tread) made with Gemini:
-  - **Meteor shower:** big rocks of all shapes come in burning from space over all the face you can see, trailing fire
-    and smoke; each lands in a fireball with rock thrown out, breaks what stood there, knocks nearby cars away, and
-    leaves a hole in the ground: a scorched crater whose cracks glow, then cool.
-  - **Tornado:** a tall funnel of spinning dust under a storm cloud, snaking over the land (on the first screen it
-    roams near the planet's edge, where you see it from the side); it tears up trees, rocks and buildings and whirls
-    the bits up the funnel, scars the ground, and pulls in and spins a car it catches.
-  - **Volcano:** a mountain pushes up near the road (on the highest open, dry ground, nothing built round its foot,
-    ahead of you in a race) with a glowing crater and lava running down its sides, smokes,
-    throws lava bombs that land in glowing splashes and knock cars, then sinks away again.
-  - **Burning earth:** fire catches in a few small places near you, spreads ever faster and jumps to new places round
-    the planet, till about half a minute in the whole of it burns: flames, smoke and sparks, the ground black and
-    glowing behind the front (the hills over tunnels, canyon walls and fields with it), trees and buildings charred.
-    Its smoke, and the volcano's ash, are see-through (30%), so the land shows through. Then it dies down and the land comes back.
-  - **Giant tire:** a huge tire (just a tire) drops out of the sky, bounces, and rolls twice round the whole planet,
-    breaking everything it rolls over and throwing dirt and dust behind it, leaving its tread pressed into the land;
-    then it bounces off into space. In a race it comes down beside the road ahead of you and rolls across in front.
-  In a race, the tornado thins out when it comes between the view and your car. The holes, char and tread marks stay
-  until they fade or you make a new planet.
+  the nearest thing the planet can do and starts it, and the box says what it understood: the weather (sunny, cloudy,
+  rain, thunderstorm, snow, fog), the hour (sunrise, morning, midday, afternoon, sunset, evening, night, midnight) or
+  the place (forest, Japan, ocean). Or tap one of the chips. Words like huge or small change how strong it is, typos
+  and Russian words are understood, and an idea it has nothing for gets "Not on the planet yet" and the list of what
+  there is. Works on the first screen and in a race; the box closes by itself a moment after an idea is taken, and in
+  a race the keys go straight back to the car (the space bar is the handbrake again).
+- **Disasters:** they come on their own, not from the idea box: the first about 40 seconds after a quiet planet shows,
+  then another 70 to 130 seconds after the last one ends, each kind in turn (shuffled); never while the planet is
+  changing or you draw. They are set where you look, and in a race on the road ahead of you, timed for when you get
+  there. All in 3D. An Earth has its own three, and the Moon its own seven; neither gets the other's.
+  - **Volcano** (Earth): a mountain pushes up near the road (on the highest open, dry ground, nothing built round its
+    foot, ahead of you in a race) with a glowing crater and lava running down its sides, smokes, throws lava bombs
+    that land in glowing splashes and knock cars, then sinks away again.
+  - **Burning earth** (Earth): fire catches in a few small places near you, spreads ever faster and jumps to new
+    places round the planet, till about half a minute in the whole of it burns: flames, smoke and sparks, the ground
+    black and glowing behind the front (the hills over tunnels, canyon walls and fields with it), trees and buildings
+    charred. Its smoke, and the volcano's ash, are see-through (30%), so the land shows through. Then it dies down and
+    the land comes back.
+  - **Tornado** (Earth): a tall funnel of spinning dust under a storm cloud, snaking over the land (on the first screen
+    it roams near the planet's edge, where you see it from the side); it tears up trees, rocks and buildings and
+    whirls the bits up the funnel, scars the ground, and pulls in and spins a car it catches. In a race it thins out
+    when it comes between the view and your car.
+  - **Meteor shower** (Moon): big rocks of all shapes come in burning from space over all the face you can see,
+    trailing fire and smoke; each lands in a fireball with rock thrown out, breaks what stood there, knocks nearby cars
+    away, and leaves a hole in the ground: a scorched crater whose cracks glow, then cool.
+  The Moon has no air, so nothing on it burns or blows: the grey dust its disasters throw up flies in clean arcs and
+  falls straight back down. Its other six:
+  - **Moonquake:** the ground shakes hard for about 20 seconds; jagged black cracks run out beside the road ahead of
+    you one after another and open, the ground sinking along them and what stands there breaking; dust and stones jump
+    all over, and the cars bounce and slew. The cracks fade after a while; the hollows stay.
+  - **Asteroid strike:** one big grey rock comes in over the top of the picture, slowly at first, its shadow growing
+    darker by the road where you will be; then a white flash, two shock rings running out, a curtain of dust thrown out
+    all round, rocks flung far, cars thrown, and a new crater with pale rays round it.
+  - **Solar storm:** the sun swells and burns hard and blue-white, streaks of its particles stream past the planet,
+    sparks jump on everything built, the lights flicker, and the cars' electrics glitch (a jolt of the wheel, sparks)
+    and they grip a little less while it lasts.
+  - **Lava-tube collapse:** a lava tube running beside the road caves in, piece after piece, just before you get to
+    each: the ground trembles and trickles dust, then drops into a dark hole with a burst of dust and the rock round
+    its edge tumbling in; a car on the edge is pulled toward it.
+  - **Gas vents:** the ground splits open by the road ahead in four to six places, one after another, and each blows a
+    jet of glowing gas and grey dust high up in bursts, falling back in a clean fountain and leaving a pale ring round
+    its dark mouth; a car beside one blowing is thrown about.
+  - **Cargo ship crash:** a white cargo ship comes in low and lame over you, wobbling, an engine coughing fire; it
+    hits beside the road ahead and skids on with it, gouging a trench, throwing dust, sparks and pieces of itself (a
+    wing tears off), and blows up where it stops. The burnt wreck smokes a while, then is taken away; the trench
+    fades after.
+  The holes, char and marks stay until they fade or you make a new planet. (A giant tire that rolls round the planet
+  is in the code too, for tests only.)
 - **After a race:** run again, back to the planet, a new planet, or your records.
 
 ## On an Android phone
@@ -325,7 +348,8 @@ fixed picture quality, 0 the best, 3 the lightest; no auto quality),
 
 Training the AI drivers: the scripts and their results are in `train/` (`train/README.md`).
 
-The disasters' pictures are in `src/56-hztex.js` (small WebP images inside the page). They were made with Gemini's image
+The Earth's disasters' pictures (and the meteors') are in `src/56-hztex.js` (small WebP images inside the page); the Moon's
+other six use none (their marks are drawn by the code). Those pictures were made with Gemini's image
 model by `tools/hztex/gen.py` (its key is read from a header file kept out of the repo, and it stops itself before a
 set spending cap) and cut, keyed and tiled for the game by `tools/hztex/pack2.py`. The shop's first pictures (an
 engine, a tyre, a sponsor's badge, from before the shop sold upgrades for the dice) were asked of Gemini by

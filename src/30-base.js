@@ -80,18 +80,44 @@ const OCEAN = { deep: 0.62, high: 0.05, secs: 16, ahead: 0.018, behind: 0.06, si
 //   second), each place burns `burn` s and leaves black ground; up to `flames` flames, `size` tall; ends over `fade` s.
 // tire: `size` its radius, `wide` its tread; it drops from `high` in `drop` s, rolls `laps` times round the planet
 //   and leaves in `leave` s, breaking all it rolls on; its print fades over `printFade` s.
+// The Moon's own. It has no air, so nothing there burns or blows, and the dust they throw up falls straight back down
+// in clean arcs instead of drifting.
+// quake: the ground shakes (`shake`) all the while; `cracks` cracks run out by the road ahead of you, one every
+//   `every` s, each `len` long (radians) in `steps` jagged steps, running and opening over `open` s to `wide` across
+//   and `deep` down, what stands within `reach` of them broken; the shaking knocks the cars about (`knock`, `spin`); the cracks' marks fade over `mark` s.
+// asteroid: one rock `size` across comes in over `come` s from `high` up; it leaves a crater `crater` times its size
+//   across and `deep` of it down, throws out `bits` rocks, pale rays `rays` times the crater across, a shock that
+//   knocks cars within `reach` craters of it (`knock`, `spin`); its rays fade over `mark` s.
+// flare: a solar storm: the sun swells to `sun` times and burns `light` times brighter, rising over `grow` s; `streaks`
+//   of its particles stream past at `speed`; sparks jump on what is built every `sparks` s; the cars' electrics
+//   glitch every `glitch` s (`spin`, `push`), and they grip `grip` as well while it lasts.
+// collapse: a lava tube beside the road caves in: `pits` holes open one after another, `every` s apart, each where you
+//   will be `ahead` s after it opens, `size` across and `deep` down, `warn` s of shaking and dust before each; a car on
+//   the edge is pulled in (`pull`, within `reach` of the hole's size); the holes' dark fades over `mark` s, the hollows stay.
+// vents: `n` vents open by the road ahead, one every `every` s, each up to `spread` (radians) from where you will be
+//   `ahead` s after it first blows; each throws a jet of gas and dust up at `up` (scene units a second) pulled back by `grav`, in bursts of `burst` s with `rest` s between; a car within `reach`
+//   of one blowing is thrown about (`knock`, `spin`).
+// crash: a cargo ship comes down over `come` s from `high` up, skids `skid` (radians) over `slide` s gouging a trench
+//   `wide` across and `deep` down, breaks up and blows up where it stops; the wreck smokes there, then is taken away.
+//   Cars within `reach` of it are knocked (`knock`, `spin`); the trench's mark fades over `mark` s.
 const HAZARD = {
   most: 3, shake: 0.02,
   meteors: { secs: 18, every: 0.7, high: 3.2, fall: 1.6, size: [0.035, 0.09], giant: [0.12, 0.14], crater: 2.4, deep: 0.55, reach: 2.6, knock: 1.1, spin: 3.5, mark: 60 },
   tornado: { secs: 26, tall: 0.8, foot: 0.035, top: 0.24, screen: 0.5, speed: 0.05, turn: 0.9, reach: 0.075, wreck: 0.05, pull: 0.9, spin: 5, grow: 2 },
   volcano: { secs: 26, wide: 0.2, tall: 0.2, screen: 0.25, flows: 5, rise: 2.5, sink: 3, every: 0.16, throw: [0.55, 1.0], side: 0.32, fall: 1.6, reach: 0.035, knock: 0.7, spin: 2.5, splat: 0.03, cool: 7, away: [0.11, 0.2] },
   fire: { secs: 75, burn: 12, pace: 0.001, start: 3, jumps: [9, 14, 19, 24, 29], flames: 2200, size: 0.15, fade: 15 },
-  tire: { secs: 30, size: 0.55, wide: 0.34, laps: 2, drop: 2.5, leave: 2.5, high: 2.5, knock: 1.6, spin: 6, printFade: 45 }
+  tire: { secs: 30, size: 0.55, wide: 0.34, laps: 2, drop: 2.5, leave: 2.5, high: 2.5, knock: 1.6, spin: 6, printFade: 45 },
+  quake: { secs: 22, shake: 0.85, cracks: 4, every: 3.2, len: [0.2, 0.34], steps: 10, open: 4, wide: 0.014, deep: 0.03, reach: 0.02, knock: 0.3, spin: 1.5, mark: 90 },
+  asteroid: { secs: 15, come: 5.5, high: 5, size: 0.2, crater: 1.5, deep: 0.5, bits: 46, rays: 2.6, reach: 2.8, knock: 2.2, spin: 7, mark: 120 },
+  flare: { secs: 24, grow: 3, sun: 2.6, light: 1.8, streaks: 220, speed: 3.4, sparks: 0.12, glitch: 0.8, spin: 1.3, push: 0.25, grip: 0.75 },
+  collapse: { secs: 20, pits: [5, 7], ahead: 0.6, size: [0.026, 0.038], deep: 0.085, every: 1.3, warn: 0.9, pull: 0.5, reach: 1.7, mark: 150 },
+  vents: { secs: 24, n: [4, 6], every: 2.4, ahead: 0.8, spread: 0.08, up: [0.5, 0.66], grav: 0.45, burst: [1.4, 2.6], rest: [0.8, 2.4], reach: 0.05, knock: 0.9, spin: 3 },
+  crash: { secs: 24, come: 4.5, high: 1.6, skid: 0.4, slide: 4, wide: 0.016, deep: 0.018, reach: 0.06, knock: 1.6, spin: 5, mark: 90 }
 };
-// The disasters' own timeline: the first `first` seconds after a quiet planet shows, then one of `kinds` (each in turn,
-// shuffled) every `gap` seconds once the last has gone; never while the planet is changing or you draw. What they broke
-// grows back `regrow` seconds after, over `grow` seconds.
-const HZ_TIMELINE = { first: 40, gap: [70, 130], kinds: ['volcano', 'fire', 'tornado'], moon: ['meteors'], regrow: 45, grow: 2.5 };   // (on the Moon, meteors only)
+// The disasters' own timeline: the first `first` seconds after a quiet planet shows, then one of `kinds` (on the Moon,
+// of `moon`; each in turn, shuffled) every `gap` seconds once the last has gone; never while the planet is changing or
+// you draw. What they broke grows back `regrow` seconds after, over `grow` seconds.
+const HZ_TIMELINE = { first: 40, gap: [70, 130], kinds: ['volcano', 'fire', 'tornado'], moon: ['meteors', 'quake', 'asteroid', 'flare', 'collapse', 'vents', 'crash'], regrow: 45, grow: 2.5 };   // (the Moon has its own)
 // The weather, set from the idea box. Each kind: cloud `cover` (0 to 1, the shadows on the land), `rain` and `snow` (how many of
 // the drops), `fog`, lightning (`bolts`) and how far the light `dim`s; the planet eases to it over about `ease` seconds.
 // Rain and snow are drops fixed to the planet, so they turn with it when you spin it: `all` of them over the whole
