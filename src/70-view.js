@@ -180,10 +180,13 @@
     ground.seaG.attributes.aDepth.needsUpdate = ground.seaG.attributes.position.needsUpdate = true;
   }
 
-  // Pale kerbs along the road, striped in the corners like a race track. One block of four corners per step of road.
+  // Kerbs along the road, in the colours of the road's look (TRACKS), striped in the corners. One block of four corners
+  // per step of road.
+  let trackKind = 'road';                      // the road's look: the car you drive says which (setTrack)
   function kerbs(data) {
-    const pos = [], nor = [], colours = [], idx = [], hw = HW + 0.008;
-    const plain = col(SCENE.kerb), stripe = col(SCENE.kerbStripe), bend = blur(data.K.map(Math.abs), 6, 1);
+    const pos = [], nor = [], colours = [], idx = [], hw = HW + 0.008, T = TRACKS[trackKind];
+    const plain = col(T.kerb), bend = blur(data.K.map(Math.abs), 6, 1), stripes = (T.stripe || [T.kerb]).map((h) => col(h));
+    const stripeAt = (i) => stripes[Math.floor(i / T.every) % stripes.length];
     const edges = (i) => {
       const p = data.P[i % M], side = data.B[i % M], rr = R + 0.003 + data.E[i % M];
       return [norm(add(p, scale(side, hw))), norm(sub(p, scale(side, hw)))].map((q) => [q, rr]);
@@ -191,7 +194,7 @@
     const rise = [];
     for (let i = 0; i < M; i++) {
       const [l0, r0] = edges(i), [l1, r1] = edges(i + 1), base = pos.length / 3;
-      const c = bend[i] > 2.2 && Math.floor(i / 4) % 2 === 0 ? stripe : plain;
+      const c = T.stripe && bend[i] > T.bend ? stripeAt(i) : plain;
       for (const [q, rr] of [l0, r0, l1, r1]) { pos.push(q[0] * rr, q[1] * rr, q[2] * rr); nor.push(q[0], q[1], q[2]); colours.push(c.r, c.g, c.b); }
       if (roadRise) rise.push(roadRise[i], roadRise[i], roadRise[(i + 1) % M], roadRise[(i + 1) % M]);
       idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
@@ -199,6 +202,230 @@
     const g = risen(finish(pos, nor, idx), rise);
     g.setAttribute('color', new T3.Float32BufferAttribute(colours, 3));
     return g;
+  }
+
+  // The road's dressing in its look (TRACKS): `dress`, what is painted beside it and stands along it (in the kerbs'
+  // material, a colour on each corner), and `marks`, the white lines on it (the lines' material). Every piece is filed by
+  // the sample it is at, and both are made in the road's order, so they are laid with it (setRoad: `upto[i]`, how many
+  // corners come before sample i). Nothing stands where something else does (`blocked`), nor where the land beside the
+  // road is not at its height.
+  function dressRoad(data) {
+    const T = TRACKS[trackKind], E = data.E, P = data.P, B = data.B, TT = data.T;
+    const bins = Array.from({ length: M }, () => null), marks = Array.from({ length: M }, () => null);
+    const binOf = (list, i) => list[i] || (list[i] = { pos: [], hue: [] });
+    const at = (i, x, y) => { const q = norm(add(P[i], scale(B[i], x))), rr = R + y; return [q[0] * rr, q[1] * rr, q[2] * rr]; };
+    const up = (i) => P[i];
+    // a face of four corners as one sees it from `face` (a direction): its winding is turned to suit
+    const quad = (bin, a, b, c, d, hue, face) => {
+      const n = cross(sub(b, a), sub(c, a));
+      const [p0, p1, p2, p3] = dot(n, face) >= 0 ? [a, b, c, d] : [a, d, c, b];
+      bin.pos.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
+      for (let v = 0; v < 6; v++) bin.hue.push(hue.r, hue.g, hue.b);
+    };
+    const shape = (bin, g, m, hue) => {        // a model part (a box, a cylinder) put in place, in one colour
+      const flat = (g.index ? g.toNonIndexed() : g).applyMatrix4(m), p = flat.attributes.position;
+      for (let v = 0; v < p.count; v++) { bin.pos.push(p.getX(v), p.getY(v), p.getZ(v)); bin.hue.push(hue.r, hue.g, hue.b); }
+      flat.dispose(); g.dispose();
+    };
+    const frame = (i, x, y) => tm.compose(v3(at(i, x, y)), basisQuat(norm(add(P[i], scale(B[i], x))), TT[i], tq), ONE).clone();   // local y up, z along the road, x to its left
+    // what already stands beside the road: the planet's things, its lanes, cities and fields, the corner signs and the
+    // road's own lamps
+    const CELL = 0.04, small = new Map(), wide = [], key = (p) => (Math.floor(p[0] / CELL) + 64) * 16384 + (Math.floor(p[1] / CELL) + 64) * 128 + (Math.floor(p[2] / CELL) + 64);
+    // (lamp: one of the road's lamps; at: the road's own sample, for the road itself; plant: a plant or a rock, which a
+    // grandstand may stand over: it is hidden under it, `under`)
+    const hold = (p, c, lamp = false, at = -1, plant = false) => {
+      if (c > CELL * 0.5) { wide.push({ p, c }); return; }
+      const k = key(p), l = small.get(k), o = { p, c, lamp, at, plant };
+      if (l) l.push(o); else small.set(k, [o]);
+    };
+    for (let i = 0; i < M; i += 2) hold(P[i], HW + 0.01, false, i);   // the road, where it comes by again
+    for (const d of data.decor || []) hold(d.p, d.rad || 0.004, false, -1, !!PLANTS[d.type]);
+    for (const w of data.ways || []) for (const q of w.pts) hold(q, w.w + (w.walk || 0));
+    for (const cy of (data.cities || []).concat(data.airports || [])) for (const q of cy.cover) hold(q, cy.cr);
+    for (const f of data.fields || []) for (const q of f.cover) hold(q, f.cr);
+    for (const cl of data.cells || []) if (cl) for (const sg of cl.signs) hold(sg.p, 0.008);
+    { const K = AFTER_DARK.kerb; let s = 1; for (let i = K.every >> 1; i < M; i += K.every) { s = -s; hold(norm(add(P[i], scale(B[i], s * (HW + K.out)))), 0.004, true); } }
+    // (near: the sample it stands by, whose own stretch of road does not count; lamps, plants: whether those count, as a
+    // grandstand stands behind the lamps and over the plants)
+    const blocked = (q, rad, near = -1, lamps = true, plants = true) => {
+      for (const o of wide) if (dot(q, o.p) > Math.cos(rad + o.c)) return true;
+      const x = Math.floor(q[0] / CELL), y = Math.floor(q[1] / CELL), z = Math.floor(q[2] / CELL);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+        const l = small.get(((x + a) + 64) * 16384 + ((y + b) + 64) * 128 + ((z + c) + 64));
+        if (l) for (const o of l) {
+          if ((o.lamp && !lamps) || (o.plant && !plants)) continue;
+          if (o.at >= 0 && (near < 0 || Math.abs(((o.at - near + M + M / 2) % M) - M / 2) < 40)) continue;
+          if (dot(q, o.p) > Math.cos(rad + o.c)) return true;
+        }
+      }
+      return false;
+    };
+    const kerbOut = HW + 0.008;
+    // the land beside the road, out to x: at the road's height, dry, and no tunnel or cutting here
+    const level = (i, x) => {
+      if (data.tun[i] > 0.5 || data.hill[i] > 0) return null;
+      const g = ground ? groundAt(norm(add(P[i], scale(B[i], x)))) : E[i];
+      return g < SEA + 0.002 || Math.abs(g - E[i]) > 0.007 ? null : g;
+    };
+    // the bends: how sharp (smoothed), and which side is the outside
+    const bend = blur(data.K.map(Math.abs), 6, 1), turn = blur(data.K, 6, 1), outside = (i) => (turn[i] > 0 ? -1 : 1);
+    const inBend = (i) => bend[i] > T.bend;
+    // painted bands outside the bends, on the land
+    for (const band of T.bands || []) {
+      const hues = band.colours.map((h) => col(h));
+      for (let i = 0; i < M; i++) {
+        const j = (i + 1) % M;
+        if (!inBend(i) || !inBend(j) || outside(i) !== outside(j)) continue;
+        const s = outside(i), x0 = s * (kerbOut + band.from), x1 = s * (kerbOut + band.to);
+        const g0 = level(i, x1), g1 = level(j, x1);
+        if (g0 == null || g1 == null) continue;
+        const lift = 0.0026 + band.from * 0.02;
+        quad(binOf(bins, i), at(i, x0, Math.max(g0, E[i]) + lift), at(i, x1, g0 + lift), at(j, x1, g1 + lift), at(j, x0, Math.max(g1, E[j]) + lift), hues[Math.floor(i / band.every) % hues.length], up(i));
+      }
+    }
+    // the wall behind them: a piece from each sample to the next where both are clear
+    if (T.wall) {
+      const W = T.wall, hues = (W.colours || ['#c9ccd2']).map((h) => col(h)), grey = col('#b9bec6'), dark = col('#4a4f58'), steel = col('#d3d8de');
+      const th = W.kind === 'rail' ? 0.0009 : W.kind === 'tyres' ? 0.0035 : 0.0028, xo = kerbOut + W.at;
+      const ok = new Int8Array(M);             // the side its piece stands on there, or 0
+      for (let i = 0; i < M; i++) {
+        if (!inBend(i)) continue;
+        const s = outside(i), q = norm(add(P[i], scale(B[i], s * xo)));
+        if (level(i, s * (xo + th)) == null || blocked(q, th + 0.002, i)) continue;
+        ok[i] = s;
+      }
+      for (let i = 0; i < M; i++) {
+        const j = (i + 1) % M, s = ok[i];
+        if (!s || ok[j] !== s) continue;
+        const bin = binOf(bins, i), xi = s * (xo - th / 2), xe = s * (xo + th / 2), road = scale(B[i], -s);
+        const g0 = level(i, s * xo) ?? E[i], g1 = level(j, s * xo) ?? E[j];
+        const face = (y0a, y0b, y1a, y1b, hue) => {
+          quad(bin, at(i, xi, y0a), at(j, xi, y0b), at(j, xi, y1b), at(i, xi, y1a), hue, road);   // toward the road
+          quad(bin, at(i, xe, y0a), at(j, xe, y0b), at(j, xe, y1b), at(i, xe, y1a), hue, scale(road, -1));
+        };
+        const lid = (y0, y1, hue) => quad(bin, at(i, xi, y0), at(i, xe, y0), at(j, xe, y1), at(j, xi, y1), hue, up(i));
+        if (W.kind === 'banner') {             // concrete, and a banner along its top half, in turn by colour
+          const mid0 = E[i] + W.high * 0.45, mid1 = E[j] + W.high * 0.45, top0 = E[i] + W.high, top1 = E[j] + W.high;
+          face(g0 - 0.004, g1 - 0.004, mid0, mid1, grey);
+          face(mid0, mid1, top0, top1, hues[Math.floor(i / W.every) % hues.length]);
+          lid(top0, top1, grey);
+        } else if (W.kind === 'tyres') {       // a wall of tyres under a band of colour, in turn
+          const mid0 = E[i] + W.high * 0.7, mid1 = E[j] + W.high * 0.7, top0 = E[i] + W.high, top1 = E[j] + W.high;
+          face(g0 - 0.003, g1 - 0.003, mid0, mid1, dark);
+          face(mid0, mid1, top0, top1, hues[Math.floor(i / W.every) % hues.length]);
+          lid(top0, top1, hues[Math.floor(i / W.every) % hues.length]);
+        } else {                               // a steel rail on posts
+          const a0 = E[i] + W.high * 0.5, a1 = E[j] + W.high * 0.5, b0 = E[i] + W.high, b1 = E[j] + W.high;
+          face(a0, a1, b0, b1, steel);
+          lid(b0, b1, steel);
+          if (i % 3 === 0) shape(bin, box(0.0018, W.high + 0.004, 0.0018, 0, (W.high + 0.004) / 2, 0), frame(i, s * (xo + th * 2), g0 - 0.004), dark);
+        }
+      }
+    }
+    // stacks of tyres on the inside of the tightest bends, at the apex
+    if (T.stack) {
+      const black = col('#2b2d31'), white = col('#f4f1ea');
+      for (let i = 0; i < M; i++) {
+        if (bend[i] < T.stack || bend[i] < bend[wrap(i - 1)] || bend[i] < bend[(i + 1) % M]) continue;   // the sharpest of its bend
+        const s = -outside(i), x = s * (kerbOut + 0.006), q = norm(add(P[i], scale(B[i], x)));
+        const g = level(i, x);
+        if (g == null || blocked(q, 0.008, i)) continue;
+        for (const dz of [-0.007, 0, 0.007]) for (let k = 0; k < 3; k++) {
+          const m = frame(i, x, g - 0.001);
+          shape(binOf(bins, i), new T3.CylinderGeometry(0.0055, 0.0055, 0.0034, 10).translate(0, 0.0017 + k * 0.0036, dz), m, k === 2 ? white : black);
+        }
+      }
+    }
+    // grandstands near the start, facing the road: tiers of seats full of people under a roof, on whichever side is
+    // clear. Made of short pieces, each square to the road where it stands, so a stand follows the bend it is in.
+    const made = [], under = [];
+    if (T.stands && !space) {                    // (none on the Moon: no one sits out in the open there)
+      const conc = col('#d9dce1'), roofC = col('#ffffff'), seatC = [col('#2f6fd6'), col('#e5483a')], people = (SCENE.cloth || []).map((h) => col(h));
+      const rnd = mulberry32(data.seed * 17 + 3), HALF = 8, STEP = 2;          // samples each side of its middle; samples a piece covers
+      const tries = [];
+      for (let d = 16; d <= M / 2; d += 6) tries.push(d, -d);                  // nearest the start first, ahead of it or behind
+      for (const i0 of tries) {
+        if (made.length >= T.stands) break;
+        const i = wrap(i0);
+        if (made.some((m) => Math.abs(((i - m + M + M / 2) % M) - M / 2) < HALF * 4)) continue;
+        if (Math.abs(((i + M / 2) % M) - M / 2) < HALF + 4) continue;           // clear of the line and its gantry
+        for (const s of [1, -1]) {
+          let fits = true;
+          for (let k = -HALF; k <= HALF && fits; k += 2) for (const d of [0.02, 0.035, 0.05, 0.065]) {
+            const ii = wrap(i + k), q = norm(add(P[ii], scale(B[ii], s * (HW + d))));
+            // inside a bend its pieces close up behind; only a gentle one there
+            if (bend[ii] > (s === outside(ii) ? 6 : 2.5) || level(ii, s * (HW + d)) == null || blocked(q, 0.005, i, false, false)) { fits = false; break; }
+          }
+          if (!fits) continue;
+          const out = (x) => s * x;                                              // across: + away from the road
+          for (let k = -HALF; k < HALF; k += STEP) {
+            const j = wrap(i + k), bin = binOf(bins, j), m = frame(j, s * (HW + 0.036), E[j] - 0.002);
+            let len = 0;
+            for (let t = 0; t < STEP; t++) len += data.ds[wrap(j + t)] * R;          // (in the scene's units, as the parts are)
+            const L = len * Math.min(1.7, 1.1 + bend[j] * 0.09), zc = len / 2;   // longer in a bend, or its back would gape
+            const part = (w, h, x, y, hue) => shape(bin, box(w, h, L, out(x), y + h / 2, zc), m, hue);
+            part(0.05, 0.004, 0.0, 0, conc);                                            // its floor
+            for (let t = 0; t < 4; t++) {                                              // the tiers, each a step up and back
+              const x = -0.016 + t * 0.011, h = 0.006 + t * 0.0065;
+              part(0.011, h, x, 0.004, conc);
+              part(0.0085, 0.0016, x - 0.001, 0.004 + h, seatC[t % 2]);
+              for (let z = 0.003; z < len - 0.002; z += 0.0075) if (rnd() < 0.75) {     // the crowd
+                shape(bin, box(0.0035, 0.005, 0.0035, out(x + 0.001), 0.0056 + h + 0.0025, z), m, people[Math.floor(rnd() * people.length)] || roofC);
+              }
+            }
+            part(0.003, 0.045, 0.03, 0.004, roofC);                                     // its back
+            if (k % 4 === 0) shape(bin, box(0.0025, 0.05, 0.0025, out(0.03), 0.025, 0), m, conc);   // posts for the roof
+            shape(bin, box(0.024, 0.003, L, out(0.022), 0.052, zc), m, roofC);          // its roof, over the top rows only
+            shape(bin, box(0.003, 0.006, L, out(0.0105), 0.0505, zc), m, seatC[0]);     // and the roof's painted edge
+          }
+          for (const k of [-HALF, HALF]) {                                             // a wall at each end
+            const j = wrap(i + k), m = frame(j, s * (HW + 0.036), E[j] - 0.002);
+            shape(binOf(bins, j), box(0.05, 0.05, 0.003, out(0.005), 0.027, 0), m, conc);
+          }
+          for (let k = -HALF - 1; k <= HALF + 1; k++) for (const d of [0.018, 0.03, 0.042, 0.054]) {   // the ground it covers
+            const ii = wrap(i + k);
+            under.push(norm(add(P[ii], scale(B[ii], s * (HW + d)))));
+          }
+          made.push(i);
+          break;
+        }
+      }
+    }
+    // the white lines: one along each edge, and the start grid's boxes behind the line
+    if (T.edge) {
+      for (let i = 0; i < M; i++) {
+        const j = (i + 1) % M, bin = binOf(marks, i), y0 = E[i] + 0.0056, y1 = E[j] + 0.0056;
+        for (const s of [1, -1]) quad(bin, at(i, s * (HW - 0.0025), y0), at(i, s * (HW - 0.0055), y0), at(j, s * (HW - 0.0055), y1), at(j, s * (HW - 0.0025), y1), { r: 1, g: 1, b: 1 }, up(i));
+      }
+    }
+    if (T.grid) {
+      for (let k = 1; k <= 6; k++) {
+        const i = wrap(-k * 5 - 2), j = (i + 1) % M, s = k % 2 ? 1 : -1, bin = binOf(marks, i), y = E[i] + 0.0057;
+        const x0 = s * HW * 0.12, x1 = s * HW * 0.78, x2 = s * HW * 0.72;
+        quad(bin, at(i, x0, y), at(i, x1, y), at(j, x1, y), at(j, x0, y), { r: 1, g: 1, b: 1 }, up(i));             // the slot's front
+        const k2 = wrap(i - 3);
+        quad(bin, at(k2, x2, y), at(k2, x1, y), at(i, x1, y), at(i, x2, y), { r: 1, g: 1, b: 1 }, up(i));          // its outer side
+      }
+    }
+    // each list joined in the road's order
+    const joined = (list, hues) => {
+      const upto = new Uint32Array(M + 1), pos = [], hue = [], rise = [];
+      for (let i = 0; i < M; i++) {
+        upto[i] = pos.length / 3;
+        const b = list[i];
+        if (!b) continue;
+        for (let v = 0; v < b.pos.length; v++) pos.push(b.pos[v]);
+        if (hues) for (let v = 0; v < b.hue.length; v++) hue.push(b.hue[v]);
+        if (roadRise) for (let v = 0; v < b.pos.length / 3; v++) rise.push(roadRise[i]);
+      }
+      upto[M] = pos.length / 3;
+      const g = new T3.BufferGeometry();
+      g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+      if (hues) g.setAttribute('color', new T3.Float32BufferAttribute(hue, 3));
+      g.computeVertexNormals();
+      return { g: risen(mine(g), rise), upto };
+    };
+    return { dress: joined(bins, true), marks: joined(marks, false), stands: made, under };
   }
 
   const bx3 = new T3.Vector3(), by3 = new T3.Vector3(), bz3 = new T3.Vector3(), bm = new T3.Matrix4();
@@ -676,13 +903,14 @@
 
   // Colours of the planet's things, in the graphics card's terms.
   let tone = null;
+  let space = false;                            // the planet shown is the Moon (MOON): a black sky, no sea, no weather
   function tonesOf(b) {
     const L = (hex) => lin(hex), Cc = (hex) => col(hex);
     tone = {
       wall: b.wall.map(L), roof: b.roof.map(L), canvas: SCENE.canvas.map(L), white: L(SCENE.base),
       tree: b.tree.map(Cc), bush: b.bush.map(Cc), grass: b.grass.map(Cc), flowers: b.flowers.map(Cc), rock: Cc(b.rock),
       crops: b.crops.map(L), cloth: SCENE.cloth.map(Cc), skin: SCENE.skin.map(L), hull: b.roof.map(Cc).concat([Cc(SCENE.motorBoat)]),
-      street: L(SCENE.street), walk: L(SCENE.walk), curb: L(SCENE.curb),
+      street: L(SCENE.street), walk: L(b.id === 'moon' ? SCENE.moonPath : SCENE.walk), curb: L(b.id === 'moon' ? SCENE.moonCurb : SCENE.curb), runway: L(SCENE.runway), apron: L(SCENE.apron), taxiLine: L(SCENE.taxiLine), paint: L(SCENE.marking),
       blossom: b.japan.blossom.map(Cc), bamboo: b.japan.bamboo.map(Cc), jwall: b.japan.wall.map(L), jroof: b.japan.roof.map(L), paddy: b.japan.paddy.map(L)
     };
   }
@@ -701,10 +929,13 @@
     parasol: (d) => [[geo.parasol, d.s, d.s, d.s, tone.canvas[d.c], 0]],
     ferris: (d) => [[geo.ferrisBase, d.s, d.s, d.s, tone.white, 0]],
     jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]],
-    tower: (d) => [[geo.tower(d.fl, d.v), d.w, d.hh, d.d, tone.wall[d.c], 0], [geo.towerTop[d.v % 2], d.w, d.w, d.d, tone.wall[d.c], d.hh]]
+    tower: (d) => [[geo.tower(d.fl, d.v), d.w, d.hh, d.d, tone.wall[d.c], 0], [geo.towerTop[d.v % 2], d.w, d.w, d.d, tone.wall[d.c], d.hh]],
+    parkedPlane: (d) => { const k = SKY_CRAFT.prop * LIFE.airport.parked; return [[geo.parked[d.c || 0], k, k, k, tone.white, 0]]; },
+    moonTube: (d) => [[geo.moonTube, 1, 1, d.len, tone.white, 0]]   // as long as the gap between the domes it joins
   };
   for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'shed', 'campfire', 'stones', 'hay',
-    'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano']) {
+    'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano', 'hangar', 'terminal', 'controlTower', 'windsock', 'runwayLight', 'runwayEnd',
+    'moonDome', 'moonSolar', 'moonDish', 'moonPad', 'moonLander', 'moonRover', 'moonFlag']) {
     BUILT[kind] = (d) => [[geo[kind], sizeOf(d), sizeOf(d), sizeOf(d), tone.white, 0]];   // (a farm's buildings at their true size)
   }
   let built = null;
@@ -798,6 +1029,24 @@
       scenery.add(mesh);
     }
     world.add(scenery);
+    hideUnder();
+  }
+  // the plants and rocks where the road's look stands something (a grandstand) are hidden under it, and shown again when
+  // it goes
+  const UNDER = 0.009;                         // how near (in planet radii) to a point it covers
+  function hideUnder() {
+    const pts = (road && road.under) || [], c = Math.cos(UNDER);
+    for (const set of sets) {
+      let any = false;
+      set.items.forEach((it, i) => {
+        const under = pts.some((q) => dot(q, it.d.p) > c);
+        if (under === !!it.under) return;
+        it.under = under; any = true;
+        if (under) set.mesh.setMatrixAt(i, HZ_GONE);
+        else if (!it.gone) set.mesh.setMatrixAt(i, tm.copy(it.m).scale(ts.setScalar(grown.value >= 1 ? 1 : 1e-4)));
+      });
+      if (any) set.mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   /* what turns, glows, flickers and smokes on the buildings */
@@ -1084,29 +1333,63 @@
     // the cities: their streets one sheet of road over the whole grid with an edge down to the grass all round, and on
     // it each block a paved slab with a kerb round it
     const GRID = 0.012;                          // how finely the sheets follow the ground
+    // a sheet laid square on the land by `at` (x ahead, y to the left): [x0, x1] by [y0, y1], `up` over the ground; its
+    // rows of points
+    const sheetOn = (at, x0, x1, y0, y1, up, c) => {
+      const nu = Math.max(1, Math.ceil((x1 - x0) / GRID)), nv = Math.max(1, Math.ceil((y1 - y0) / GRID)), rows = [];
+      for (let i = 0; i <= nu; i++) {
+        const row = [];
+        for (let j = 0; j <= nv; j++) { const p = at(x0 + (x1 - x0) * i / nu, y0 + (y1 - y0) * j / nv), g = groundAt(p); row.push({ p, g, v: vert(p, g + up, c) }); }
+        rows.push(row);
+      }
+      for (let i = 1; i < rows.length; i++) for (let j = 1; j < rows[i].length; j++) quad(rows[i - 1][j].v, rows[i - 1][j - 1].v, rows[i][j].v, rows[i][j - 1].v);
+      return rows;
+    };
+    // round a sheet's edge, a face from its top down to `down` above the ground under it
+    const rim = (rows, up, down, c) => {
+      const edge = [...rows[0], ...rows.slice(1).map((r) => r[r.length - 1]), ...rows[rows.length - 1].slice(0, -1).reverse(), ...rows.slice(1, -1).reverse().map((r) => r[0]), rows[0][0]];
+      strip(edge.map((o) => vert(o.p, o.g + up, c)), edge.map((o) => vert(o.p, o.g + down, c)));
+    };
     for (const cy of data.cities || []) {
       const at = (x, y) => norm(add(cy.c, add(scale(cy.f, x), scale(cy.left, y))));
-      const sheet = (x0, x1, y0, y1, up, c) => {   // [x0, x1] ahead, [y0, y1] to the left; its rows of points
-        const nu = Math.max(1, Math.ceil((x1 - x0) / GRID)), nv = Math.max(1, Math.ceil((y1 - y0) / GRID)), rows = [];
-        for (let i = 0; i <= nu; i++) {
-          const row = [];
-          for (let j = 0; j <= nv; j++) { const p = at(x0 + (x1 - x0) * i / nu, y0 + (y1 - y0) * j / nv), g = groundAt(p); row.push({ p, g, v: vert(p, g + up, c) }); }
-          rows.push(row);
-        }
-        for (let i = 1; i < rows.length; i++) for (let j = 1; j < rows[i].length; j++) quad(rows[i - 1][j].v, rows[i - 1][j - 1].v, rows[i][j].v, rows[i][j - 1].v);
-        return rows;
-      };
-      // round a sheet's edge, a face from its top down to `down` above the ground under it
-      const rim = (rows, up, down, c) => {
-        const edge = [...rows[0], ...rows.slice(1).map((r) => r[r.length - 1]), ...rows[rows.length - 1].slice(0, -1).reverse(), ...rows.slice(1, -1).reverse().map((r) => r[0]), rows[0][0]];
-        strip(edge.map((o) => vert(o.p, o.g + up, c)), edge.map((o) => vert(o.p, o.g + down, c)));
-      };
+      const sheet = (...a) => sheetOn(at, ...a);
       const road = sheet(-cy.X / 2, cy.X / 2, -cy.Y / 2, cy.Y / 2, ST.lift, tone.street);
       rim(road, ST.lift, 0, tone.curb);
       const hb = cy.B / 2;
       for (const [x, y] of cy.blocks) {
         const slab = sheet(x - hb, x + hb, y - hb, y + hb, ST.lift + ST.curb, tone.walk);
         rim(slab, ST.lift + ST.curb, ST.lift, tone.curb);
+      }
+    }
+    // the airports (LIFE.airport): the runway, the taxiway and its links to it, and the apron, sheets side by side over
+    // the land with an edge down to the grass; on them, painted, the runway's edges, its middle line, the bars at each
+    // end and the aiming marks, and the yellow lines the planes taxi along to their stands
+    const AP = LIFE.airport, LINE = 0.0008, PAINT = ST.lift + 0.0005;
+    for (const ap of data.airports || []) {
+      const at = (x, y) => norm(add(ap.c, add(scale(ap.f, x), scale(ap.left, y - ap.mid))));
+      const lay = (x0, x1, y0, y1, c) => rim(sheetOn(at, x0, x1, y0, y1, ST.lift, c), ST.lift, 0, tone.curb);
+      const paint = (x0, x1, y0, y1, c) => sheetOn(at, x0, x1, y0, y1, PAINT, c);
+      const L2 = AP.len / 2, hw = AP.half, ty = AP.taxiAt, t = AP.taxi, ay0 = ty + t, ay1 = ay0 + AP.apron[1], A = AP.apron[0];
+      const tx0 = Math.min(...AP.links) - t, tx1 = Math.max(...AP.links) + t;
+      lay(-L2, L2, -hw, hw, tone.runway);
+      for (const lx of AP.links) lay(lx - t, lx + t, hw, ty - t, tone.street);
+      lay(tx0, tx1, ty - t, ty + t, tone.street);
+      lay(-A, A, ay0, ay1, tone.apron);
+      for (const s of [1, -1]) {
+        paint(-L2 + 0.006, L2 - 0.006, s > 0 ? hw - 0.0042 : -hw + 0.0022, s > 0 ? hw - 0.0022 : -hw + 0.0042, tone.paint);   // the edges
+        for (let k = 0; k < 6; k++) {                                                    // the bars at each end
+          const y = -hw + 0.008 + k * (2 * hw - 0.016) / 5;
+          paint(s * L2 - (s > 0 ? 0.036 : -0.012), s * L2 - (s > 0 ? 0.012 : -0.036), y - 0.0024, y + 0.0024, tone.paint);
+        }
+        const ax = s * (L2 - 0.08);                                                      // the aiming marks
+        for (const sy of [1, -1]) paint(ax - 0.016, ax + 0.016, sy > 0 ? 0.007 : -0.014, sy > 0 ? 0.014 : -0.007, tone.paint);
+      }
+      for (let x = -L2 + 0.055; x + 0.02 <= L2 - 0.055; x += 0.034) paint(x, x + 0.02, -LINE, LINE, tone.paint);   // the middle line
+      paint(tx0 + t, tx1 - t, ty - LINE, ty + LINE, tone.taxiLine);                     // along the taxiway
+      for (const lx of AP.links) paint(lx - LINE, lx + LINE, hw + 0.004, ty - LINE, tone.taxiLine);
+      for (const sx of AP.stands) {                                                     // in to each stand, and its stop bar
+        paint(sx - LINE, sx + LINE, ay0, ay0 + 0.1, tone.taxiLine);
+        paint(sx - 0.012, sx + 0.012, ay0 + 0.1, ay0 + 0.1025, tone.taxiLine);
       }
     }
     if (idx.length) {
@@ -1522,20 +1805,27 @@
   }
   function makeScenery(data) { sceneryJob(data).forEach((step) => step()); }
 
-  function layRoad(data) {                     // the road's own meshes, made again whenever the road changes
+  function layRoad(data) {                     // the road's own meshes, made again whenever the road changes (or its look)
     const dashes = [];
-    for (let i = 10; i < M - 12; i += 12) dashes.push([i, i + 5]);
-    const shapes = { kerb: kerbs(data), lane: strips(data, HW, 0.005, [[0, M]]), dash: strips(data, 0.002, 0.007, dashes), check: checker(data) };
+    if (TRACKS[trackKind].dashes) for (let i = 10; i < M - 12; i += 12) dashes.push([i, i + 5]);
+    const dressed = dressRoad(data);
+    const shapes = { kerb: kerbs(data), lane: strips(data, HW, 0.005, [[0, M]]), dash: strips(data, 0.002, 0.007, dashes), check: checker(data), dress: dressed.dress.g, marks: dressed.marks.g };
     if (!road) {
       road = {
         kerb: shadowed(new T3.Mesh(shapes.kerb, mat.kerb), false, true),
         lane: shadowed(new T3.Mesh(shapes.lane, mat.road), false, true),
         dash: shadowed(new T3.Mesh(shapes.dash, mat.line), false, true),
-        check: shadowed(new T3.Mesh(shapes.check, mat.line), false, true)
+        check: shadowed(new T3.Mesh(shapes.check, mat.line), false, true),
+        dress: shadowed(new T3.Mesh(shapes.dress, mat.kerb), true, true),   // the look's walls, stands and paint (TRACKS)
+        marks: shadowed(new T3.Mesh(shapes.marks, mat.line), false, true)
       };
-      world.add(road.kerb, road.lane, road.dash, road.check);
+      road.dress.frustumCulled = road.marks.frustumCulled = false;
+      world.add(road.kerb, road.lane, road.dash, road.check, road.dress, road.marks);
     } else for (const key in shapes) { drop(road[key].geometry); road[key].geometry = shapes[key]; }
     road.dashes = dashes;
+    road.dressUpto = dressed.dress.upto; road.marksUpto = dressed.marks.upto; road.stands = dressed.stands; road.under = dressed.under;
+    hideUnder();
+    road.dress.visible = road.dressUpto[M] > 0; road.marks.visible = road.marksUpto[M] > 0;
     kerbLights(data);
     if (gate) { basisQuat(data.P[0], data.T[0], gate.quaternion); gate.position.copy(v3(data.P[0])).multiplyScalar(R); }
   }
@@ -1591,6 +1881,13 @@
     const land = shadowed(new T3.Mesh(ground.landG, mat.land), true, true), sea = shadowed(new T3.Mesh(ground.seaG, mat.water), false, true);
     land.frustumCulled = sea.frustumCulled = false;
     g.add(land, sea);
+    // the Moon: no sea, a black sky with the stars out all day, and the Earth where an earth's moon would be
+    space = !!data.lunar;
+    stage.parentElement.classList.toggle('is-space', space);   // the page round it is space too (.frame.is-space)
+    sea.visible = !space;
+    skyU.uSpace.value = space ? 1 : 0;
+    skyU.uNightLow.value.set(space ? MOON.sky[0] : SCENE.skyNight[0]); skyU.uNightHigh.value.set(space ? MOON.sky[1] : SCENE.skyNight[1]);
+    moonBall.material.map = space ? earthMap : moonMap; moonBall.material.needsUpdate = true;
     haloDay.copy(col(b.sky)); halo.material.color.copy(haloDay);
     rimColor.value.copy(col(b.sky)); rimBase.copy(rimColor.value);
     mat.hull.color.copy(col(b.roof[0]));
@@ -1694,6 +1991,7 @@
   }
 
   // How much of the road is laid (0..M samples), and how big each piece of scenery is.
+  let roadU = M;
   function setRoad(u) {
     const segs = Math.floor(clamp(u, 0, M));
     road.kerb.geometry.setDrawRange(0, segs * 6);
@@ -1701,6 +1999,8 @@
     let n = 0;
     for (const [from, to] of road.dashes) { if (from >= segs) break; n += Math.min(to - from, segs - from) * 6; }
     road.dash.geometry.setDrawRange(0, n);
+    road.dress.geometry.setDrawRange(0, road.dressUpto[segs]); road.marks.geometry.setDrawRange(0, road.marksUpto[segs]);
+    roadU = u;
     if (kerbLit) {
       let k = 0;
       while (k < kerbLit.at.length && kerbLit.at[k] < segs) k++;
@@ -1713,7 +2013,7 @@
     const sizeOf = (o) => (k >= 1 ? 1 : Math.max(0.0001, easeOutBack(clamp((k - o * 0.6) / 0.4, 0, 1))));
     for (const set of sets) {
       set.items.forEach((it, i) => {
-        tm.copy(it.m).scale(ts.setScalar(it.gone ? 1e-4 : sizeOf(it.o)));   // gone: broken by a disaster
+        tm.copy(it.m).scale(ts.setScalar(it.gone || it.under ? 1e-4 : sizeOf(it.o)));   // gone: broken by a disaster
         set.mesh.setMatrixAt(i, tm);
       });
       set.mesh.instanceMatrix.needsUpdate = true;
@@ -1781,6 +2081,7 @@
     job = null; queue.length = 0;
     world = buildWorld(data);
     globe.add(world);
+    if (space && wx.kind !== 'clear') { wxSet('clear'); wx.picked = false; }   // (no weather on the Moon)
     poleLocal.set(data.pole[0], data.pole[1], data.pole[2]);
     poseAt(data.P[0], qStart);
     globe.quaternion.copy(qStart);
@@ -2220,7 +2521,7 @@
   let areaT = 0;
   const areaEvery = +DEV.area || AREA.every;                 // for tests, #area=N turns it over every N seconds
   const AREA_ROUND = ['forest', 'japan', 'ocean'];
-  const areaWanted = () => wx.raceArea || AREA_ROUND[Math.floor(areaT / areaEvery) % AREA_ROUND.length];   // or the place you asked for
+  const areaWanted = () => (space ? 'forest' : wx.raceArea || AREA_ROUND[Math.floor(areaT / areaEvery) % AREA_ROUND.length]);   // or the place you asked for (the Moon stays the Moon)
   function remake(dt) {                        // a little of the work each frame, so the race never stutters
     if (!job) {
       if (!queue.length) return;
@@ -2367,7 +2668,7 @@
     let both = null;
     const stays = (d) => (both || (both = new Set(st.decor.concat(st.fields).filter((x) => was.has(x))))).has(d), comes = (d) => (stays(d) ? 3 : 2);
     const next = Object.create(cur);                 // the planet as it will be, for making its things
-    for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'cities', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
+    for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'cities', 'airports', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
     const m = morph = { flood: true, toOcean, st, goes: (d) => was.has(d) && !stays(d), steps: plan ? plan.steps.slice() : [], old: null, sweep: false, puffs: [], at: 0, pal: SPRAY, secs: OCEAN.secs, cells: [], gm: null };
     m.steps.push(() => {
       markOld(m);
@@ -2440,7 +2741,7 @@
   function morphFrame(dt) {
     if (!morph) {
       morphWait -= dt;
-      if (morphWait <= 0 && cur.decor && !wx.held && !hz.list.length) morphStart();   // not once you chose the place, nor in a disaster
+      if (morphWait <= 0 && cur.decor && !wx.held && !hz.list.length && !space) morphStart();   // not once you chose the place, nor in a disaster
       return;
     }
     const m = morph;
@@ -2513,7 +2814,7 @@
   const sunL = new T3.Vector3(), sunW = new T3.Vector3(), moonL = new T3.Vector3(), moonW = new T3.Vector3(), skyP = new T3.Vector3();
   const camD = new T3.Vector3(), focusW = new T3.Vector3(0, Math.sin(EL), Math.cos(EL));
   const skyN = new T3.Vector3(), skyE = new T3.Vector3(), skyK = new T3.Vector3(), skyF = new T3.Vector3(), skyQ = new T3.Quaternion();
-  const sunC = col(SCENE.sunLight), duskC = col(SCENE.dusk), rimBase = new T3.Color(), haloDay = new T3.Color(), haloNight = col(SCENE.haloNight);
+  const sunC = col(SCENE.sunLight), duskC = col(SCENE.dusk), rimBase = new T3.Color(), haloDay = new T3.Color(), haloNight = col(SCENE.haloNight), haloSpace = col(SCENE.haloSpace);
   function skyOf(data) {                       // a planet's own sky: its first hour, how its sun and moon lean
     const s = data.sky;
     Object.assign(heav, { hour: s.hour, ps: s.moonPhase, lean: s.tilt, skew: 0.5 * Math.sin(s.toward), moonLean: -0.6 * s.moonTilt });
@@ -2550,7 +2851,7 @@
     // After dark there, the page goes the night's colours and the glow round the planet turns a night blue with it
     // (the same band of the sun's height as the sky's own shader uses)
     const night = 1 - smooth(-0.22, 0.12, high);
-    halo.material.color.copy(haloDay).lerp(haloNight, onNight(night));
+    halo.material.color.copy(haloDay).lerp(space ? haloSpace : haloNight, onNight(space ? 1 : night));   // (the Moon's sky is always black, and no air glows round it)
     hemi.intensity = hemiDay * (1 - AFTER_DARK.dim * night);
     sun.color.copy(duskC).lerp(sunC, smooth(-0.02, 0.35, high));
     rimColor.value.copy(rimBase).multiplyScalar(0.3 + 0.7 * smooth(-0.2, 0.12, high));
@@ -2586,7 +2887,7 @@
     };
     sunDisc.material.opacity = smooth(-SKY.fade, SKY.fade, place(sunDisc, sunW, heav.hour, SKY.sun * W / SUN_DISC));
     sunDisc.quaternion.copy(camera.quaternion);
-    const moonShown = smooth(-SKY.fade, SKY.fade, place(moonBall, moonW, heav.hour + 12 + 3 * Math.sin(heav.ps), SKY.moon * W / 2));
+    const moonShown = smooth(-SKY.fade, SKY.fade, place(moonBall, moonW, heav.hour + 12 + 3 * Math.sin(heav.ps), SKY.moon * W / 2 * (space ? 1.8 : 1)));
     moonBall.material.opacity = moonShown;
     moonBall.visible = moonShown > 0.002; sunDisc.visible = sunDisc.material.opacity > 0.002;
     moonBall.material.transparent = moonShown < 0.999;
@@ -3806,7 +4107,7 @@
     for (const set of sets) {
       let any = false;
       set.items.forEach((it, i) => {
-        if (it.gone || dot(it.d.p, p) < c) return;
+        if (it.gone || it.under || dot(it.d.p, p) < c) return;
         it.gone = true; any = true;
         set.mesh.setMatrixAt(i, HZ_GONE);
         hz.regrow.push({ set, i, it, t: 0 });
@@ -4380,7 +4681,7 @@
     for (const d of cur.decor) if (BUILT[d.type]) built.push([d.p, d.rad || 0.01]);
     for (const w of cur.ways) for (const p of w.pts) built.push([p, w.w + w.walk]);
     for (const f of cur.fields) built.push([f.p, Math.hypot(f.a, f.b)]);
-    for (const cy of cur.cities || []) for (const p of cy.cover) built.push([p, cy.cr]);
+    for (const cy of (cur.cities || []).concat(cur.airports || [])) for (const p of cy.cover) built.push([p, cy.cr]);
     const dryFoot = (p) => { const t = hzPerp(p), b = cross(p, t); return [0, 1, 2, 3].every((k) => !hzWet(norm(add(p, scale(k % 2 ? b : t, (k < 2 ? 1 : -1) * need * 0.5))))); };
     let best = null;
     for (const reach of [H.away[1], H.away[1] * 1.7]) {
@@ -4451,6 +4752,7 @@
   const HZ_MAKE = { meteors: hzMeteors, tornado: hzTornado, volcano: hzVolcano, fire: hzFire, tire: hzTire };
   function hzStart(kind, power = 1) {
     if (!HZ_MAKE[kind] || !cur || !ground) return false;
+    if (space && kind !== 'tire' && !HZ_TIMELINE.moon.includes(kind)) return false;   // on the Moon no fire, volcano or wind
     if (kind === 'fire') hz.list = hz.list.filter((o) => { if (o.kind !== 'fire') return true; hzEnd(o); return false; });   // one fire at a time: a new one takes over
     while (hz.list.length >= HAZARD.most) hzEnd(hz.list.shift());
     const h = { kind, power: clamp(power, 0.5, 1.8), t: 0, life: HAZARD[kind].secs * (kind === 'tire' ? 1 : 0.75 + 0.25 * clamp(power, 0.5, 1.8)) };
@@ -4532,7 +4834,7 @@
   scene.add(flashLight);
   function wxSet(kind, power = 1) {
     const k = WEATHER.kinds[kind];
-    if (!k) return false;
+    if (!k || (space && kind !== 'clear')) return false;   // the Moon has no air: no weather
     const p = clamp(power, 0.5, 1.6);
     wx.kind = kind; wx.power = p;
     wx.want = Object.assign({}, k, { rain: k.rain * p, snow: k.snow * p, fog: k.fog * (0.7 + 0.3 * p) });
@@ -4734,7 +5036,7 @@
   // the place: in a race, the country the AI grows next (a road you drew keeps its own till the race is over); on the
   // first screen, the sea comes in or goes back, or the country turns, as it does by itself (which it then no longer does)
   function wxPlace(kind) {
-    if (!['forest', 'japan', 'ocean'].includes(kind) || !cur) return 'busy';
+    if (!['forest', 'japan', 'ocean'].includes(kind) || !cur || space) return 'busy';
     if (mode === 'race' || !(bareShow || build || !cur.decor)) wx.heldPlace = kind;
     if (mode === 'race') {
       wx.held = true;
@@ -4876,7 +5178,7 @@
     if (mode === 'race' && (rs.phase !== 'go' || rs.paused)) return;
     if ((hzNext -= dt) > 0) return;
     if (!hzBag.length) {
-      hzBag = HZ_TIMELINE.kinds.slice().sort(() => Math.random() - 0.5);
+      hzBag = (space ? HZ_TIMELINE.moon : HZ_TIMELINE.kinds).slice().sort(() => Math.random() - 0.5);
       if (hzBag[0] === hzLast) hzBag.push(hzBag.shift());
     }
     hzLast = hzBag.shift();
@@ -4892,7 +5194,7 @@
       const k = (e.t - HZ_TIMELINE.regrow) / HZ_TIMELINE.grow;
       if (k <= 0) continue;
       if (e.set) {
-        if (!sets.includes(e.set)) { e.done = true; continue; }
+        if (!sets.includes(e.set) || e.it.under) { e.done = true; e.it.gone = false; continue; }
         tm.copy(e.it.m).scale(ts.setScalar(Math.max(1e-4, easeOutBack(clamp(k, 0, 1)))));
         e.set.mesh.setMatrixAt(e.i, tm); e.set.mesh.instanceMatrix.needsUpdate = true;
         if (k >= 1) { e.it.gone = false; e.done = true; }
@@ -5015,6 +5317,7 @@
     hazard(kind, power) { return hzStart(kind, power); },   // a disaster (HAZARD), near your car: they come on their own timeline; this is for tests
     weather(kind, power) { const ok = wxSet(kind, power); if (ok) wx.picked = true; return ok; },   // the idea box: the weather (WEATHER), the hour on the planet's clock where you look, the place
     weatherFree() { wx.picked = false; return wxSet('clear'); },   // the weather let go: clear skies
+    space() { return space; },                   // the planet shown is the Moon
     hour(h) { return wxHour(h); },
     hourFree() { return wxHourFree(); },                      // the hour let go: the day goes on
     place(kind) { return wxPlace(kind); },
@@ -5025,6 +5328,13 @@
     nitro() { return { on: nitro.left > 0, k: +nitro.k.toFixed(2), t: +nitro.t.toFixed(1), now: +tune.now.toFixed(3), flames: nitroFx.visible }; },   // for tests
     nitroNow() { if (tune.nitro) nitro.t = tune.nitro.every; },   // for tests: the next burst now
     setFinish(l) { look = l; setModel(l && l.kind ? l.kind : 'rotary'); dressPlayer(); },   // the car the dice gave you: { kind, hex, rough, metal, glow }, or none
+    setTrack(k) {                              // the road's look (TRACKS), by the car you drive: laid again at once
+      k = TRACKS[k] ? k : 'road';
+      if (k === trackKind) return;
+      trackKind = k;
+      if (cur && road) { layRoad(cur); setRoad(roadU); }
+    },
+    track() { return { kind: trackKind, dress: road ? road.dressUpto[M] : 0, marks: road ? road.marksUpto[M] : 0, stands: road ? road.stands.slice() : [] }; },   // for tests
     model() { return { kind: playerCar.userData.kind, exhaust: playerCar.userData.exhaust, wheels: playerCar.userData.made.length - 1 }; },   // for tests
     lapShare() { return !cur || !car.me ? 0 : reduceMotion.matches ? clamp(car.rest || 0, 0, 1) : clamp((car.me.dist - car.paidAt) / cur.L, 0, 1); },   // how far round its lap your car is
     air() { return movers.filter((m) => m.plane).map((m) => { const p = v3(m.plane.at).applyQuaternion(m.obj.quaternion); return { kind: m.plane.kind, speed: m.plane.speed, alt: m.plane.alt, at: [p.x, p.y, p.z], t: seaTime.value }; }); },   // where the planes are now, and the world's clock, for tests

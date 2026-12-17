@@ -207,6 +207,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   --left:0;
   transition:--pan var(--slow) var(--ease-out),--aside var(--slow) var(--ease-out),--left var(--slow) var(--ease-out),--night var(--slow) ease;
 }
+.frame.is-space{--paper-night:#07080d;--line-night:#23262f}   /* the Moon: the night round it is space, near black */
 .frame.is-moving{transition:--night var(--slow) ease}  /* the pan under the finger */
 
 /* ---------- stage ---------- */

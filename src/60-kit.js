@@ -872,11 +872,116 @@ function initView() {
       own(box(0.0046, 0.0026, 0.007, 0, 0.0038, 0.008), C.carGlass, 1, 1)
     ])),
     propeller: join([own(box(0.016, 0.0016, 0.0006), C.carDark, 1, 1), own(roundBall(0.0012, 0, 0, 0, 0.0005), C.planeStripe, 1, 1)]),
+    // the airport's, in scene units, each facing the apron (+z): a hangar under an arched roof, its doorway open; the
+    // terminal, a glass front under a roof out over it and an upper floor; the control tower, a glass cab on a shaft;
+    // a windsock, its sock blowing along +x
+    hangar: join([
+      own(new T3.CylinderGeometry(0.13, 0.13, 0.18, 18, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).scale(1, 0.7, 1), C.metal, 0.78, 1.05),
+      ...[-0.06, 0, 0.06].map((z) => own(new T3.CylinderGeometry(0.1315, 0.1315, 0.004, 18, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).scale(1, 0.7, 1).translate(0, 0, z), C.steel, 0.85, 1)),
+      own(box(0.16, 0.06, 0.003, 0, 0.03, 0.0905), C.carDark, 1, 1),
+      ...[-1, 1].map((sd) => own(box(0.04, 0.056, 0.004, sd * 0.1, 0.028, 0.093), C.steel, 0.85, 1)),
+      lights(own(box(0.05, 0.008, 0.002, 0, 0.068, 0.0915), C.lamp, 1, 1)),
+      own(box(0.27, 0.004, 0.19, 0, -0.002, 0), C.stone, 0.75, 0.85)
+    ]),
+    terminal: join([
+      own(box(0.3, 0.04, 0.09, 0, 0.02, 0), C.base, 0.84, 1.02),
+      lights(own(box(0.28, 0.026, 0.002, 0, 0.019, 0.0455), C.window, 1, 1)),
+      ...[-0.1, -0.05, 0, 0.05, 0.1].map((x) => own(box(0.003, 0.03, 0.003, x, 0.02, 0.046), C.base, 0.9, 1)),
+      own(box(0.32, 0.005, 0.112, 0, 0.0425, 0.009), C.metal, 0.9, 1.05),
+      own(box(0.16, 0.022, 0.06, -0.05, 0.056, -0.01), C.base, 0.84, 1.02),
+      lights(own(box(0.15, 0.01, 0.002, -0.05, 0.057, 0.0205), C.window, 1, 1)),
+      own(box(0.17, 0.004, 0.07, -0.05, 0.069, -0.01), C.metal, 0.9, 1.05),
+      own(box(0.09, 0.014, 0.003, 0.08, 0.052, 0.062), C.stripe, 0.95, 1.05),
+      lights(own(box(0.05, 0.026, 0.002, 0.06, 0.013, -0.0455), C.window, 1, 1)),
+      own(box(0.31, 0.004, 0.1, 0, -0.002, 0), C.stone, 0.75, 0.85)
+    ]),
+    controlTower: join([
+      own(box(0.05, 0.03, 0.04, 0, 0.015, 0), C.base, 0.84, 1.02), lights(own(box(0.03, 0.01, 0.002, 0, 0.018, 0.0205), C.window, 1, 1)),
+      own(cyl(0.011, 0.014, 0.13, 10), C.base, 0.82, 1.04),
+      own(cyl(0.017, 0.017, 0.006, 10, 0, 0.126), C.stripe, 0.9, 1.05),
+      lights(own(cyl(0.025, 0.019, 0.026, 8, 0, 0.132), C.window, 1, 1)),
+      own(cyl(0.028, 0.028, 0.004, 8, 0, 0.158), C.metal, 0.9, 1.05),
+      own(cyl(0.001, 0.001, 0.022, 4, 0, 0.162), C.steel, 0.9, 1),
+      lights(own(roundBall(0.0024, 1, 0, 0.185, 0), C.beacon, 1, 1))
+    ]),
+    // the runway's lights: a lamp on a stub along each edge, and green ones across each end
+    runwayLight: join([own(cyl(0.0011, 0.0013, 0.004, 6), C.steel, 0.9, 1), lights(own(roundBall(0.0028, 0, 0, 0.0062, 0), C.lamp, 1, 1))]),
+    runwayEnd: join([own(cyl(0.0011, 0.0013, 0.004, 6), C.steel, 0.9, 1), lights(own(roundBall(0.0028, 0, 0, 0.0062, 0), C.runwayEnd, 1, 1))]),
+    windsock: join([
+      own(cyl(0.0009, 0.0011, 0.05, 5), C.steel, 0.9, 1),
+      own(new T3.CylinderGeometry(0.0035, 0.0045, 0.012, 8, 1, true).rotateZ(-Math.PI / 2).translate(0.0068, 0.046, 0), C.canvas[0], 0.9, 1.05),
+      own(new T3.CylinderGeometry(0.0025, 0.0035, 0.012, 8, 1, true).rotateZ(-Math.PI / 2).translate(0.0188, 0.046, 0), C.base, 0.9, 1.05)
+    ]),
+    // the Moon's base, in scene units, each facing its front (+z): a dome with ribs over it, lit windows and an airlock;
+    // a tube one long along z (drawn as long as the gap it spans), ribbed, on its feet; a solar panel tilted to the sky;
+    // a radio dish; the landing pad, its ring and cross painted, lamps round it; a lander in gold foil on four legs; a
+    // rover on six wheels; a flag
+    moonDome: join([
+      own(new T3.SphereGeometry(0.07, 22, 10, 0, TAU, 0, Math.PI / 2), C.base, 0.8, 1.05),
+      ...[0, Math.PI / 2].map((a) => own(new T3.TorusGeometry(0.0702, 0.0016, 4, 22, Math.PI).rotateY(a), C.metal, 0.85, 1)),
+      own(cyl(0.0735, 0.076, 0.006, 22), C.steel, 0.85, 1),
+      ...[-1.1, -0.45, 0.45, 1.1, 2.4, -2.4].map((a) => lights(own(box(0.013, 0.007, 0.003).rotateY(a).translate(Math.sin(a) * 0.0655, 0.024, Math.cos(a) * 0.0655), C.window, 1, 1))),
+      own(new T3.CylinderGeometry(0.017, 0.017, 0.032, 12).rotateX(Math.PI / 2).translate(0, 0.017, 0.072), C.base, 0.82, 1.04),
+      own(box(0.018, 0.022, 0.002, 0, 0.012, 0.0885), C.carDark, 1, 1),
+      lights(own(box(0.012, 0.003, 0.002, 0, 0.03, 0.0885), C.lamp, 1, 1)),
+      own(cyl(0.0012, 0.0012, 0.03, 5, 0, 0.068, 0), C.steel, 0.9, 1), lights(own(roundBall(0.0024, 0, 0, 0.1, 0), C.beacon, 1, 1))
+    ]),
+    moonTube: join([
+      own(new T3.CylinderGeometry(0.011, 0.011, 1, 12).rotateX(Math.PI / 2).translate(0, 0.016, 0), C.base, 0.8, 1.05),
+      ...[-0.3, 0, 0.3].map((z) => own(new T3.CylinderGeometry(0.0125, 0.0125, 0.05, 12).rotateX(Math.PI / 2).translate(0, 0.016, z), C.metal, 0.85, 1)),
+      ...[-0.3, 0.3].map((z) => own(box(0.016, 0.006, 0.05, 0, 0.003, z), C.steel, 0.85, 1))
+    ]),
+    moonSolar: join([
+      own(cyl(0.0018, 0.0022, 0.022, 6), C.steel, 0.9, 1),
+      own(box(0.066, 0.003, 0.04).rotateX(-0.55).translate(0, 0.026, 0), C.steel, 0.85, 1),
+      own(box(0.062, 0.0012, 0.036).rotateX(-0.55).translate(0, 0.0278, 0.001), C.solar, 0.9, 1.25),
+      ...[-0.0105, 0.0105].map((x) => own(box(0.0008, 0.0014, 0.036).rotateX(-0.55).translate(x, 0.0284, 0.0012), C.metal, 1, 1))
+    ]),
+    moonDish: join([
+      own(box(0.022, 0.008, 0.022, 0, 0.004, 0), C.steel, 0.85, 1), own(cyl(0.003, 0.004, 0.03, 6, 0, 0.006, 0), C.metal, 0.85, 1),
+      own(new T3.CylinderGeometry(0.03, 0.007, 0.012, 18).rotateX(0.6).translate(0, 0.042, 0.004), C.base, 0.82, 1.05),
+      own(cyl(0.0012, 0.0012, 0.026, 4).rotateX(0.6).translate(0, 0.046, 0.004), C.steel, 0.9, 1), lights(own(roundBall(0.0022, 0, 0, 0.068, 0.017), C.beacon, 1, 1))
+    ]),
+    moonPad: join([
+      own(cyl(0.068, 0.071, 0.004, 28), C.apron, 0.85, 1),
+      own(cyl(0.052, 0.052, 0.0008, 28, 0, 0.004, 0), C.taxiLine, 1, 1), own(cyl(0.046, 0.046, 0.0012, 28, 0, 0.004, 0), C.apron, 0.95, 1),
+      own(box(0.05, 0.0014, 0.008, 0, 0.0045, 0), C.taxiLine, 1, 1), own(box(0.008, 0.0014, 0.05, 0, 0.0045, 0), C.taxiLine, 1, 1),
+      ...[0, 1, 2, 3, 4, 5].map((k) => lights(own(roundBall(0.0026, 0, Math.cos(k * TAU / 6) * 0.064, 0.0055, Math.sin(k * TAU / 6) * 0.064), C.runwayEnd, 1, 1)))
+    ]),
+    moonLander: join([
+      ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].flatMap(([a, b]) => [
+        own(box(0.0024, 0.034, 0.0024).rotateZ(a * 0.42).rotateX(-b * 0.42).translate(a * 0.022, 0.016, b * 0.022), C.steel, 0.85, 1),
+        own(cyl(0.006, 0.0065, 0.002, 8, a * 0.029, 0, b * 0.029), C.metal, 0.85, 1)
+      ]),
+      own(cone(0.011, 0.012, 0.01), C.carDark, 0.9, 1),
+      own(box(0.036, 0.018, 0.036, 0, 0.026, 0), C.foil, 0.82, 1.12),
+      own(cyl(0.017, 0.015, 0.02, 8, 0, 0.035, 0), C.base, 0.85, 1.05),
+      lights(own(box(0.008, 0.006, 0.002, 0, 0.045, 0.016), C.window, 1, 1)),
+      own(cyl(0.001, 0.001, 0.02, 4, 0.01, 0.055, 0), C.steel, 0.9, 1), own(new T3.CylinderGeometry(0.008, 0.002, 0.004, 10).translate(0.01, 0.076, 0), C.base, 0.85, 1)
+    ]),
+    moonRover: join([
+      ...[-0.015, 0, 0.015].flatMap((z) => [-1, 1].map((sd) => own(new T3.CylinderGeometry(0.0062, 0.0062, 0.005, 10).rotateZ(Math.PI / 2).translate(sd * 0.017, 0.0062, z), C.carDark, 1, 1))),
+      own(box(0.03, 0.008, 0.044, 0, 0.012, 0), C.base, 0.82, 1.05),
+      own(box(0.028, 0.0012, 0.03, 0, 0.0168, -0.006), C.solar, 0.9, 1.2),
+      own(box(0.014, 0.008, 0.01, 0, 0.02, 0.014), C.base, 0.85, 1.05), lights(own(box(0.01, 0.004, 0.002, 0, 0.021, 0.0192), C.window, 1, 1)),
+      own(cyl(0.001, 0.001, 0.02, 4, -0.01, 0.016, 0.016), C.steel, 0.9, 1), own(box(0.006, 0.004, 0.004, -0.01, 0.037, 0.016), C.metal, 0.9, 1)
+    ]),
+    moonFlag: join([
+      own(cyl(0.0008, 0.0009, 0.05, 5), C.steel, 0.9, 1),
+      own(box(0.026, 0.0006, 0.0008, 0.013, 0.0495, 0), C.steel, 0.9, 1),
+      own(box(0.026, 0.015, 0.0007, 0.013, 0.0415, 0), C.canvas[2], 0.95, 1.05), own(roundBall(0.0036, 1, 0.013, 0.0415, 0.0006, 1, 1, 0.3), C.carDark, 1, 1)
+    ]),
     fire: join([cone(0.0032, 0.009, 0, 6), cone(0.002, 0.012, 0, 5).translate(0.001, 0, -0.0008), cone(0.0018, 0.007, 0, 5).translate(-0.0016, 0, 0.0012)]),
     spray: join([new T3.CylinderGeometry(0.0008, 0.0012, 0.012, 6, 1, true).translate(0, 0.0185, 0), new T3.ConeGeometry(0.004, 0.006, 8, 1, true).rotateX(Math.PI).translate(0, 0.0215, 0)]),
     beacon: new T3.IcosahedronGeometry(0.0018, 1),
     pool: new T3.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
   });
+  // a little plane parked: as it flies, but down on its wheels, its propeller still (a plane's own scale, SKY_CRAFT)
+  const gear = join([[0.007, 0.002], [-0.007, 0.002], [0, 0.016]].flatMap(([x, z]) => [
+    own(box(0.0008, 0.004, 0.0008, x, -0.0055, z), C.steel, 0.9, 1),
+    own(new T3.CylinderGeometry(0.0022, 0.0022, 0.0014, 8).rotateZ(Math.PI / 2).translate(x, -0.0072, z), C.carDark, 1, 1)
+  ]));
+  geo.parked = geo.plane.map((pl) => join([pl, gear, geo.propeller.clone().rotateZ(0.6).translate(0, 0, 0.0255)]).translate(0, 0.0094, 0));
   }
 
   const shadowed = (mesh, cast = true, receive = true) => { mesh.castShadow = cast; mesh.receiveShadow = receive; return mesh; };
@@ -889,7 +994,8 @@ function initView() {
     uDayLow: { value: new T3.Color(SCENE.skyDay[0]) }, uDayHigh: { value: new T3.Color(SCENE.skyDay[1]) },
     uNightLow: { value: new T3.Color(SCENE.skyNight[0]) }, uNightHigh: { value: new T3.Color(SCENE.skyNight[1]) },
     uDusk: { value: new T3.Color(SCENE.skyDusk) }, uStar: { value: new T3.Color(SCENE.star) },
-    uCloud: { value: 0 }, uFlash: { value: 0 }          // the weather: how overcast (0 to 1), and a lightning strike's flash
+    uCloud: { value: 0 }, uFlash: { value: 0 },         // the weather: how overcast (0 to 1), and a lightning strike's flash
+    uSpace: { value: 0 }                                // 1 on the Moon: no air, so a black sky with the stars out by day too
   };
   const dome = new T3.Mesh(new T3.SphereGeometry(9, 40, 24), new T3.ShaderMaterial({
     // Drawn first, as the background: not blended, but written with its own see-through amount, so the page shows through.
@@ -897,15 +1003,15 @@ function initView() {
     vertexShader: 'varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: [
       'uniform vec3 uSunDir; uniform vec3 uCam; uniform float uMix; uniform float uTime; uniform mat3 uTurn;',
-      'uniform vec3 uDayLow; uniform vec3 uDayHigh; uniform vec3 uNightLow; uniform vec3 uNightHigh; uniform vec3 uDusk; uniform vec3 uStar; uniform float uCloud; uniform float uFlash;',
+      'uniform vec3 uDayLow; uniform vec3 uDayHigh; uniform vec3 uNightLow; uniform vec3 uNightHigh; uniform vec3 uDusk; uniform vec3 uStar; uniform float uCloud; uniform float uFlash; uniform float uSpace;',
       'varying vec3 vWorld;',
       'float hash(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }',
       'void main(){',
       '  vec3 dir = normalize(vWorld - uCam), up = normalize(uCam);',
       '  float rc = length(uCam) / ' + R.toFixed(3) + ', hor = -sqrt(max(0.0, 1.0 - 1.0 / (rc * rc)));',   // a tiny planet: its horizon lies well below level
-      '  float h = (dot(dir, up) - hor) / (1.0 - hor), sunUp = dot(up, uSunDir), day = smoothstep(-0.22, 0.12, sunUp), k = smoothstep(0.0, 0.7, h);',
+      '  float h = (dot(dir, up) - hor) / (1.0 - hor), sunUp = dot(up, uSunDir), day = smoothstep(-0.22, 0.12, sunUp) * (1.0 - uSpace), k = smoothstep(0.0, 0.7, h);',
       '  vec3 c = mix(mix(uNightLow, uNightHigh, k), mix(uDayLow, uDayHigh, k), day);',
-      '  float low = 1.0 - smoothstep(0.0, 0.3, abs(sunUp + 0.04));',      // the sun near this place's horizon
+      '  float low = (1.0 - smoothstep(0.0, 0.3, abs(sunUp + 0.04))) * (1.0 - uSpace);',      // the sun near this place's horizon
       '  float toward = pow(max(dot(dir, uSunDir), 0.0), 3.0);',
       '  c = mix(c, uDusk, clamp(low * (toward * 0.9 + 0.25) * (1.0 - smoothstep(0.0, 0.6, h)), 0.0, 1.0));',
       '  vec3 sd = uTurn * dir * 70.0, cell = floor(sd);',                 // stars, fixed to the planet, so they turn with it
@@ -940,6 +1046,25 @@ function initView() {
     for (let i = 0; i < 9; i++) { x.globalAlpha = 0.5 + r() * 0.4; x.beginPath(); x.ellipse(r() * 256, 24 + r() * 80, 12 + r() * 26, 8 + r() * 16, r() * 3, 0, TAU); x.fill(); }
     x.globalAlpha = 0.55;
     for (let i = 0; i < 26; i++) { x.beginPath(); x.arc(r() * 256, r() * 128, 1.5 + r() * 5, 0, TAU); x.fill(); }
+    const map = new T3.CanvasTexture(c);
+    map.encoding = T3.sRGBEncoding;
+    return map;
+  })();
+  // and seen from the Moon, the Earth: blue sea, green land, white cloud and ice at its poles
+  const earthMap = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 128;
+    const x = c.getContext('2d'), r = mulberry32(11);
+    x.fillStyle = SCENE.earthSea; x.fillRect(0, 0, 256, 128);
+    x.fillStyle = SCENE.earthLand;
+    for (let i = 0; i < 7; i++) {
+      const cx = r() * 256, cy = 30 + r() * 68;
+      for (let j = 0; j < 6; j++) { x.beginPath(); x.ellipse(cx + (r() - 0.5) * 40, cy + (r() - 0.5) * 26, 8 + r() * 18, 6 + r() * 12, r() * 3, 0, TAU); x.fill(); }
+    }
+    x.fillStyle = '#ffffff';
+    x.fillRect(0, 0, 256, 10); x.fillRect(0, 118, 256, 10);
+    x.globalAlpha = 0.75;
+    for (let i = 0; i < 22; i++) { x.beginPath(); x.ellipse(r() * 256, 16 + r() * 96, 10 + r() * 24, 2 + r() * 4, (r() - 0.5) * 0.4, 0, TAU); x.fill(); }
     const map = new T3.CanvasTexture(c);
     map.encoding = T3.sRGBEncoding;
     return map;

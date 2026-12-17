@@ -748,8 +748,8 @@ function tidyLoop(pts, size, n, loops, tidy = TIDY.drift, shrink = 1) {
   return res;
 }
 
-function genPlanet(seed, drawing = null, look = 'drift') {
-  const rnd = mulberry32(seed);
+function genPlanet(seed, drawing = null, look = 'drift', world = 'earth') {
+  const rnd = mulberry32(seed), lunar = world === 'moon';   // (`lunar`: the Moon, MOON; `moon` is the one in an earth's sky)
   const rint = (a, b, r = rnd) => a + Math.floor(r() * (b - a + 1));
   const pick = (arr, r = rnd) => arr[Math.floor(r() * arr.length)];
   const shuffle = (arr) => {
@@ -772,7 +772,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     for (let i = 0; i < n; i++) name += pick(SYL);
   } while (name.length < 4 || name.length > 7 || /(..)\1/.test(name));
   name = name[0].toUpperCase() + name.slice(1);
-  const biome = pick(BIOMES);
+  const biome0 = pick(BIOMES), biome = lunar ? MOON_BIOME : biome0;
 
   const tilt = { a: 0.1 + rnd() * 0.22, p: rnd() * TAU };
   const laid = drawing ? roadOfDrawing(drawing, look) : null, drawn = laid && !laid.fail ? laid : null;   // a road you drew lies round the planet's own pole, unleaned
@@ -781,6 +781,30 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   const treeStyle = pick(['pine', 'round', 'mixed']);
   const detail = makeNoise((seed * 7919 + 13) | 0), polar = makeNoise(mixSeed(40, 0)), woodsN = makeNoise(mixSeed(41, 0)), farmN = makeNoise(mixSeed(42, 0));
   const span = TAU / SECTORS, PIECE = M / PIECES;
+  // The Moon's craters, a draw of their own: where, how wide (radians) and how deep. A crater's bowl, its rim and the
+  // land thrown out round it, as a meteor's dent is drawn (the view's hzDent).
+  const craters = [];
+  if (lunar) {
+    const cr = mulberry32(mixSeed(70, 0));
+    for (let n = rint(MOON.craters[0], MOON.craters[1], cr); n > 0; n--) {
+      const rad = MOON.rad[0] + Math.pow(cr(), 1.8) * (MOON.rad[1] - MOON.rad[0]);
+      craters.push({ c: unit(cr), rad, deep: Math.min(MOON.deep, rad * 0.2), reach: Math.cos(rad * 1.8) });
+    }
+  }
+  let rimNow = 0, bowlNow = 0;                   // craterAt's last place: how near a crater's rim, how far down in its bowl (0 to 1)
+  const craterAt = (p) => {
+    let h = 0;
+    rimNow = bowlNow = 0;
+    for (const k of craters) {
+      const dt = p[0] * k.c[0] + p[1] * k.c[1] + p[2] * k.c[2];
+      if (dt < k.reach) continue;
+      const x = Math.acos(Math.min(1, dt)) / k.rad;
+      h += x < 1 ? -k.deep * (1 - x * x) + 0.25 * k.deep * x * x * x * x : 0.25 * k.deep * Math.exp(-((x - 1) / 0.32) * ((x - 1) / 0.32));
+      if (x < 1) bowlNow = Math.max(bowlNow, 1 - x * x);
+      rimNow = Math.max(rimNow, Math.exp(-((x - 1) / 0.22) * ((x - 1) / 0.22)));
+    }
+    return Math.max(-MOON.deep, h);                // (where two overlap, no deeper than the deepest)
+  };
   const centres = Array.from({ length: SECTORS }, (_, s) => [Math.cos(s * span), 0, Math.sin(s * span)]);
 
   /* the road */
@@ -1088,6 +1112,8 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const wet = oceanOf(sectors, p);              // the sea sinks only the land of its own quarters (and near the poles, its share)
     if (rest > 0.001) { const n = polar(p, freq); land += rest * n; sum += rest * (wet ? n * (1 - wet) - OCEAN.deep * wet : n); sq += rest * rest; }
     const lv = sum / Math.sqrt(sq) - sea + (fit ? fit(p) * (1 - wet) : 0);
+    // (the Moon: where an earth's sea would be, flat plains a shade darker; the land a little lower than an earth's)
+    if (lunar) return 0.06 + (lv >= 0 ? lv * 0.8 : Math.max(-0.035, lv * 0.25));
     if (!wet) return lv;
     const high = land / Math.sqrt(sq) - sea + (fit ? fit(p) : 0);   // the land as it stood: its mountains stay up as islands
     return lv + (high - lv) * smooth(OCEAN.isle, OCEAN.isle + OCEAN.coast, high);
@@ -1142,7 +1168,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const hills = 0.012 * smooth(0.05, 0.3, lv) * (0.6 + 0.4 * detail(p, 12.2));
     const ridge = 1 - Math.abs(detail(p, 15));                           // sharp crests, soft valleys
     const peaks = Math.pow(smooth(0.2, 0.7, lv), 1.5) * peak * (0.4 + 0.6 * ridge * ridge) * (1 + (AREA.peaks - 1) * jp);
-    let h = (hills + peaks) * open, top = h, tint = h;
+    let h = (hills + peaks + (lunar ? MOON.lift + craterAt(p) : 0)) * open, top = h, tint = h;
     const over = d < 0.2 ? st.hill[i] : 0, gorge = d < CANYON.back[1] ? st.gorge[i] : 0;
     // `tint` is the height the land is coloured by: a tunnel's hill stays green and a canyon's rims stay rock, with no
     // snow cap on either, as the country round them is coloured.
@@ -1158,7 +1184,9 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       tint = Math.max(h, Math.min(mount, peak * 0.4));
       h = -0.003 + (top + 0.003) * smooth(CANYON.wi - 0.004, CANYON.wo, d);
     }
-    return { water: false, h, top, tint, v: lv, d, i, jp };
+    if (!lunar) return { water: false, h, top, tint, v: lv, d, i, jp };
+    // on the Moon a crater's rim shows pale (coloured as if higher) and its floor dark (as the plains)
+    return { water: false, h, top, tint: tint + rimNow * MOON.bright * open, v: lv + (0.03 - lv) * Math.min(1, bowlNow * 1.6) * open, d, i, jp };
   };
 
   /* what stands on the road: bridges over water, a tunnel and corner signs, worked out piece by piece */
@@ -1435,7 +1463,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     for (const cell of st.cells) for (const sg of cell.signs) hold(sg.p, 0.015);
     for (const w of st.ways) { for (const p of w.pts) hold(p, w.w + w.walk); if (w.square) hold(w.square, LIFE.street.plaza); }
     for (const f of st.fields) for (const p of f.cover) hold(p, f.cr);
-    for (const cy of st.cities || []) for (const p of cy.cover) hold(p, cy.cr);
+    for (const cy of (st.cities || []).concat(st.airports || [])) for (const p of cy.cover) hold(p, cy.cr);
     for (const h of st.herds) for (const p of h.spots) hold(p, 0.006);
     const holeList = [...holes];
     const fillable = (p) => within(p) || holeList.some((g) => dot(p, g.at) > Math.cos(g.ext));
@@ -1626,7 +1654,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     // A lane laid: held, and noted where it joins (the group it runs into, `to`; at a gate the street's end opens on to
     // it, a street kept from before copied rather than changed). `start`: what its first end is (a farm's yard, ...).
     const layLane = (got, g, o = {}) => {
-      const t = got.t, w = { pts: got.pts, w: o.w || PL.lane, walk: 0, g, at: got.pts[0], o: r(), people: [], ends: [o.start || 'cap', t.kind === 'road' ? 'road' : 'join'],
+      const t = got.t, w = { pts: got.pts, w: o.w || PL.lane, walk: 0, g, at: got.pts[0], o: (o.rnd || r)(), people: [], ends: [o.start || 'cap', t.kind === 'road' ? 'road' : 'join'],
         square: null, kind: o.kind || 'lane', to: t.kind === 'lane' ? t.w.g : t.kind === 'gate' ? t.gt.g : null };
       if (o.yard) w.yard = o.yard;
       if (t.kind === 'gate') {
@@ -1787,6 +1815,98 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         let x = r() * all, k = 0;
         while (k < CT.odds.length - 1 && x > CT.odds[k]) { x -= CT.odds[k]; k++; }
         while (k >= 0 && !cityAt(CT.sizes[k])) k--;
+      }
+    });
+    /* an airport: one at most on a planet, laid out square (LIFE.airport): a runway, a taxiway beside it with links
+       between the two, an apron beyond where planes stand parked, and along its back a hangar, the terminal and the
+       control tower, a windsock out by the runway. A lane runs on from a forecourt behind the terminal into the
+       network: where none can, no airport. On wide, level, dry land clear of all, picked in an order of its own (`ra`),
+       so the rest of the planet is laid as it would be wherever the airport is not. */
+    const AP = LIFE.airport;
+    stages.push(() => {
+      if (!st.airports) st.airports = [];
+      if (st.airports.length) return;
+      const ra = mulberry32(mixSeed(91, decor.length + 7 * st.ways.length));
+      const L2 = AP.len / 2, ay0 = AP.taxiAt + AP.taxi, ay1 = ay0 + AP.apron[1], yLo = AP.sock[1] - 0.02, yHi = ay1 + 0.01;
+      const mid = (yLo + ay1 + AP.hangar[1] * 2) / 2;          // the middle of all of it, across: where it is centred
+      // where to look first: low open land with the most room round it (how far out it stays open, in eight ways)
+      const open = (p) => { if (!inside(p)) return false; const g = ground(p); return !g.water && g.v >= 0.012 && g.h < 0.04 && offRoad(g, AP.cover) && clear(p, AP.cover); };
+      const spots = [];
+      for (let t = 0; t < AP.looks; t++) {
+        const p = unit(ra);
+        if (!inside(p)) continue;
+        const g = ground(p);
+        if (g.water || g.v < 0.05 || g.v > 0.24 || g.h > 0.02 || !offRoad(g, 0.12)) continue;   // (lowland: higher, the hills rise)
+        const [t1, s1] = frameAt(p);
+        let room = Infinity;
+        for (let k = 0; k < 8 && room >= AP.room; k++) {           // (given up on as soon as one way is too short)
+          const a = k * TAU / 8, h = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
+          let x = 0;
+          for (const reach of [0.1, 0.16, 0.22, 0.28]) { if ((reach > room && x >= AP.room) || !open(along(p, h, reach))) break; x = reach; }
+          room = Math.min(room, x);
+        }
+        if (room >= AP.room) spots.push({ p, score: room - 4 * g.h });
+      }
+      spots.sort((u, v) => v.score - u.score);
+      const fits = (c, f) => {                                   // all of it laid round c, the runway along f: its ground, or null
+        const left = across(c, f), at = (x, y) => norm(add(c, add(scale(f, x), scale(left, y - mid))));
+        for (const [x, y] of [[-L2, yLo], [L2, yLo], [-L2, yHi], [L2, yHi], [0, ay1 + AP.hangar[1]]]) { const p = at(x, y); if (ground(p).water || !inside(p)) return null; }
+        let lo = Infinity, hi = -Infinity;                       // the runway level along its length
+        for (let x = -L2; x <= L2 + 1e-9; x += AP.step) for (const y of [-AP.half, AP.half]) {
+          const g = ground(at(x, y));
+          if (g.water) return null;
+          lo = Math.min(lo, g.h); hi = Math.max(hi, g.h);
+        }
+        if (hi - lo > AP.level) return null;
+        const cover = [];                                        // and all of its ground dry, low, off the road and clear
+        for (let x = -L2 - 0.02; x <= L2 + 0.02 + 1e-9; x += AP.step) for (let y = yLo; y <= yHi + 1e-9; y += AP.step) {
+          const p = at(x, y), g = ground(p);
+          if (!inside(p) || g.water || g.v < 0.012 || g.h > 0.04 || !offRoad(g, AP.cover) || !clear(p, AP.cover)) return null;
+          cover.push(p);
+        }
+        return { c, f, left, at, cover };
+      };
+      const build = ({ c, f, left, at, cover }) => {             // its buildings, its planes and its lane: false where they cannot be
+        // the buildings along the back: each on a lot of its own, facing the apron
+        const toApron = scale(left, -1), list = [];
+        for (const [type, [x, behind, rad]] of [['hangar', AP.hangar], ['terminal', AP.terminal], ['controlTower', AP.tower]]) {
+          const p = at(x, ay1 + behind), b = lot(p, rad, 0.032);
+          if (!b) return false;
+          list.push({ type, p, e: b.e, rad, yaw: yawOf(p, toApron) });
+        }
+        // a forecourt behind the terminal (or failing that off one end of the apron), and the lane on from it, clear of
+        // the airfield and its buildings
+        const g = group(c, L2 + 0.1, 'airport'), avoid = list.map((d) => ({ p: d.p, rad: d.rad * 0.8 })).concat(cover.map((p) => ({ p, rad: AP.cover })));
+        let court = null, got = null;
+        for (const [x, y, h] of [[AP.terminal[0], ay1 + AP.terminal[1] + 0.05, left], [L2 + 0.05, (ay0 + ay1) / 2, f], [-L2 - 0.05, (ay0 + ay1) / 2, scale(f, -1)]]) {
+          const q = at(x, y), lane = lot(q, 0.02, 0.03) && laneTo(q, h, { g, avoid, most: AP.lane });
+          if (lane) { court = q; got = lane; break; }
+        }
+        if (!got) return false;
+        // the planes parked on the apron, noses to the terminal (now and then a stand left empty), and the windsock
+        AP.stands.forEach((x, k) => {
+          if (k === 1 && ra() < 0.25) return;
+          const p = at(x, ay0 + 0.06);                           // (its tail a little in from the apron's front edge)
+          list.push({ type: 'parkedPlane', p, e: ground(p).h + LIFE.street.lift, rad: 0.08, yaw: yawOf(p, left), c: k % 2 });
+        });
+        const sp = at(...AP.sock);
+        list.push({ type: 'windsock', p: sp, e: ground(sp).h, rad: 0.006, yaw: ra() * TAU });
+        const lamp = (type, x, y) => { const p = at(x, y); list.push({ type, p, e: ground(p).h + LIFE.street.lift, rad: 0.002, yaw: 0 }); };
+        for (let x = -L2 + 0.01; x <= L2 - 0.01 + 1e-9; x += (AP.len - 0.02) / 8) for (const y of [-AP.half - 0.004, AP.half + 0.004]) lamp('runwayLight', x, y);
+        for (const x of [-L2 - 0.006, L2 + 0.006]) for (let k = 0; k < 4; k++) lamp('runwayEnd', x, -AP.half + 0.008 + k * (2 * AP.half - 0.016) / 3);
+        for (const d of list) { decor.push(Object.assign({ o: ra(), s: 1, g }, d)); hold(d.p, d.rad); }
+        for (const p of cover) hold(p, AP.cover);
+        hold(court, 0.03);
+        layLane(got, g, { start: 'yard', yard: 0.02, rnd: ra });
+        st.airports.push({ c, f, left, mid, cover, cr: AP.cover, g });
+        return true;
+      };
+      for (const sp of spots.slice(0, AP.tries)) {
+        const [t1, s1] = frameAt(sp.p), a0 = ra() * TAU;
+        for (let k = 0; k < AP.turns; k++) {
+          const a = a0 + k * TAU / AP.turns, got = fits(sp.p, turnTo(sp.p, add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)))));
+          if (got && build(got)) return;
+        }
       }
     });
     /* villages: a main street, sometimes cross streets that meet it at a paved square (a fountain in the first), houses
@@ -2268,7 +2388,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const p = jit ? norm(add(p0, scale(unit(r), jit))) : p0;
       if (!fillable(p) || !clear(p, rad)) return null;
       const g = ground(p);
-      if (g.water || g.v < 0.055 || !offRoad(g, rad)) return null;
+      if (g.water || g.v < (lunar ? 0 : 0.055) || !offRoad(g, rad)) return null;   // (on the Moon its dark plains too)
       return { p, g };
     };
     const style = () => (treeStyle === 'mixed' ? (r() < 0.5 ? 'pine' : 'round') : treeStyle);
@@ -2387,10 +2507,102 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         want--;
       }
     });
-    return stages;
+    if (!lunar) return stages;
+
+    /* the Moon: no villages, farms, herds or trees, no boats. Its base, laid square (MOON.camp) on wide level ground clear
+       of all, a lane on from its front where one can run; two old landers out on their own, each with its flag; then
+       boulders over the land, more on the craters' rims and up high. */
+    const CP = MOON.camp;
+    const camp = () => {
+      if (decor.some((d) => d.type === 'moonDome')) return;     // one base (kept where a quarter beside it is remade)
+      const rc = mulberry32(mixSeed(71, decor.length + 7 * st.ways.length));
+      const [x0, x1, y0, y1] = CP.span;
+      const fits = (c, f) => {                                   // all of it laid round c, its length along f: its ground, or null
+        const left = across(c, f), at = (x, y) => norm(add(c, add(scale(f, x), scale(left, y)))), cover = [];
+        let lo = Infinity, hi = -Infinity;
+        for (let x = x0; x <= x1 + 1e-9; x += CP.step) for (let y = y0; y <= y1 + 1e-9; y += CP.step) {
+          const p = at(x, y), g = ground(p);
+          if (!inside(p) || g.water || !offRoad(g, CP.cover) || !clear(p, CP.cover)) return null;
+          lo = Math.min(lo, g.h); hi = Math.max(hi, g.h);
+          if (hi - lo > CP.level) return null;
+          cover.push(p);
+        }
+        return { c, f, left, at, cover };
+      };
+      const build = ({ c, f, left, at, cover }, lane) => {
+        const g = group(c, 0.26, 'base'), list = [], D = CP.dome;
+        const put = (type, [x, y], rad, h, extra) => { const p = at(x, y), b = baseOf(p, rad); if (!b) return null; const d = Object.assign({ type, p, e: b.e, rad, yaw: yawOf(p, h) }, extra); list.push(d); return d; };
+        const domes = CP.domes.map(([x, y, s]) => put('moonDome', [x, y], D * s, left, { s }));
+        if (domes.some((d) => !d)) return false;
+        for (let k = 1; k < domes.length; k++) {               // a tube from the big dome to each small one, its ends inside both
+          const [xa, ya] = CP.domes[0], [xb, yb, sb] = CP.domes[k], dx = xb - xa, dy = yb - ya, dl = Math.hypot(dx, dy);
+          const a = D * 0.8, b = dl - D * sb * 0.8, mid = (a + b) / 2, p = at(xa + dx / dl * mid, ya + dy / dl * mid);
+          list.push({ type: 'moonTube', p, e: (domes[0].e + domes[k].e) / 2, rad: 0.008, yaw: yawOf(p, turnTo(p, sub(at(xb, yb), at(xa, ya)))), len: (b - a) * R });
+        }
+        for (const xy of CP.solar) if (!put('moonSolar', xy, 0.016, left)) return false;
+        if (!put('moonDish', CP.dish, 0.02, turnTo(at(...CP.dish), add(scale(f, rc() - 0.5), left)))) return false;
+        const pad = put('moonPad', CP.pad, 0.034, left);
+        if (!pad) return false;
+        list.push({ type: 'moonLander', p: pad.p, e: pad.e + 0.004, rad: 0.02, yaw: pad.yaw + 0.7 });
+        if (!put('moonRover', CP.rover, 0.012, f) || !put('moonFlag', CP.flag, 0.004, left)) return false;
+        let got = null;
+        if (lane) {                                              // the lane on from the front (or failing that an end), clear of the base
+          const avoid = cover.map((p) => ({ p, rad: CP.cover }));
+          for (const [x, y, h] of [[0, y1 + 0.045, left], [x1 + 0.045, 0, f], [x0 - 0.045, 0, scale(f, -1)]]) {
+            const q = at(x, y), way = lot(q, 0.02, 0.03) && laneTo(q, h, { g, avoid, most: CP.lane });
+            if (way) { got = way; break; }
+          }
+          if (!got) return false;
+        }
+        for (const d of list) { decor.push(Object.assign({ o: rc(), s: 1, g }, d)); hold(d.p, d.rad); }
+        for (const p of cover) hold(p, CP.cover);
+        if (got) { hold(got.pts[0], 0.03); layLane(got, g, { start: 'yard', yard: 0.02, rnd: rc }); }
+        return true;
+      };
+      // where to look: level open ground away from the road, the flattest first
+      const spots = [];
+      for (let t = 0; t < CP.looks; t++) {
+        const p = unit(rc);
+        if (!inside(p)) continue;
+        const g = ground(p);
+        if (g.water || !offRoad(g, 0.1) || g.h > 0.05) continue;
+        const [t1, s1] = frameAt(p);
+        let rough = 0;
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) rough += Math.abs(ground(norm(add(p, add(scale(t1, a * 0.12), scale(s1, b * 0.12))))).h - g.h);
+        spots.push({ p, rough });
+      }
+      spots.sort((u, v) => u.rough - v.rough);
+      for (const lane of [true, false]) for (const sp of spots.slice(0, 24)) {
+        const [t1, s1] = frameAt(sp.p), a0 = rc() * TAU;
+        for (let k = 0; k < CP.turns; k++) {
+          const a = a0 + k * TAU / CP.turns, got = fits(sp.p, turnTo(sp.p, add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)))));
+          if (got && build(got, lane)) return;
+        }
+      }
+    };
+    const landers = () => {
+      for (let n = part >= 1 ? 2 : 1; n > 0; n--) {
+        const d = raise('moonLander', 0.02, (g) => g.h < 0.05, { s: 0.85 });
+        if (d) raise('moonFlag', 0.004, () => true, {}, d.p, 0.035);
+      }
+    };
+    const rimOf = (p) => { let k = 0; for (const c of craters) { const x = Math.acos(Math.min(1, dot(p, c.c))) / c.rad; if (x < 1.6) k = Math.max(k, Math.exp(-((x - 1) / 0.22) * ((x - 1) / 0.22))); } return k; };
+    const boulders = (from, to) => { for (let i = from; i < to; i++) {
+      const y = 1 - 2 * (i + 0.5) / N, rr = Math.sqrt(1 - y * y), ph = i * GOLD;
+      const p0 = norm(add([rr * Math.cos(ph), y, rr * Math.sin(ph)], scale(unit(r), 0.009)));
+      if (!fillable(p0)) continue;
+      const g0 = ground(p0);
+      if (g0.water || g0.d < HW + 0.0175) continue;
+      const odds = MOON.rocks * (1 + 3 * rimOf(p0) + (g0.h > rockLine ? 1.5 : 0));
+      for (let k = r() < odds % 1 ? Math.ceil(odds) : Math.floor(odds); k > 0; k--) {
+        const s = 0.25 + Math.pow(r(), 2.2) * 1.2, rad = 0.0125 * s, at = tryAt(p0, 0.012, rad);
+        if (at) plant('rock', at.p, at.g, rad, s);
+      }
+    } };
+    return [camp, landers, ...Array.from({ length: FILLS }, (_, k) => () => { if (!k) margin(); boulders(Math.floor(N * k / FILLS), Math.floor(N * (k + 1) / FILLS)); })];
   };
   const growAll = (...args) => grow(...args).forEach((stage) => stage());
-  const GROW_STAGES = 35;                                    // how many stages grow() has (Japan, cities, villages, farms, four of landmarks, herds, 24 fills, boats, dolphins)
+  const GROW_STAGES = 36;                                    // how many stages grow() has (Japan, cities, the airport, villages, farms, four of landmarks, herds, 24 fills, boats, dolphins)
 
   /* the planet as first made */
   // Each quarter is drawn again until it fits on its own without its big corners softened; one of them has an O.
@@ -2413,7 +2625,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   let i0 = -1;                                   // the start line goes on the straightest stretch, away from any crossing
   for (let i = 0; i < M; i++) if (!crossAt.some((x) => Math.abs(wrap(i - x + M / 2) - M / 2) < 130) && (i0 < 0 || still[i] < still[i0])) i0 = i;
   if (i0 < 0) i0 = 0;
-  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [], pods: [], cities: [] }, layTrack(sectors, i0));
+  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [], pods: [], cities: [], airports: [] }, layTrack(sectors, i0));
   if (drawn) fit = landOfRoad(st.P);             // the land takes the shape of the road you drew
   profile(st);
   features(st, Array.from({ length: PIECES }, (_, c) => c), mulberry32(mixSeed(60, 0)));
@@ -2485,8 +2697,10 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   // first seen; the moon's path. A draw of its own, so the land and the road are what they were.
   const skyRnd = mulberry32(seed * 7919 + 17);
   const heavens = { tilt: 0.3 + skyRnd() * 0.3, toward: skyRnd() * TAU, hour: 8.5 + skyRnd() * 4, moonTilt: 0.35 + skyRnd() * 0.5, moonToward: skyRnd() * TAU, moonPhase: skyRnd() * TAU };
+  // The Moon has no air: no clouds, balloons, birds or planes in its sky (all drawn all the same, so the rest is as it was)
+  if (lunar) for (const list of [clouds, balloons, flocks, planes]) list.length = 0;
   const data = {
-    seed, drawn: !!drawn, up: drawn ? drawn.up : 0, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, planes, rivals,
+    seed, world, lunar, drawn: !!drawn, up: drawn ? drawn.up : 0, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, planes, rivals,
     lapTime, corners: st.cornerAt.length, cornerAt: st.cornerAt, lengthKm: st.L * radiusM / 1000, topKmh: vmax * radiusM * 3.6,
     kmPerUnit: radiusM / 1000, parKm: par * radiusM / 1000, vmax,
     terrainOf, lapOf, gatesOf, timeBetween, bonusShare,
@@ -2494,9 +2708,10 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     // A new far side: quarter q gets new waves and new land. Nothing changes until the result is adopted;
     // the steps are for the view to run one per frame.
     plan(q, area = 'forest') {
+      if (lunar) area = 'forest';                 // (the Moon stays the Moon)
       const cur = data.st, next = cur.sectors.slice(), cq = centres[q], gen = cur.sectors[q].gen + 1;
       let growing = null;
-      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null, pods: null, cities: null };
+      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null, pods: null, cities: null, airports: null };
       const inside = (p) => p[0] * cq[0] + p[2] * cq[2] > -0.1;
       const per = PIECES / SECTORS, pieces = Array.from({ length: per * 2 }, (_, k) => wrapTo(q * per - per + k, PIECES));
       // A draw of the new quarter: softened on its own, then beside its neighbours. One that had to be
@@ -2558,7 +2773,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
             for (const w of cur.ways) if (w.pts.some(inside) || (w.ends && w.ends[1] === 'road' && !met(w))) gone.add(w.g);
             for (const f of cur.fields) if (f.cover.some(inside) || inside(f.p)) gone.add(f.g);
             for (const h of cur.herds) if (h.spots.some(inside)) gone.add(h.g);
-            for (const cy of cur.cities || []) if (cy.cover.some(inside)) gone.add(cy.g);
+            for (const cy of (cur.cities || []).concat(cur.airports || [])) if (cy.cover.some(inside)) gone.add(cy.g);
             // and a group whose lane runs into one that goes goes with it: its lane would lead nowhere
             for (let more = true; more;) { more = false; for (const w of cur.ways) if (w.to && gone.has(w.to) && !gone.has(w.g)) { gone.add(w.g); more = true; } }
             const keep = (x) => (x.g ? !gone.has(x.g) : !inside(x.p));
@@ -2568,7 +2783,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
               const i = made.ways.findIndex((x) => x.g === w.gate.g && !x.kind && x.pts[w.gate.e ? x.pts.length - 1 : 0] === w.gate.p);
               if (i >= 0) { const sw = Object.assign({}, made.ways[i], { ends: made.ways[i].ends.slice() }); sw.ends[w.gate.e] = 'cap'; made.ways[i] = sw; }
             }
-            made.cities = (cur.cities || []).filter(keep);
+            made.cities = (cur.cities || []).filter(keep); made.airports = (cur.airports || []).filter(keep);
             made.boats = cur.boats.filter((b) => !b.edge.some(inside) && !inside(b.p));
             made.pods = cur.pods.filter((d) => !d.edge.some(inside) && !inside(d.p));
             growing = grow(made, inside, 0.55, mulberry32(mixSeed(80 + q, gen)), gone);
@@ -2630,7 +2845,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     // to run one a frame). Nothing changes until the result is adopted; the land as it was is kept by whoever wants it back.
     flood() {
       const was = data.st, sectors = was.sectors.map((sec) => Object.assign({}, sec, { area: 'ocean' }));
-      const made = Object.assign({}, was, { sectors, cells: was.cells.map(() => null), decor: [], ways: [], fields: [], herds: [], boats: [], pods: [], cities: [] });
+      const made = Object.assign({}, was, { sectors, cells: was.cells.map(() => null), decor: [], ways: [], fields: [], herds: [], boats: [], pods: [], cities: [], airports: [] });
       let growing = null;
       return {
         st: made,
@@ -2640,7 +2855,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
             // what stood up on the mountains stays on the islands they make: a thing on its own, or a group (a farm, a
             // landmark) all of it there, with its lane as far as it keeps to the island; but no village or city with
             // streets (they go under with the rest)
-            const streets = new Set(was.ways.filter((w) => !w.kind).map((w) => w.g).concat((was.cities || []).map((cy) => cy.g))), whole = new Map();
+            const streets = new Set(was.ways.filter((w) => !w.kind).map((w) => w.g).concat((was.cities || []).concat(was.airports || []).map((cy) => cy.g))), whole = new Map();
             for (const d of was.decor) if (d.g) whole.set(d.g, (whole.has(d.g) ? whole.get(d.g) : true) && isleOf(made, d.p));
             made.decor = was.decor.filter((d) => (d.g ? whole.get(d.g) && !streets.has(d.g) : isleOf(made, d.p)));
             made.ways = was.ways.filter((w) => w.kind && whole.get(w.g) && !streets.has(w.g)).map((w) => {
@@ -2656,7 +2871,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     },
     adopt(next) {
       data.st = next;
-      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'pods', 'cities', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
+      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'pods', 'cities', 'airports', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
     }
   };
   data.adopt(st);

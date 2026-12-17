@@ -91,12 +91,15 @@ SHEETS.newPlanet = {
   title: 'New planet',
   build() {
     const frag = document.createDocumentFragment();
-    frag.append(make('p', 'sheet-note', 'Draw the track yourself, or let the AI make the whole planet.'),
-      sheetActions('Draw my track', () => { closeSheet(true); newPlanet(true); }, 'Or', [['Let the AI make it', () => { closeSheet(true); newPlanet(false); }]]));
+    frag.append(make('p', 'sheet-note', 'Draw the track yourself, let the AI make the whole planet, or race on the Moon.'),
+      sheetActions('Draw my track', () => { closeSheet(true); newPlanet(true); }, 'Or', [['Let the AI make it', () => { closeSheet(true); newPlanet(false); }],
+        [planet.lunar ? 'Another Moon' : 'Go to the Moon', () => { closeSheet(true); newPlanet(false, true); }]]));
     return frag;
   }
 };
-function newPlanet(mine) {
+function newPlanet(mine, moon = false) {
+  planetWorld = moon ? 'moon' : 'earth';
+  store.set('world', planetWorld);
   let next = seed;
   while (next === seed) next = 1000 + Math.floor(Math.random() * 9000);
   seed = next;
@@ -108,9 +111,10 @@ function newPlanet(mine) {
   roadless = mine && !!view;
   store.set('bare', roadless);
   drawMode(false);
-  planet = genPlanet(seed);
+  planet = genPlanet(seed, null, 'drift', planetWorld);
   blip(440, 0.09);
   if (roadless) barePlanet();
+  else if (moon) buildPlanet('AI is building a road on the Moon.', 'Moon ' + planet.name + ' is ready.');
   else buildPlanet('AI is building a new planet.', 'New planet ' + planet.name + ' is ready.');
 }
 // The AI is at work: the planet's buttons wait (Race explains), and `building` says so.
@@ -120,7 +124,7 @@ function busy(on) {
 }
 // A new planet's land, popped in bare for you to draw your track on.
 function barePlanet() {
-  const ready = () => { renderInfo(); drawMode(true); live.textContent = 'New planet ' + planet.name + ' is ready. Draw your race track on it.'; };
+  const ready = () => { renderInfo(); drawMode(true); live.textContent = (planet.lunar ? 'Moon ' : 'New planet ') + planet.name + ' is ready. Draw your race track on it.'; };
   if (reduceMotion.matches) { view.bareNow(planet); ready(); return; }
   busy(true);
   renderInfo();
@@ -730,7 +734,7 @@ function runIdea(r, lead, from) {
   if (view && r.weather && view.weather(r.weather.id, set.power)) set.weather = r.weather;
   if (view && r.time) { view.hour(r.time.at); set.time = r.time; }
   if (view && r.place) { const how = view.place(r.place.id); if (how !== 'busy') { set.place = r.place; later = how === 'later'; } }
-  if (!set.weather && !set.time && !set.place) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
+  if (!set.weather && !set.time && !set.place) { ideaSaid(view && view.space() ? 'The Moon has no air or sea: no weather, and it stays the Moon. Try a time of day.' : 'The planet is busy. Try again in a moment.'); return; }
   const said = sayIdea(set);
   syncIdeas();
   let when = '';

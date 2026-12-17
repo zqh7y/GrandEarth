@@ -60,8 +60,18 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   turn round. Of its readings, only the ones that look like your drawing are shown.
   Your road (and the way you picked) is kept until you make a new planet; tap the pencil again (or Escape) to stop
   drawing.
-- **New planet:** choose: draw the track yourself on a new planet's bare land, or let the AI make the whole planet,
-  with its own road.
+- **New planet:** choose: draw the track yourself on a new planet's bare land, let the AI make the whole planet,
+  with its own road, or **Go to the Moon** (on the Moon the button says **Another Moon**). The game remembers which
+  world you are on; your best runs on a Moon are kept apart from an Earth's.
+- **The Moon:** a grey world of dust and rock with no sea, no air and no life. Where an Earth would have sea it has
+  flat dark plains; craters are pressed into the land, a bowl with a pale rim, and boulders lie about, more of them on
+  the rims and up high. The sky is black with the stars out by day too, and the Earth hangs in it (blue sea, green
+  land, white cloud) where the moon would be. The page round the planet is near-black space. On level ground away
+  from the road stands a moon base, laid out square: three white domes joined by tubes, with lit windows and
+  airlocks, a row of solar panels behind, a radio dish, a landing pad with a lander on it and lamps round it, a rover
+  by the door and a flag, and a pale track from it to the road. Two old landers stand out on their own, each with
+  its flag. No weather, no country changes and no volcano, fire or tornado there: only meteors. The idea box says so
+  if you ask for rain or the sea. You can draw your own road on a Moon with the pencil, as on an Earth.
 - **Money:** every lap your car drives on the first screen pays, by the length of the road (most of a kilometre, so
   about $75 a lap at the start). Your money and what a lap pays are on the planet's card, under its name; the thin
   line over them, in your car's colour, is your car's lap, filling as it goes round. Money is earned only while the
@@ -230,6 +240,20 @@ Google's Bubblewrap tool) would point at. The icons are drawn by `tools/icons.js
   mountain-pass roads, rocky canyons to drift through, machiya villages, shrines and torii gates, pagodas, rice paddies, bamboo, koi ponds, a castle,
   a volcano and falling petals; and open ocean, where the road runs through the sea on a narrow strip of land of its own,
   grass, sand and trees each side, with nothing built out there.
+- The road dresses for the class of car you drive (`TRACKS` and `TRACK_OF` in `src/30-base.js`): an everyday car gets
+  a country road (a dashed middle line, white kerbs with red in the bends); the drift car a drift course (white edge
+  lines, grey kerbs, red-and-white clipping zones painted outside the bends, a wall of bright banners behind them, and
+  tyre stacks inside the tightest bends); a GT car a GT circuit (red-and-white kerbs, gravel traps, a steel rail, a
+  start grid and a grandstand by the start); a single-seater a Grand Prix circuit (a green kerb and run-off painted in
+  blue and red stripes, a wall of blue and white tyres, a start grid and two grandstands). Grandstands are tiers of
+  blue and red seats full of people under a roof over the top rows, built from short pieces that follow the bend they
+  stand in; trees and rocks under a stand are hidden. Changing car changes the road's look; its path never changes.
+- An airport, one at most on an Earth (most planets get one; a planet with little open lowland has none), laid out
+  square on wide, level, dry land: a runway with edge lights, green end lights, threshold bars, aiming marks and a
+  dashed centre line; a taxiway with a yellow line and links to the runway; an apron with three stands (one now and
+  then empty), little planes parked nose in on lead-in lines with stop bars; along the back a hangar under an arched
+  roof, the terminal with a glass front, and the control tower with its glass cab and beacon; a windsock; and a lane
+  from a forecourt into the road network. It glows at night.
 - A world laid out as if planned: nothing stands on its own. Every building belongs to a group, and every group is
   joined to the race road by a street, a country lane or a footpath (lanes and paths are only to look at; you race on
   the road). Villages grow along their streets, the houses facing them, with the water tower on its own plot and the

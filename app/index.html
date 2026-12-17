@@ -228,6 +228,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   --left:0;
   transition:--pan var(--slow) var(--ease-out),--aside var(--slow) var(--ease-out),--left var(--slow) var(--ease-out),--night var(--slow) ease;
 }
+.frame.is-space{--paper-night:#07080d;--line-night:#23262f}   /* the Moon: the night round it is space, near black */
 .frame.is-moving{transition:--night var(--slow) ease}  /* the pan under the finger */
 
 /* ---------- stage ---------- */
@@ -1793,7 +1794,7 @@ const HAZARD = {
 // The disasters' own timeline: the first `first` seconds after a quiet planet shows, then one of `kinds` (each in turn,
 // shuffled) every `gap` seconds once the last has gone; never while the planet is changing or you draw. What they broke
 // grows back `regrow` seconds after, over `grow` seconds.
-const HZ_TIMELINE = { first: 40, gap: [70, 130], kinds: ['volcano', 'fire', 'tornado'], regrow: 45, grow: 2.5 };
+const HZ_TIMELINE = { first: 40, gap: [70, 130], kinds: ['volcano', 'fire', 'tornado'], moon: ['meteors'], regrow: 45, grow: 2.5 };   // (on the Moon, meteors only)
 // The weather, set from the idea box. Each kind: cloud `cover` (0 to 1, the shadows on the land), `rain` and `snow` (how many of
 // the drops), `fog`, lightning (`bolts`) and how far the light `dim`s; the planet eases to it over about `ease` seconds.
 // Rain and snow are drops fixed to the planet, so they turn with it when you spin it: `all` of them over the whole
@@ -2047,6 +2048,29 @@ const DICE = {
   old: { tuned: 'eng_i6', sport: 'eng_v6', race: 'eng_v8', rocket: 'eng_v12', turbo: 'tb_single', twin: 'tb_twin', street: 'ty_sport', grippy: 'ty_semi', slicks: 'ty_hard', hot: 'ty_medium', magnet: 'ty_soft', spark: 'n2_small', nitro: 'n2_big', big: 'n2_twin', plasma: 'n2_port', hyper: 'n2_port' },
   packs: [{ luck: 3, rolls: 10, cost: 600 }, { luck: 10, rolls: 10, cost: 5000 }, { luck: 50, rolls: 5, cost: 40000 }]
 };
+// The road dresses for the car you drive (TRACK_OF, by the car's id; any other car drives a country road), the same road
+// in the same place. Each look: `dashes`, the middle line (a country road's); `edge`, a white line along each edge; the
+// kerbs, `kerb` along the road and `stripe` in the bends (taking turns every `every` samples, where the bend is at least
+// `bend`; none: plain). Outside each bend, `bands` painted on the ground from the kerb out ([from, to] past its edge, in
+// planet radii; their colours taking turns every `every` samples), a `wall` behind them (`at` past the kerb, `high`
+// scene units: concrete under bright banners, a steel rail on posts, or a wall of tyres), and on the inside of the
+// tightest bends a stack of tyres (`stack`). `stands`: grandstands by the start; `grid`: the start grid's boxes. Where
+// anything stands in its way (a house, a lane, a lamp), or the land beside the road is not at its height (a bridge, a
+// tunnel, a cutting), a piece is left out.
+const TRACKS = {
+  road: { name: 'Country road', dashes: true, kerb: '#f4f1ea', stripe: ['#e5483a', '#f4f1ea'], every: 4, bend: 2.2 },
+  drift: { name: 'Drift course', edge: true, kerb: '#c9ccd2', stripe: ['#3a3e46', '#c9ccd2'], every: 2, bend: 1.8,
+    bands: [{ from: 0, to: 0.008, colours: ['#e5483a', '#ffffff'], every: 2 }],                         // the clipping zones
+    wall: { kind: 'banner', at: 0.009, high: 0.014, colours: ['#7a5cff', '#14b8c4', '#ffd23f', '#ff5c8a', '#00a86b'], every: 6 },
+    stack: 2.6 },
+  gt: { name: 'GT circuit', edge: true, kerb: '#f4f1ea', stripe: ['#e5483a', '#f4f1ea'], every: 3, bend: 1.6,
+    bands: [{ from: 0, to: 0.009, colours: ['#cfcabd', '#c4beb0'], every: 5 }],                         // the gravel traps
+    wall: { kind: 'rail', at: 0.011, high: 0.008 }, stands: 1, grid: true },
+  f1: { name: 'Grand Prix circuit', edge: true, kerb: '#f4f1ea', stripe: ['#e5483a', '#f4f1ea'], every: 3, bend: 1.4,
+    bands: [{ from: 0, to: 0.0025, colours: ['#2fa14a', '#ffffff'], every: 3 }, { from: 0.0025, to: 0.01, colours: ['#2f6fd6', '#e5483a'], every: 8 }],   // a green kerb, then run-off painted in stripes
+    wall: { kind: 'tyres', at: 0.012, high: 0.008, colours: ['#2f6fd6', '#ffffff'], every: 2 }, stands: 2, grid: true }
+};
+const TRACK_OF = { drift: 'drift', track: 'gt', gtracer: 'gt', aero: 'gt', lemans: 'gt', junior: 'f1', classicf1: 'f1', retrof1: 'f1', concept: 'f1', formula: 'f1' };
 // The sky: how many seconds the daylight lasts (from 6 to 18 on the clock of the place in view) and how many the night,
 // and the seconds in the moon's month. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
@@ -2136,6 +2160,14 @@ const LIFE = {
   // lot a building fills; how often a lot out toward the edge is a little park.
   city: { sizes: [[4, 4], [4, 8], [8, 8], [8, 12], [16, 12]], odds: [3, 3, 2, 1.5, 1], n: [0.5, 0.8], lot: 0.018, walk: 0.004, street: 0.012,
     floors: [2, 5, 14], floor: 0.011, fill: [0.74, 0.9], park: 0.12 },
+  // an airport, at most one on a planet, laid out square on wide level land (planet radii, x along the runway, y across
+  // it toward the buildings): the runway's length and half its width, the taxiway's half width and how far out its
+  // middle runs, its links to the runway (x), the apron's half length and depth, the planes parked on it (x, and how
+  // big they are drawn against the planes that fly, so they suit the little airfield), and the buildings along its back: the hangar, the terminal and the tower (x, how far behind the apron, and the room each
+  // takes); how finely its ground is checked and held, and how much it may rise or fall along the runway
+  airport: { len: 0.36, half: 0.038, taxi: 0.012, taxiAt: 0.075, links: [-0.15, 0.15], apron: [0.17, 0.13], stands: [-0.11, 0, 0.11], parked: 0.62,
+    hangar: [-0.11, 0.055, 0.075], terminal: [0.03, 0.033, 0.085], tower: [0.15, 0.028, 0.02], sock: [0.12, -0.055],
+    step: 0.03, cover: 0.022, level: 0.04, looks: 300, room: 0.16, tries: 24, turns: 8, lane: 110 },
   // a farm's fields (half their length and width, and the track between them), the rows of crops in one
   field: { lift: 0.0013, rows: 12, a: [7 * METRE_PR, 11 * METRE_PR], b: [5 * METRE_PR, 7.5 * METRE_PR], gap: 2 * METRE_PR },
   herd: {               // how many in a herd, how far they roam from home, how fast they walk and run
@@ -2229,7 +2261,11 @@ const SCENE = {
   croc: '#5f7f4a', crocBelly: '#c9c28e', dolphin: '#8fa3b5', dolphinBelly: '#eef3f7',
   skin: ['#f3c9a8', '#d59a70', '#8f5d3e'], cloth: ['#49a9ee', '#ff6b4a', '#ffd23f', '#00a86b', '#3a3e46', '#ffffff', '#b79cf0'],
   motorBoat: '#ffffff', plane: '#ffffff', planeStripe: '#ef4b3c',
-  base: '#ffffff', builder: '#ffffff', halo: '255,255,255', haloNight: '#3d5fb8',
+  // the airport: its runway and taxiways, the apron's concrete, the lines painted on them
+  runway: '#43474f', apron: '#d5d3cd', taxiLine: '#ffc928', runwayEnd: '#3ddc84',
+  // the Moon's base: solar panels, the lander's gold foil, a rover's tyres; the Earth in the Moon's sky, its sea and land
+  solar: '#23386b', foil: '#e8b54a', earthSea: '#2f6fd0', earthLand: '#5fae55', moonPath: '#cfceca', moonCurb: '#8e8d88',
+  base: '#ffffff', builder: '#ffffff', halo: '255,255,255', haloNight: '#3d5fb8', haloSpace: '#1c1f27',
   smoke: '#ffffff', spark: ['#ffd23f', '#ffffff', '#ff8a3a'],
   // Japan's paint: shrine vermilion, dark tile and wood, a castle's gold, the koi
   vermilion: '#e5482f', tile: '#3a404a', darkWood: '#5a3b2c', gold: '#f2c14e', koi: ['#ff7a2f', '#ffffff']
@@ -2242,6 +2278,27 @@ const BIOMES = [
     japan: { land: ['#9fd468', '#f5d0cf'], blossom: ['#ffc3d5', '#ffaccb', '#ffdbe7'], bamboo: ['#78bd4a', '#94cf5c', '#5fa63f'],
       wall: ['#f7f1e3', '#efe3cb', '#f3ead8'], roof: ['#3b414c', '#4a515d', '#2e333b'], paddy: ['#8fd47c', '#a6dd86', '#7dc8a0'], mountain: '#7f8db0' } }
 ];
+// The Moon, a world of its own (genPlanet's `world` 'moon'): grey dust and rock, no sea, no air and no life. Where an
+// earth would have sea it has flat dark plains; its land stands `lift` higher than an earth's, and craters are pressed
+// into it (`craters` of them, `rad` radians across, a bowl down to `deep` at the middle with a rim round it). A black sky
+// with the stars out by day, and the Earth in it. Its base (`camp`, planet radii, x along its length, y to the front):
+// white domes joined by tubes, solar panels behind, a radio dish, a landing pad with a lander, a rover by the door.
+// The Moon is not one of BIOMES: an earth draws its biome from those, and stays as it was.
+const MOON = {
+  lift: 0.012, craters: [18, 28], rad: [0.03, 0.15], deep: 0.022, bright: 0.06,   // (bright: how much paler a rim shows)
+  sky: ['#04050a', '#0b0e18'],                    // the sky round the car (horizon, overhead); the page round it is .frame.is-space's
+  camp: {
+    domes: [[0, 0, 1], [-0.085, -0.02, 0.62], [0.085, -0.02, 0.62]], dome: 0.035,   // x, y, size; the big dome's radius
+    solar: [[-0.075, -0.085], [-0.025, -0.085], [0.025, -0.085], [0.075, -0.085]], dish: [0.15, -0.03], pad: [-0.16, 0.03], rover: [0.045, 0.07], flag: [-0.04, 0.06],
+    span: [-0.21, 0.19, -0.11, 0.09], step: 0.03, cover: 0.022, level: 0.022, looks: 120, turns: 8, lane: 90
+  },
+  rocks: 0.16                                    // of the places looked at, how many get a boulder
+};
+const MOON_BIOME = Object.assign({}, BIOMES[0], {
+  id: 'moon', land: ['#b4b3ae', '#a09f9a'], sand: '#7f7e7a', rock: '#cac9c4', snow: '#e6e5e0', sky: '#5d6270', deep: '#3a3c42', water: '#6b6e75',
+  dust: ['#dddcd7', '#a3a29d', '#ffffff'],
+  japan: Object.assign({}, BIOMES[0].japan, { land: ['#b9b8b3', '#a3a29d'] })
+});
 const PAINTS = [
   { id: 'vermilion', name: 'Vermilion', hex: '#ff4a1c' },
   { id: 'cobalt', name: 'Cobalt', hex: '#2348ff', night: '#7d93ff' },
@@ -3078,8 +3135,8 @@ function tidyLoop(pts, size, n, loops, tidy = TIDY.drift, shrink = 1) {
   return res;
 }
 
-function genPlanet(seed, drawing = null, look = 'drift') {
-  const rnd = mulberry32(seed);
+function genPlanet(seed, drawing = null, look = 'drift', world = 'earth') {
+  const rnd = mulberry32(seed), lunar = world === 'moon';   // (`lunar`: the Moon, MOON; `moon` is the one in an earth's sky)
   const rint = (a, b, r = rnd) => a + Math.floor(r() * (b - a + 1));
   const pick = (arr, r = rnd) => arr[Math.floor(r() * arr.length)];
   const shuffle = (arr) => {
@@ -3102,7 +3159,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     for (let i = 0; i < n; i++) name += pick(SYL);
   } while (name.length < 4 || name.length > 7 || /(..)\1/.test(name));
   name = name[0].toUpperCase() + name.slice(1);
-  const biome = pick(BIOMES);
+  const biome0 = pick(BIOMES), biome = lunar ? MOON_BIOME : biome0;
 
   const tilt = { a: 0.1 + rnd() * 0.22, p: rnd() * TAU };
   const laid = drawing ? roadOfDrawing(drawing, look) : null, drawn = laid && !laid.fail ? laid : null;   // a road you drew lies round the planet's own pole, unleaned
@@ -3111,6 +3168,30 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   const treeStyle = pick(['pine', 'round', 'mixed']);
   const detail = makeNoise((seed * 7919 + 13) | 0), polar = makeNoise(mixSeed(40, 0)), woodsN = makeNoise(mixSeed(41, 0)), farmN = makeNoise(mixSeed(42, 0));
   const span = TAU / SECTORS, PIECE = M / PIECES;
+  // The Moon's craters, a draw of their own: where, how wide (radians) and how deep. A crater's bowl, its rim and the
+  // land thrown out round it, as a meteor's dent is drawn (the view's hzDent).
+  const craters = [];
+  if (lunar) {
+    const cr = mulberry32(mixSeed(70, 0));
+    for (let n = rint(MOON.craters[0], MOON.craters[1], cr); n > 0; n--) {
+      const rad = MOON.rad[0] + Math.pow(cr(), 1.8) * (MOON.rad[1] - MOON.rad[0]);
+      craters.push({ c: unit(cr), rad, deep: Math.min(MOON.deep, rad * 0.2), reach: Math.cos(rad * 1.8) });
+    }
+  }
+  let rimNow = 0, bowlNow = 0;                   // craterAt's last place: how near a crater's rim, how far down in its bowl (0 to 1)
+  const craterAt = (p) => {
+    let h = 0;
+    rimNow = bowlNow = 0;
+    for (const k of craters) {
+      const dt = p[0] * k.c[0] + p[1] * k.c[1] + p[2] * k.c[2];
+      if (dt < k.reach) continue;
+      const x = Math.acos(Math.min(1, dt)) / k.rad;
+      h += x < 1 ? -k.deep * (1 - x * x) + 0.25 * k.deep * x * x * x * x : 0.25 * k.deep * Math.exp(-((x - 1) / 0.32) * ((x - 1) / 0.32));
+      if (x < 1) bowlNow = Math.max(bowlNow, 1 - x * x);
+      rimNow = Math.max(rimNow, Math.exp(-((x - 1) / 0.22) * ((x - 1) / 0.22)));
+    }
+    return Math.max(-MOON.deep, h);                // (where two overlap, no deeper than the deepest)
+  };
   const centres = Array.from({ length: SECTORS }, (_, s) => [Math.cos(s * span), 0, Math.sin(s * span)]);
 
   /* the road */
@@ -3418,6 +3499,8 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const wet = oceanOf(sectors, p);              // the sea sinks only the land of its own quarters (and near the poles, its share)
     if (rest > 0.001) { const n = polar(p, freq); land += rest * n; sum += rest * (wet ? n * (1 - wet) - OCEAN.deep * wet : n); sq += rest * rest; }
     const lv = sum / Math.sqrt(sq) - sea + (fit ? fit(p) * (1 - wet) : 0);
+    // (the Moon: where an earth's sea would be, flat plains a shade darker; the land a little lower than an earth's)
+    if (lunar) return 0.06 + (lv >= 0 ? lv * 0.8 : Math.max(-0.035, lv * 0.25));
     if (!wet) return lv;
     const high = land / Math.sqrt(sq) - sea + (fit ? fit(p) : 0);   // the land as it stood: its mountains stay up as islands
     return lv + (high - lv) * smooth(OCEAN.isle, OCEAN.isle + OCEAN.coast, high);
@@ -3472,7 +3555,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const hills = 0.012 * smooth(0.05, 0.3, lv) * (0.6 + 0.4 * detail(p, 12.2));
     const ridge = 1 - Math.abs(detail(p, 15));                           // sharp crests, soft valleys
     const peaks = Math.pow(smooth(0.2, 0.7, lv), 1.5) * peak * (0.4 + 0.6 * ridge * ridge) * (1 + (AREA.peaks - 1) * jp);
-    let h = (hills + peaks) * open, top = h, tint = h;
+    let h = (hills + peaks + (lunar ? MOON.lift + craterAt(p) : 0)) * open, top = h, tint = h;
     const over = d < 0.2 ? st.hill[i] : 0, gorge = d < CANYON.back[1] ? st.gorge[i] : 0;
     // `tint` is the height the land is coloured by: a tunnel's hill stays green and a canyon's rims stay rock, with no
     // snow cap on either, as the country round them is coloured.
@@ -3488,7 +3571,9 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       tint = Math.max(h, Math.min(mount, peak * 0.4));
       h = -0.003 + (top + 0.003) * smooth(CANYON.wi - 0.004, CANYON.wo, d);
     }
-    return { water: false, h, top, tint, v: lv, d, i, jp };
+    if (!lunar) return { water: false, h, top, tint, v: lv, d, i, jp };
+    // on the Moon a crater's rim shows pale (coloured as if higher) and its floor dark (as the plains)
+    return { water: false, h, top, tint: tint + rimNow * MOON.bright * open, v: lv + (0.03 - lv) * Math.min(1, bowlNow * 1.6) * open, d, i, jp };
   };
 
   /* what stands on the road: bridges over water, a tunnel and corner signs, worked out piece by piece */
@@ -3765,7 +3850,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     for (const cell of st.cells) for (const sg of cell.signs) hold(sg.p, 0.015);
     for (const w of st.ways) { for (const p of w.pts) hold(p, w.w + w.walk); if (w.square) hold(w.square, LIFE.street.plaza); }
     for (const f of st.fields) for (const p of f.cover) hold(p, f.cr);
-    for (const cy of st.cities || []) for (const p of cy.cover) hold(p, cy.cr);
+    for (const cy of (st.cities || []).concat(st.airports || [])) for (const p of cy.cover) hold(p, cy.cr);
     for (const h of st.herds) for (const p of h.spots) hold(p, 0.006);
     const holeList = [...holes];
     const fillable = (p) => within(p) || holeList.some((g) => dot(p, g.at) > Math.cos(g.ext));
@@ -3956,7 +4041,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     // A lane laid: held, and noted where it joins (the group it runs into, `to`; at a gate the street's end opens on to
     // it, a street kept from before copied rather than changed). `start`: what its first end is (a farm's yard, ...).
     const layLane = (got, g, o = {}) => {
-      const t = got.t, w = { pts: got.pts, w: o.w || PL.lane, walk: 0, g, at: got.pts[0], o: r(), people: [], ends: [o.start || 'cap', t.kind === 'road' ? 'road' : 'join'],
+      const t = got.t, w = { pts: got.pts, w: o.w || PL.lane, walk: 0, g, at: got.pts[0], o: (o.rnd || r)(), people: [], ends: [o.start || 'cap', t.kind === 'road' ? 'road' : 'join'],
         square: null, kind: o.kind || 'lane', to: t.kind === 'lane' ? t.w.g : t.kind === 'gate' ? t.gt.g : null };
       if (o.yard) w.yard = o.yard;
       if (t.kind === 'gate') {
@@ -4117,6 +4202,98 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         let x = r() * all, k = 0;
         while (k < CT.odds.length - 1 && x > CT.odds[k]) { x -= CT.odds[k]; k++; }
         while (k >= 0 && !cityAt(CT.sizes[k])) k--;
+      }
+    });
+    /* an airport: one at most on a planet, laid out square (LIFE.airport): a runway, a taxiway beside it with links
+       between the two, an apron beyond where planes stand parked, and along its back a hangar, the terminal and the
+       control tower, a windsock out by the runway. A lane runs on from a forecourt behind the terminal into the
+       network: where none can, no airport. On wide, level, dry land clear of all, picked in an order of its own (`ra`),
+       so the rest of the planet is laid as it would be wherever the airport is not. */
+    const AP = LIFE.airport;
+    stages.push(() => {
+      if (!st.airports) st.airports = [];
+      if (st.airports.length) return;
+      const ra = mulberry32(mixSeed(91, decor.length + 7 * st.ways.length));
+      const L2 = AP.len / 2, ay0 = AP.taxiAt + AP.taxi, ay1 = ay0 + AP.apron[1], yLo = AP.sock[1] - 0.02, yHi = ay1 + 0.01;
+      const mid = (yLo + ay1 + AP.hangar[1] * 2) / 2;          // the middle of all of it, across: where it is centred
+      // where to look first: low open land with the most room round it (how far out it stays open, in eight ways)
+      const open = (p) => { if (!inside(p)) return false; const g = ground(p); return !g.water && g.v >= 0.012 && g.h < 0.04 && offRoad(g, AP.cover) && clear(p, AP.cover); };
+      const spots = [];
+      for (let t = 0; t < AP.looks; t++) {
+        const p = unit(ra);
+        if (!inside(p)) continue;
+        const g = ground(p);
+        if (g.water || g.v < 0.05 || g.v > 0.24 || g.h > 0.02 || !offRoad(g, 0.12)) continue;   // (lowland: higher, the hills rise)
+        const [t1, s1] = frameAt(p);
+        let room = Infinity;
+        for (let k = 0; k < 8 && room >= AP.room; k++) {           // (given up on as soon as one way is too short)
+          const a = k * TAU / 8, h = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
+          let x = 0;
+          for (const reach of [0.1, 0.16, 0.22, 0.28]) { if ((reach > room && x >= AP.room) || !open(along(p, h, reach))) break; x = reach; }
+          room = Math.min(room, x);
+        }
+        if (room >= AP.room) spots.push({ p, score: room - 4 * g.h });
+      }
+      spots.sort((u, v) => v.score - u.score);
+      const fits = (c, f) => {                                   // all of it laid round c, the runway along f: its ground, or null
+        const left = across(c, f), at = (x, y) => norm(add(c, add(scale(f, x), scale(left, y - mid))));
+        for (const [x, y] of [[-L2, yLo], [L2, yLo], [-L2, yHi], [L2, yHi], [0, ay1 + AP.hangar[1]]]) { const p = at(x, y); if (ground(p).water || !inside(p)) return null; }
+        let lo = Infinity, hi = -Infinity;                       // the runway level along its length
+        for (let x = -L2; x <= L2 + 1e-9; x += AP.step) for (const y of [-AP.half, AP.half]) {
+          const g = ground(at(x, y));
+          if (g.water) return null;
+          lo = Math.min(lo, g.h); hi = Math.max(hi, g.h);
+        }
+        if (hi - lo > AP.level) return null;
+        const cover = [];                                        // and all of its ground dry, low, off the road and clear
+        for (let x = -L2 - 0.02; x <= L2 + 0.02 + 1e-9; x += AP.step) for (let y = yLo; y <= yHi + 1e-9; y += AP.step) {
+          const p = at(x, y), g = ground(p);
+          if (!inside(p) || g.water || g.v < 0.012 || g.h > 0.04 || !offRoad(g, AP.cover) || !clear(p, AP.cover)) return null;
+          cover.push(p);
+        }
+        return { c, f, left, at, cover };
+      };
+      const build = ({ c, f, left, at, cover }) => {             // its buildings, its planes and its lane: false where they cannot be
+        // the buildings along the back: each on a lot of its own, facing the apron
+        const toApron = scale(left, -1), list = [];
+        for (const [type, [x, behind, rad]] of [['hangar', AP.hangar], ['terminal', AP.terminal], ['controlTower', AP.tower]]) {
+          const p = at(x, ay1 + behind), b = lot(p, rad, 0.032);
+          if (!b) return false;
+          list.push({ type, p, e: b.e, rad, yaw: yawOf(p, toApron) });
+        }
+        // a forecourt behind the terminal (or failing that off one end of the apron), and the lane on from it, clear of
+        // the airfield and its buildings
+        const g = group(c, L2 + 0.1, 'airport'), avoid = list.map((d) => ({ p: d.p, rad: d.rad * 0.8 })).concat(cover.map((p) => ({ p, rad: AP.cover })));
+        let court = null, got = null;
+        for (const [x, y, h] of [[AP.terminal[0], ay1 + AP.terminal[1] + 0.05, left], [L2 + 0.05, (ay0 + ay1) / 2, f], [-L2 - 0.05, (ay0 + ay1) / 2, scale(f, -1)]]) {
+          const q = at(x, y), lane = lot(q, 0.02, 0.03) && laneTo(q, h, { g, avoid, most: AP.lane });
+          if (lane) { court = q; got = lane; break; }
+        }
+        if (!got) return false;
+        // the planes parked on the apron, noses to the terminal (now and then a stand left empty), and the windsock
+        AP.stands.forEach((x, k) => {
+          if (k === 1 && ra() < 0.25) return;
+          const p = at(x, ay0 + 0.06);                           // (its tail a little in from the apron's front edge)
+          list.push({ type: 'parkedPlane', p, e: ground(p).h + LIFE.street.lift, rad: 0.08, yaw: yawOf(p, left), c: k % 2 });
+        });
+        const sp = at(...AP.sock);
+        list.push({ type: 'windsock', p: sp, e: ground(sp).h, rad: 0.006, yaw: ra() * TAU });
+        const lamp = (type, x, y) => { const p = at(x, y); list.push({ type, p, e: ground(p).h + LIFE.street.lift, rad: 0.002, yaw: 0 }); };
+        for (let x = -L2 + 0.01; x <= L2 - 0.01 + 1e-9; x += (AP.len - 0.02) / 8) for (const y of [-AP.half - 0.004, AP.half + 0.004]) lamp('runwayLight', x, y);
+        for (const x of [-L2 - 0.006, L2 + 0.006]) for (let k = 0; k < 4; k++) lamp('runwayEnd', x, -AP.half + 0.008 + k * (2 * AP.half - 0.016) / 3);
+        for (const d of list) { decor.push(Object.assign({ o: ra(), s: 1, g }, d)); hold(d.p, d.rad); }
+        for (const p of cover) hold(p, AP.cover);
+        hold(court, 0.03);
+        layLane(got, g, { start: 'yard', yard: 0.02, rnd: ra });
+        st.airports.push({ c, f, left, mid, cover, cr: AP.cover, g });
+        return true;
+      };
+      for (const sp of spots.slice(0, AP.tries)) {
+        const [t1, s1] = frameAt(sp.p), a0 = ra() * TAU;
+        for (let k = 0; k < AP.turns; k++) {
+          const a = a0 + k * TAU / AP.turns, got = fits(sp.p, turnTo(sp.p, add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)))));
+          if (got && build(got)) return;
+        }
       }
     });
     /* villages: a main street, sometimes cross streets that meet it at a paved square (a fountain in the first), houses
@@ -4598,7 +4775,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const p = jit ? norm(add(p0, scale(unit(r), jit))) : p0;
       if (!fillable(p) || !clear(p, rad)) return null;
       const g = ground(p);
-      if (g.water || g.v < 0.055 || !offRoad(g, rad)) return null;
+      if (g.water || g.v < (lunar ? 0 : 0.055) || !offRoad(g, rad)) return null;   // (on the Moon its dark plains too)
       return { p, g };
     };
     const style = () => (treeStyle === 'mixed' ? (r() < 0.5 ? 'pine' : 'round') : treeStyle);
@@ -4717,10 +4894,102 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         want--;
       }
     });
-    return stages;
+    if (!lunar) return stages;
+
+    /* the Moon: no villages, farms, herds or trees, no boats. Its base, laid square (MOON.camp) on wide level ground clear
+       of all, a lane on from its front where one can run; two old landers out on their own, each with its flag; then
+       boulders over the land, more on the craters' rims and up high. */
+    const CP = MOON.camp;
+    const camp = () => {
+      if (decor.some((d) => d.type === 'moonDome')) return;     // one base (kept where a quarter beside it is remade)
+      const rc = mulberry32(mixSeed(71, decor.length + 7 * st.ways.length));
+      const [x0, x1, y0, y1] = CP.span;
+      const fits = (c, f) => {                                   // all of it laid round c, its length along f: its ground, or null
+        const left = across(c, f), at = (x, y) => norm(add(c, add(scale(f, x), scale(left, y)))), cover = [];
+        let lo = Infinity, hi = -Infinity;
+        for (let x = x0; x <= x1 + 1e-9; x += CP.step) for (let y = y0; y <= y1 + 1e-9; y += CP.step) {
+          const p = at(x, y), g = ground(p);
+          if (!inside(p) || g.water || !offRoad(g, CP.cover) || !clear(p, CP.cover)) return null;
+          lo = Math.min(lo, g.h); hi = Math.max(hi, g.h);
+          if (hi - lo > CP.level) return null;
+          cover.push(p);
+        }
+        return { c, f, left, at, cover };
+      };
+      const build = ({ c, f, left, at, cover }, lane) => {
+        const g = group(c, 0.26, 'base'), list = [], D = CP.dome;
+        const put = (type, [x, y], rad, h, extra) => { const p = at(x, y), b = baseOf(p, rad); if (!b) return null; const d = Object.assign({ type, p, e: b.e, rad, yaw: yawOf(p, h) }, extra); list.push(d); return d; };
+        const domes = CP.domes.map(([x, y, s]) => put('moonDome', [x, y], D * s, left, { s }));
+        if (domes.some((d) => !d)) return false;
+        for (let k = 1; k < domes.length; k++) {               // a tube from the big dome to each small one, its ends inside both
+          const [xa, ya] = CP.domes[0], [xb, yb, sb] = CP.domes[k], dx = xb - xa, dy = yb - ya, dl = Math.hypot(dx, dy);
+          const a = D * 0.8, b = dl - D * sb * 0.8, mid = (a + b) / 2, p = at(xa + dx / dl * mid, ya + dy / dl * mid);
+          list.push({ type: 'moonTube', p, e: (domes[0].e + domes[k].e) / 2, rad: 0.008, yaw: yawOf(p, turnTo(p, sub(at(xb, yb), at(xa, ya)))), len: (b - a) * R });
+        }
+        for (const xy of CP.solar) if (!put('moonSolar', xy, 0.016, left)) return false;
+        if (!put('moonDish', CP.dish, 0.02, turnTo(at(...CP.dish), add(scale(f, rc() - 0.5), left)))) return false;
+        const pad = put('moonPad', CP.pad, 0.034, left);
+        if (!pad) return false;
+        list.push({ type: 'moonLander', p: pad.p, e: pad.e + 0.004, rad: 0.02, yaw: pad.yaw + 0.7 });
+        if (!put('moonRover', CP.rover, 0.012, f) || !put('moonFlag', CP.flag, 0.004, left)) return false;
+        let got = null;
+        if (lane) {                                              // the lane on from the front (or failing that an end), clear of the base
+          const avoid = cover.map((p) => ({ p, rad: CP.cover }));
+          for (const [x, y, h] of [[0, y1 + 0.045, left], [x1 + 0.045, 0, f], [x0 - 0.045, 0, scale(f, -1)]]) {
+            const q = at(x, y), way = lot(q, 0.02, 0.03) && laneTo(q, h, { g, avoid, most: CP.lane });
+            if (way) { got = way; break; }
+          }
+          if (!got) return false;
+        }
+        for (const d of list) { decor.push(Object.assign({ o: rc(), s: 1, g }, d)); hold(d.p, d.rad); }
+        for (const p of cover) hold(p, CP.cover);
+        if (got) { hold(got.pts[0], 0.03); layLane(got, g, { start: 'yard', yard: 0.02, rnd: rc }); }
+        return true;
+      };
+      // where to look: level open ground away from the road, the flattest first
+      const spots = [];
+      for (let t = 0; t < CP.looks; t++) {
+        const p = unit(rc);
+        if (!inside(p)) continue;
+        const g = ground(p);
+        if (g.water || !offRoad(g, 0.1) || g.h > 0.05) continue;
+        const [t1, s1] = frameAt(p);
+        let rough = 0;
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) rough += Math.abs(ground(norm(add(p, add(scale(t1, a * 0.12), scale(s1, b * 0.12))))).h - g.h);
+        spots.push({ p, rough });
+      }
+      spots.sort((u, v) => u.rough - v.rough);
+      for (const lane of [true, false]) for (const sp of spots.slice(0, 24)) {
+        const [t1, s1] = frameAt(sp.p), a0 = rc() * TAU;
+        for (let k = 0; k < CP.turns; k++) {
+          const a = a0 + k * TAU / CP.turns, got = fits(sp.p, turnTo(sp.p, add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)))));
+          if (got && build(got, lane)) return;
+        }
+      }
+    };
+    const landers = () => {
+      for (let n = part >= 1 ? 2 : 1; n > 0; n--) {
+        const d = raise('moonLander', 0.02, (g) => g.h < 0.05, { s: 0.85 });
+        if (d) raise('moonFlag', 0.004, () => true, {}, d.p, 0.035);
+      }
+    };
+    const rimOf = (p) => { let k = 0; for (const c of craters) { const x = Math.acos(Math.min(1, dot(p, c.c))) / c.rad; if (x < 1.6) k = Math.max(k, Math.exp(-((x - 1) / 0.22) * ((x - 1) / 0.22))); } return k; };
+    const boulders = (from, to) => { for (let i = from; i < to; i++) {
+      const y = 1 - 2 * (i + 0.5) / N, rr = Math.sqrt(1 - y * y), ph = i * GOLD;
+      const p0 = norm(add([rr * Math.cos(ph), y, rr * Math.sin(ph)], scale(unit(r), 0.009)));
+      if (!fillable(p0)) continue;
+      const g0 = ground(p0);
+      if (g0.water || g0.d < HW + 0.0175) continue;
+      const odds = MOON.rocks * (1 + 3 * rimOf(p0) + (g0.h > rockLine ? 1.5 : 0));
+      for (let k = r() < odds % 1 ? Math.ceil(odds) : Math.floor(odds); k > 0; k--) {
+        const s = 0.25 + Math.pow(r(), 2.2) * 1.2, rad = 0.0125 * s, at = tryAt(p0, 0.012, rad);
+        if (at) plant('rock', at.p, at.g, rad, s);
+      }
+    } };
+    return [camp, landers, ...Array.from({ length: FILLS }, (_, k) => () => { if (!k) margin(); boulders(Math.floor(N * k / FILLS), Math.floor(N * (k + 1) / FILLS)); })];
   };
   const growAll = (...args) => grow(...args).forEach((stage) => stage());
-  const GROW_STAGES = 35;                                    // how many stages grow() has (Japan, cities, villages, farms, four of landmarks, herds, 24 fills, boats, dolphins)
+  const GROW_STAGES = 36;                                    // how many stages grow() has (Japan, cities, the airport, villages, farms, four of landmarks, herds, 24 fills, boats, dolphins)
 
   /* the planet as first made */
   // Each quarter is drawn again until it fits on its own without its big corners softened; one of them has an O.
@@ -4743,7 +5012,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   let i0 = -1;                                   // the start line goes on the straightest stretch, away from any crossing
   for (let i = 0; i < M; i++) if (!crossAt.some((x) => Math.abs(wrap(i - x + M / 2) - M / 2) < 130) && (i0 < 0 || still[i] < still[i0])) i0 = i;
   if (i0 < 0) i0 = 0;
-  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [], pods: [], cities: [] }, layTrack(sectors, i0));
+  const st = Object.assign({ i0, sectors, cells: new Array(PIECES).fill(null), decor: [], boats: [], ways: [], fields: [], herds: [], pods: [], cities: [], airports: [] }, layTrack(sectors, i0));
   if (drawn) fit = landOfRoad(st.P);             // the land takes the shape of the road you drew
   profile(st);
   features(st, Array.from({ length: PIECES }, (_, c) => c), mulberry32(mixSeed(60, 0)));
@@ -4815,8 +5084,10 @@ function genPlanet(seed, drawing = null, look = 'drift') {
   // first seen; the moon's path. A draw of its own, so the land and the road are what they were.
   const skyRnd = mulberry32(seed * 7919 + 17);
   const heavens = { tilt: 0.3 + skyRnd() * 0.3, toward: skyRnd() * TAU, hour: 8.5 + skyRnd() * 4, moonTilt: 0.35 + skyRnd() * 0.5, moonToward: skyRnd() * TAU, moonPhase: skyRnd() * TAU };
+  // The Moon has no air: no clouds, balloons, birds or planes in its sky (all drawn all the same, so the rest is as it was)
+  if (lunar) for (const list of [clouds, balloons, flocks, planes]) list.length = 0;
   const data = {
-    seed, drawn: !!drawn, up: drawn ? drawn.up : 0, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, planes, rivals,
+    seed, world, lunar, drawn: !!drawn, up: drawn ? drawn.up : 0, name, biome, pole, peak, centres, noise: detail, clouds, moon, sky: heavens, balloons, birds, flocks, plane, planes, rivals,
     lapTime, corners: st.cornerAt.length, cornerAt: st.cornerAt, lengthKm: st.L * radiusM / 1000, topKmh: vmax * radiusM * 3.6,
     kmPerUnit: radiusM / 1000, parKm: par * radiusM / 1000, vmax,
     terrainOf, lapOf, gatesOf, timeBetween, bonusShare,
@@ -4824,9 +5095,10 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     // A new far side: quarter q gets new waves and new land. Nothing changes until the result is adopted;
     // the steps are for the view to run one per frame.
     plan(q, area = 'forest') {
+      if (lunar) area = 'forest';                 // (the Moon stays the Moon)
       const cur = data.st, next = cur.sectors.slice(), cq = centres[q], gen = cur.sectors[q].gen + 1;
       let growing = null;
-      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null, pods: null, cities: null };
+      const made = { i0: cur.i0, sectors: next, cells: cur.cells.slice(), decor: null, boats: null, ways: null, fields: null, herds: null, pods: null, cities: null, airports: null };
       const inside = (p) => p[0] * cq[0] + p[2] * cq[2] > -0.1;
       const per = PIECES / SECTORS, pieces = Array.from({ length: per * 2 }, (_, k) => wrapTo(q * per - per + k, PIECES));
       // A draw of the new quarter: softened on its own, then beside its neighbours. One that had to be
@@ -4888,7 +5160,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
             for (const w of cur.ways) if (w.pts.some(inside) || (w.ends && w.ends[1] === 'road' && !met(w))) gone.add(w.g);
             for (const f of cur.fields) if (f.cover.some(inside) || inside(f.p)) gone.add(f.g);
             for (const h of cur.herds) if (h.spots.some(inside)) gone.add(h.g);
-            for (const cy of cur.cities || []) if (cy.cover.some(inside)) gone.add(cy.g);
+            for (const cy of (cur.cities || []).concat(cur.airports || [])) if (cy.cover.some(inside)) gone.add(cy.g);
             // and a group whose lane runs into one that goes goes with it: its lane would lead nowhere
             for (let more = true; more;) { more = false; for (const w of cur.ways) if (w.to && gone.has(w.to) && !gone.has(w.g)) { gone.add(w.g); more = true; } }
             const keep = (x) => (x.g ? !gone.has(x.g) : !inside(x.p));
@@ -4898,7 +5170,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
               const i = made.ways.findIndex((x) => x.g === w.gate.g && !x.kind && x.pts[w.gate.e ? x.pts.length - 1 : 0] === w.gate.p);
               if (i >= 0) { const sw = Object.assign({}, made.ways[i], { ends: made.ways[i].ends.slice() }); sw.ends[w.gate.e] = 'cap'; made.ways[i] = sw; }
             }
-            made.cities = (cur.cities || []).filter(keep);
+            made.cities = (cur.cities || []).filter(keep); made.airports = (cur.airports || []).filter(keep);
             made.boats = cur.boats.filter((b) => !b.edge.some(inside) && !inside(b.p));
             made.pods = cur.pods.filter((d) => !d.edge.some(inside) && !inside(d.p));
             growing = grow(made, inside, 0.55, mulberry32(mixSeed(80 + q, gen)), gone);
@@ -4960,7 +5232,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     // to run one a frame). Nothing changes until the result is adopted; the land as it was is kept by whoever wants it back.
     flood() {
       const was = data.st, sectors = was.sectors.map((sec) => Object.assign({}, sec, { area: 'ocean' }));
-      const made = Object.assign({}, was, { sectors, cells: was.cells.map(() => null), decor: [], ways: [], fields: [], herds: [], boats: [], pods: [], cities: [] });
+      const made = Object.assign({}, was, { sectors, cells: was.cells.map(() => null), decor: [], ways: [], fields: [], herds: [], boats: [], pods: [], cities: [], airports: [] });
       let growing = null;
       return {
         st: made,
@@ -4970,7 +5242,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
             // what stood up on the mountains stays on the islands they make: a thing on its own, or a group (a farm, a
             // landmark) all of it there, with its lane as far as it keeps to the island; but no village or city with
             // streets (they go under with the rest)
-            const streets = new Set(was.ways.filter((w) => !w.kind).map((w) => w.g).concat((was.cities || []).map((cy) => cy.g))), whole = new Map();
+            const streets = new Set(was.ways.filter((w) => !w.kind).map((w) => w.g).concat((was.cities || []).concat(was.airports || []).map((cy) => cy.g))), whole = new Map();
             for (const d of was.decor) if (d.g) whole.set(d.g, (whole.has(d.g) ? whole.get(d.g) : true) && isleOf(made, d.p));
             made.decor = was.decor.filter((d) => (d.g ? whole.get(d.g) && !streets.has(d.g) : isleOf(made, d.p)));
             made.ways = was.ways.filter((w) => w.kind && whole.get(w.g) && !streets.has(w.g)).map((w) => {
@@ -4986,7 +5258,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     },
     adopt(next) {
       data.st = next;
-      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'pods', 'cities', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
+      for (const key of ['i0', 'sectors', 'cells', 'decor', 'boats', 'ways', 'fields', 'herds', 'pods', 'cities', 'airports', 'P', 'T', 'B', 'K', 'v', 'ds', 'cum', 'L', 'off', 'E', 'tun', 'bank', 'hill', 'gorge']) data[key] = next[key];
     }
   };
   data.adopt(st);
@@ -5007,19 +5279,21 @@ let drawing = (() => { const d = store.get('drawn', null); return Array.isArray(
 // The planet, with the road you drew when it makes one; else (and if a drawing ever fails to build) the AI's own.
 // How the AI was told to read it (one of LOOKS), picked by you.
 let look = (() => { const l = store.get('look', 'drift'); return TIDY[l] ? l : 'drift'; })();
+// Which world the planet is: an earth, or the Moon (MOON). Kept with the planet.
+let planetWorld = store.get('world', 'earth') === 'moon' ? 'moon' : 'earth';
 function planetOf(s, d) {
-  if (d) try { const p = genPlanet(s, d, look); if (p.drawn) return p; } catch (e) { if ('debug' in DEV) console.error(e); }
+  if (d) try { const p = genPlanet(s, d, look, planetWorld); if (p.drawn) return p; } catch (e) { if ('debug' in DEV) console.error(e); }
   drawing = null;
   store.set('drawn', null);
-  return genPlanet(s);
+  return genPlanet(s, null, 'drift', planetWorld);
 }
 let planet = planetOf(seed, drawing);
 // No road yet: the planet's land alone, waiting for you to draw a track on it. So it starts, the first time.
 let roadless = !drawing && store.get('bare', true) !== false;
 let building = false, hintDone = false, statusMode = 'hint';
 const records = (() => { const r = store.get('runs', {}); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; })();
-// Runs are kept per planet, and per road drawn on it.
-const runKey = (p) => (p.drawn && drawing ? p.seed + '-' + drawing.reduce((h, [x, y]) => (Math.imul(h, 31) + Math.round(x * 1e3) * 7 + Math.round(y * 1e3)) | 0, 7).toString(36) + (look === 'drift' ? '' : '-' + look) : String(p.seed));
+// Runs are kept per planet, and per road drawn on it (the Moons' apart from the earths').
+const runKey = (p) => (p.lunar ? 'moon-' : '') + (p.drawn && drawing ? p.seed + '-' + drawing.reduce((h, [x, y]) => (Math.imul(h, 31) + Math.round(x * 1e3) * 7 + Math.round(y * 1e3)) | 0, 7).toString(36) + (look === 'drift' ? '' : '-' + look) : String(p.seed));
 const recordOf = (s) => { const r = records[s]; return r && r.km > 0 && r.gates >= 0 && PLACES[r.place - 1] ? r : null; };   // your best run on a planet, if you have run there
 const bestRunOf = (p) => { const r = recordOf(runKey(p)); return r && r.km > p.parKm ? r.km : p.parKm; };   // yours, or the fastest AI's par
 
@@ -5271,7 +5545,7 @@ const CLOSE_HINT = 'Drag to look around';
 let closeView = false;
 let drawingOn = false;           // the pencil is on: a finger draws a road on the top half
 const DRAW_HINT = 'Draw a loop', FIRST_HINT = 'Draw your race track', PENCIL_HINT = 'Tap the pencil to draw your track';
-const kindOf = (p) => (roadless ? 'No road yet' : p.drawn ? 'Your road' : 'AI-made planet');
+const kindOf = (p) => (p.lunar ? (roadless ? 'Moon · no road yet' : p.drawn ? 'Your road on the Moon' : 'The Moon') : roadless ? 'No road yet' : p.drawn ? 'Your road' : 'AI-made planet');
 function restStatus() {
   if (drawingOn) setStatus('draw', roadless ? FIRST_HINT : DRAW_HINT, '');
   else if (roadless) setStatus('draw', PENCIL_HINT, '');
@@ -5346,7 +5620,7 @@ function buildHooks(data) {
       busy(false);
       renderInfo();
       restStatus();
-      live.textContent = data.drawn ? 'Your road round ' + data.name + ' is ready.' : 'New planet ' + data.name + ' is ready.';
+      live.textContent = data.drawn ? 'Your road round ' + data.name + ' is ready.' : (data.lunar ? 'Moon ' : 'New planet ') + data.name + ' is ready.';
       tone(660, 0.09, 0.05);
       setTimeout(() => tone(990, 0.16, 0.05), 110);
     }
@@ -5608,6 +5882,7 @@ function wearDice() {
     const c = carNow(), stock = c === DICE.starter, own = !stock && store.get('paintOn', null) === c.id;
     view.setFinish(stock ? null : Object.assign({ kind: c.id, hex: own ? null : c.hex }, DICE.finish[tierOf(c.n)]));   // its own model
     view.tune(tuneOf());
+    view.setTrack(TRACK_OF[c.id] || 'road');   // the road dresses for it: a drift course, a GT or a Grand Prix circuit, or a country road
     $('#setPaintNote').textContent = stock ? DICE.starter.name + '.' : c.name + (own ? ', in your paint.' : ', in its own colour.');   // the settings say which car, and whose colour
   }
   showMoney();
@@ -7991,11 +8266,116 @@ function initView() {
       own(box(0.0046, 0.0026, 0.007, 0, 0.0038, 0.008), C.carGlass, 1, 1)
     ])),
     propeller: join([own(box(0.016, 0.0016, 0.0006), C.carDark, 1, 1), own(roundBall(0.0012, 0, 0, 0, 0.0005), C.planeStripe, 1, 1)]),
+    // the airport's, in scene units, each facing the apron (+z): a hangar under an arched roof, its doorway open; the
+    // terminal, a glass front under a roof out over it and an upper floor; the control tower, a glass cab on a shaft;
+    // a windsock, its sock blowing along +x
+    hangar: join([
+      own(new T3.CylinderGeometry(0.13, 0.13, 0.18, 18, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).scale(1, 0.7, 1), C.metal, 0.78, 1.05),
+      ...[-0.06, 0, 0.06].map((z) => own(new T3.CylinderGeometry(0.1315, 0.1315, 0.004, 18, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).scale(1, 0.7, 1).translate(0, 0, z), C.steel, 0.85, 1)),
+      own(box(0.16, 0.06, 0.003, 0, 0.03, 0.0905), C.carDark, 1, 1),
+      ...[-1, 1].map((sd) => own(box(0.04, 0.056, 0.004, sd * 0.1, 0.028, 0.093), C.steel, 0.85, 1)),
+      lights(own(box(0.05, 0.008, 0.002, 0, 0.068, 0.0915), C.lamp, 1, 1)),
+      own(box(0.27, 0.004, 0.19, 0, -0.002, 0), C.stone, 0.75, 0.85)
+    ]),
+    terminal: join([
+      own(box(0.3, 0.04, 0.09, 0, 0.02, 0), C.base, 0.84, 1.02),
+      lights(own(box(0.28, 0.026, 0.002, 0, 0.019, 0.0455), C.window, 1, 1)),
+      ...[-0.1, -0.05, 0, 0.05, 0.1].map((x) => own(box(0.003, 0.03, 0.003, x, 0.02, 0.046), C.base, 0.9, 1)),
+      own(box(0.32, 0.005, 0.112, 0, 0.0425, 0.009), C.metal, 0.9, 1.05),
+      own(box(0.16, 0.022, 0.06, -0.05, 0.056, -0.01), C.base, 0.84, 1.02),
+      lights(own(box(0.15, 0.01, 0.002, -0.05, 0.057, 0.0205), C.window, 1, 1)),
+      own(box(0.17, 0.004, 0.07, -0.05, 0.069, -0.01), C.metal, 0.9, 1.05),
+      own(box(0.09, 0.014, 0.003, 0.08, 0.052, 0.062), C.stripe, 0.95, 1.05),
+      lights(own(box(0.05, 0.026, 0.002, 0.06, 0.013, -0.0455), C.window, 1, 1)),
+      own(box(0.31, 0.004, 0.1, 0, -0.002, 0), C.stone, 0.75, 0.85)
+    ]),
+    controlTower: join([
+      own(box(0.05, 0.03, 0.04, 0, 0.015, 0), C.base, 0.84, 1.02), lights(own(box(0.03, 0.01, 0.002, 0, 0.018, 0.0205), C.window, 1, 1)),
+      own(cyl(0.011, 0.014, 0.13, 10), C.base, 0.82, 1.04),
+      own(cyl(0.017, 0.017, 0.006, 10, 0, 0.126), C.stripe, 0.9, 1.05),
+      lights(own(cyl(0.025, 0.019, 0.026, 8, 0, 0.132), C.window, 1, 1)),
+      own(cyl(0.028, 0.028, 0.004, 8, 0, 0.158), C.metal, 0.9, 1.05),
+      own(cyl(0.001, 0.001, 0.022, 4, 0, 0.162), C.steel, 0.9, 1),
+      lights(own(roundBall(0.0024, 1, 0, 0.185, 0), C.beacon, 1, 1))
+    ]),
+    // the runway's lights: a lamp on a stub along each edge, and green ones across each end
+    runwayLight: join([own(cyl(0.0011, 0.0013, 0.004, 6), C.steel, 0.9, 1), lights(own(roundBall(0.0028, 0, 0, 0.0062, 0), C.lamp, 1, 1))]),
+    runwayEnd: join([own(cyl(0.0011, 0.0013, 0.004, 6), C.steel, 0.9, 1), lights(own(roundBall(0.0028, 0, 0, 0.0062, 0), C.runwayEnd, 1, 1))]),
+    windsock: join([
+      own(cyl(0.0009, 0.0011, 0.05, 5), C.steel, 0.9, 1),
+      own(new T3.CylinderGeometry(0.0035, 0.0045, 0.012, 8, 1, true).rotateZ(-Math.PI / 2).translate(0.0068, 0.046, 0), C.canvas[0], 0.9, 1.05),
+      own(new T3.CylinderGeometry(0.0025, 0.0035, 0.012, 8, 1, true).rotateZ(-Math.PI / 2).translate(0.0188, 0.046, 0), C.base, 0.9, 1.05)
+    ]),
+    // the Moon's base, in scene units, each facing its front (+z): a dome with ribs over it, lit windows and an airlock;
+    // a tube one long along z (drawn as long as the gap it spans), ribbed, on its feet; a solar panel tilted to the sky;
+    // a radio dish; the landing pad, its ring and cross painted, lamps round it; a lander in gold foil on four legs; a
+    // rover on six wheels; a flag
+    moonDome: join([
+      own(new T3.SphereGeometry(0.07, 22, 10, 0, TAU, 0, Math.PI / 2), C.base, 0.8, 1.05),
+      ...[0, Math.PI / 2].map((a) => own(new T3.TorusGeometry(0.0702, 0.0016, 4, 22, Math.PI).rotateY(a), C.metal, 0.85, 1)),
+      own(cyl(0.0735, 0.076, 0.006, 22), C.steel, 0.85, 1),
+      ...[-1.1, -0.45, 0.45, 1.1, 2.4, -2.4].map((a) => lights(own(box(0.013, 0.007, 0.003).rotateY(a).translate(Math.sin(a) * 0.0655, 0.024, Math.cos(a) * 0.0655), C.window, 1, 1))),
+      own(new T3.CylinderGeometry(0.017, 0.017, 0.032, 12).rotateX(Math.PI / 2).translate(0, 0.017, 0.072), C.base, 0.82, 1.04),
+      own(box(0.018, 0.022, 0.002, 0, 0.012, 0.0885), C.carDark, 1, 1),
+      lights(own(box(0.012, 0.003, 0.002, 0, 0.03, 0.0885), C.lamp, 1, 1)),
+      own(cyl(0.0012, 0.0012, 0.03, 5, 0, 0.068, 0), C.steel, 0.9, 1), lights(own(roundBall(0.0024, 0, 0, 0.1, 0), C.beacon, 1, 1))
+    ]),
+    moonTube: join([
+      own(new T3.CylinderGeometry(0.011, 0.011, 1, 12).rotateX(Math.PI / 2).translate(0, 0.016, 0), C.base, 0.8, 1.05),
+      ...[-0.3, 0, 0.3].map((z) => own(new T3.CylinderGeometry(0.0125, 0.0125, 0.05, 12).rotateX(Math.PI / 2).translate(0, 0.016, z), C.metal, 0.85, 1)),
+      ...[-0.3, 0.3].map((z) => own(box(0.016, 0.006, 0.05, 0, 0.003, z), C.steel, 0.85, 1))
+    ]),
+    moonSolar: join([
+      own(cyl(0.0018, 0.0022, 0.022, 6), C.steel, 0.9, 1),
+      own(box(0.066, 0.003, 0.04).rotateX(-0.55).translate(0, 0.026, 0), C.steel, 0.85, 1),
+      own(box(0.062, 0.0012, 0.036).rotateX(-0.55).translate(0, 0.0278, 0.001), C.solar, 0.9, 1.25),
+      ...[-0.0105, 0.0105].map((x) => own(box(0.0008, 0.0014, 0.036).rotateX(-0.55).translate(x, 0.0284, 0.0012), C.metal, 1, 1))
+    ]),
+    moonDish: join([
+      own(box(0.022, 0.008, 0.022, 0, 0.004, 0), C.steel, 0.85, 1), own(cyl(0.003, 0.004, 0.03, 6, 0, 0.006, 0), C.metal, 0.85, 1),
+      own(new T3.CylinderGeometry(0.03, 0.007, 0.012, 18).rotateX(0.6).translate(0, 0.042, 0.004), C.base, 0.82, 1.05),
+      own(cyl(0.0012, 0.0012, 0.026, 4).rotateX(0.6).translate(0, 0.046, 0.004), C.steel, 0.9, 1), lights(own(roundBall(0.0022, 0, 0, 0.068, 0.017), C.beacon, 1, 1))
+    ]),
+    moonPad: join([
+      own(cyl(0.068, 0.071, 0.004, 28), C.apron, 0.85, 1),
+      own(cyl(0.052, 0.052, 0.0008, 28, 0, 0.004, 0), C.taxiLine, 1, 1), own(cyl(0.046, 0.046, 0.0012, 28, 0, 0.004, 0), C.apron, 0.95, 1),
+      own(box(0.05, 0.0014, 0.008, 0, 0.0045, 0), C.taxiLine, 1, 1), own(box(0.008, 0.0014, 0.05, 0, 0.0045, 0), C.taxiLine, 1, 1),
+      ...[0, 1, 2, 3, 4, 5].map((k) => lights(own(roundBall(0.0026, 0, Math.cos(k * TAU / 6) * 0.064, 0.0055, Math.sin(k * TAU / 6) * 0.064), C.runwayEnd, 1, 1)))
+    ]),
+    moonLander: join([
+      ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].flatMap(([a, b]) => [
+        own(box(0.0024, 0.034, 0.0024).rotateZ(a * 0.42).rotateX(-b * 0.42).translate(a * 0.022, 0.016, b * 0.022), C.steel, 0.85, 1),
+        own(cyl(0.006, 0.0065, 0.002, 8, a * 0.029, 0, b * 0.029), C.metal, 0.85, 1)
+      ]),
+      own(cone(0.011, 0.012, 0.01), C.carDark, 0.9, 1),
+      own(box(0.036, 0.018, 0.036, 0, 0.026, 0), C.foil, 0.82, 1.12),
+      own(cyl(0.017, 0.015, 0.02, 8, 0, 0.035, 0), C.base, 0.85, 1.05),
+      lights(own(box(0.008, 0.006, 0.002, 0, 0.045, 0.016), C.window, 1, 1)),
+      own(cyl(0.001, 0.001, 0.02, 4, 0.01, 0.055, 0), C.steel, 0.9, 1), own(new T3.CylinderGeometry(0.008, 0.002, 0.004, 10).translate(0.01, 0.076, 0), C.base, 0.85, 1)
+    ]),
+    moonRover: join([
+      ...[-0.015, 0, 0.015].flatMap((z) => [-1, 1].map((sd) => own(new T3.CylinderGeometry(0.0062, 0.0062, 0.005, 10).rotateZ(Math.PI / 2).translate(sd * 0.017, 0.0062, z), C.carDark, 1, 1))),
+      own(box(0.03, 0.008, 0.044, 0, 0.012, 0), C.base, 0.82, 1.05),
+      own(box(0.028, 0.0012, 0.03, 0, 0.0168, -0.006), C.solar, 0.9, 1.2),
+      own(box(0.014, 0.008, 0.01, 0, 0.02, 0.014), C.base, 0.85, 1.05), lights(own(box(0.01, 0.004, 0.002, 0, 0.021, 0.0192), C.window, 1, 1)),
+      own(cyl(0.001, 0.001, 0.02, 4, -0.01, 0.016, 0.016), C.steel, 0.9, 1), own(box(0.006, 0.004, 0.004, -0.01, 0.037, 0.016), C.metal, 0.9, 1)
+    ]),
+    moonFlag: join([
+      own(cyl(0.0008, 0.0009, 0.05, 5), C.steel, 0.9, 1),
+      own(box(0.026, 0.0006, 0.0008, 0.013, 0.0495, 0), C.steel, 0.9, 1),
+      own(box(0.026, 0.015, 0.0007, 0.013, 0.0415, 0), C.canvas[2], 0.95, 1.05), own(roundBall(0.0036, 1, 0.013, 0.0415, 0.0006, 1, 1, 0.3), C.carDark, 1, 1)
+    ]),
     fire: join([cone(0.0032, 0.009, 0, 6), cone(0.002, 0.012, 0, 5).translate(0.001, 0, -0.0008), cone(0.0018, 0.007, 0, 5).translate(-0.0016, 0, 0.0012)]),
     spray: join([new T3.CylinderGeometry(0.0008, 0.0012, 0.012, 6, 1, true).translate(0, 0.0185, 0), new T3.ConeGeometry(0.004, 0.006, 8, 1, true).rotateX(Math.PI).translate(0, 0.0215, 0)]),
     beacon: new T3.IcosahedronGeometry(0.0018, 1),
     pool: new T3.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
   });
+  // a little plane parked: as it flies, but down on its wheels, its propeller still (a plane's own scale, SKY_CRAFT)
+  const gear = join([[0.007, 0.002], [-0.007, 0.002], [0, 0.016]].flatMap(([x, z]) => [
+    own(box(0.0008, 0.004, 0.0008, x, -0.0055, z), C.steel, 0.9, 1),
+    own(new T3.CylinderGeometry(0.0022, 0.0022, 0.0014, 8).rotateZ(Math.PI / 2).translate(x, -0.0072, z), C.carDark, 1, 1)
+  ]));
+  geo.parked = geo.plane.map((pl) => join([pl, gear, geo.propeller.clone().rotateZ(0.6).translate(0, 0, 0.0255)]).translate(0, 0.0094, 0));
   }
 
   const shadowed = (mesh, cast = true, receive = true) => { mesh.castShadow = cast; mesh.receiveShadow = receive; return mesh; };
@@ -8008,7 +8388,8 @@ function initView() {
     uDayLow: { value: new T3.Color(SCENE.skyDay[0]) }, uDayHigh: { value: new T3.Color(SCENE.skyDay[1]) },
     uNightLow: { value: new T3.Color(SCENE.skyNight[0]) }, uNightHigh: { value: new T3.Color(SCENE.skyNight[1]) },
     uDusk: { value: new T3.Color(SCENE.skyDusk) }, uStar: { value: new T3.Color(SCENE.star) },
-    uCloud: { value: 0 }, uFlash: { value: 0 }          // the weather: how overcast (0 to 1), and a lightning strike's flash
+    uCloud: { value: 0 }, uFlash: { value: 0 },         // the weather: how overcast (0 to 1), and a lightning strike's flash
+    uSpace: { value: 0 }                                // 1 on the Moon: no air, so a black sky with the stars out by day too
   };
   const dome = new T3.Mesh(new T3.SphereGeometry(9, 40, 24), new T3.ShaderMaterial({
     // Drawn first, as the background: not blended, but written with its own see-through amount, so the page shows through.
@@ -8016,15 +8397,15 @@ function initView() {
     vertexShader: 'varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: [
       'uniform vec3 uSunDir; uniform vec3 uCam; uniform float uMix; uniform float uTime; uniform mat3 uTurn;',
-      'uniform vec3 uDayLow; uniform vec3 uDayHigh; uniform vec3 uNightLow; uniform vec3 uNightHigh; uniform vec3 uDusk; uniform vec3 uStar; uniform float uCloud; uniform float uFlash;',
+      'uniform vec3 uDayLow; uniform vec3 uDayHigh; uniform vec3 uNightLow; uniform vec3 uNightHigh; uniform vec3 uDusk; uniform vec3 uStar; uniform float uCloud; uniform float uFlash; uniform float uSpace;',
       'varying vec3 vWorld;',
       'float hash(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }',
       'void main(){',
       '  vec3 dir = normalize(vWorld - uCam), up = normalize(uCam);',
       '  float rc = length(uCam) / ' + R.toFixed(3) + ', hor = -sqrt(max(0.0, 1.0 - 1.0 / (rc * rc)));',   // a tiny planet: its horizon lies well below level
-      '  float h = (dot(dir, up) - hor) / (1.0 - hor), sunUp = dot(up, uSunDir), day = smoothstep(-0.22, 0.12, sunUp), k = smoothstep(0.0, 0.7, h);',
+      '  float h = (dot(dir, up) - hor) / (1.0 - hor), sunUp = dot(up, uSunDir), day = smoothstep(-0.22, 0.12, sunUp) * (1.0 - uSpace), k = smoothstep(0.0, 0.7, h);',
       '  vec3 c = mix(mix(uNightLow, uNightHigh, k), mix(uDayLow, uDayHigh, k), day);',
-      '  float low = 1.0 - smoothstep(0.0, 0.3, abs(sunUp + 0.04));',      // the sun near this place's horizon
+      '  float low = (1.0 - smoothstep(0.0, 0.3, abs(sunUp + 0.04))) * (1.0 - uSpace);',      // the sun near this place's horizon
       '  float toward = pow(max(dot(dir, uSunDir), 0.0), 3.0);',
       '  c = mix(c, uDusk, clamp(low * (toward * 0.9 + 0.25) * (1.0 - smoothstep(0.0, 0.6, h)), 0.0, 1.0));',
       '  vec3 sd = uTurn * dir * 70.0, cell = floor(sd);',                 // stars, fixed to the planet, so they turn with it
@@ -8059,6 +8440,25 @@ function initView() {
     for (let i = 0; i < 9; i++) { x.globalAlpha = 0.5 + r() * 0.4; x.beginPath(); x.ellipse(r() * 256, 24 + r() * 80, 12 + r() * 26, 8 + r() * 16, r() * 3, 0, TAU); x.fill(); }
     x.globalAlpha = 0.55;
     for (let i = 0; i < 26; i++) { x.beginPath(); x.arc(r() * 256, r() * 128, 1.5 + r() * 5, 0, TAU); x.fill(); }
+    const map = new T3.CanvasTexture(c);
+    map.encoding = T3.sRGBEncoding;
+    return map;
+  })();
+  // and seen from the Moon, the Earth: blue sea, green land, white cloud and ice at its poles
+  const earthMap = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 128;
+    const x = c.getContext('2d'), r = mulberry32(11);
+    x.fillStyle = SCENE.earthSea; x.fillRect(0, 0, 256, 128);
+    x.fillStyle = SCENE.earthLand;
+    for (let i = 0; i < 7; i++) {
+      const cx = r() * 256, cy = 30 + r() * 68;
+      for (let j = 0; j < 6; j++) { x.beginPath(); x.ellipse(cx + (r() - 0.5) * 40, cy + (r() - 0.5) * 26, 8 + r() * 18, 6 + r() * 12, r() * 3, 0, TAU); x.fill(); }
+    }
+    x.fillStyle = '#ffffff';
+    x.fillRect(0, 0, 256, 10); x.fillRect(0, 118, 256, 10);
+    x.globalAlpha = 0.75;
+    for (let i = 0; i < 22; i++) { x.beginPath(); x.ellipse(r() * 256, 16 + r() * 96, 10 + r() * 24, 2 + r() * 4, (r() - 0.5) * 0.4, 0, TAU); x.fill(); }
     const map = new T3.CanvasTexture(c);
     map.encoding = T3.sRGBEncoding;
     return map;
@@ -9467,10 +9867,13 @@ function initView() {
     ground.seaG.attributes.aDepth.needsUpdate = ground.seaG.attributes.position.needsUpdate = true;
   }
 
-  // Pale kerbs along the road, striped in the corners like a race track. One block of four corners per step of road.
+  // Kerbs along the road, in the colours of the road's look (TRACKS), striped in the corners. One block of four corners
+  // per step of road.
+  let trackKind = 'road';                      // the road's look: the car you drive says which (setTrack)
   function kerbs(data) {
-    const pos = [], nor = [], colours = [], idx = [], hw = HW + 0.008;
-    const plain = col(SCENE.kerb), stripe = col(SCENE.kerbStripe), bend = blur(data.K.map(Math.abs), 6, 1);
+    const pos = [], nor = [], colours = [], idx = [], hw = HW + 0.008, T = TRACKS[trackKind];
+    const plain = col(T.kerb), bend = blur(data.K.map(Math.abs), 6, 1), stripes = (T.stripe || [T.kerb]).map((h) => col(h));
+    const stripeAt = (i) => stripes[Math.floor(i / T.every) % stripes.length];
     const edges = (i) => {
       const p = data.P[i % M], side = data.B[i % M], rr = R + 0.003 + data.E[i % M];
       return [norm(add(p, scale(side, hw))), norm(sub(p, scale(side, hw)))].map((q) => [q, rr]);
@@ -9478,7 +9881,7 @@ function initView() {
     const rise = [];
     for (let i = 0; i < M; i++) {
       const [l0, r0] = edges(i), [l1, r1] = edges(i + 1), base = pos.length / 3;
-      const c = bend[i] > 2.2 && Math.floor(i / 4) % 2 === 0 ? stripe : plain;
+      const c = T.stripe && bend[i] > T.bend ? stripeAt(i) : plain;
       for (const [q, rr] of [l0, r0, l1, r1]) { pos.push(q[0] * rr, q[1] * rr, q[2] * rr); nor.push(q[0], q[1], q[2]); colours.push(c.r, c.g, c.b); }
       if (roadRise) rise.push(roadRise[i], roadRise[i], roadRise[(i + 1) % M], roadRise[(i + 1) % M]);
       idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
@@ -9486,6 +9889,230 @@ function initView() {
     const g = risen(finish(pos, nor, idx), rise);
     g.setAttribute('color', new T3.Float32BufferAttribute(colours, 3));
     return g;
+  }
+
+  // The road's dressing in its look (TRACKS): `dress`, what is painted beside it and stands along it (in the kerbs'
+  // material, a colour on each corner), and `marks`, the white lines on it (the lines' material). Every piece is filed by
+  // the sample it is at, and both are made in the road's order, so they are laid with it (setRoad: `upto[i]`, how many
+  // corners come before sample i). Nothing stands where something else does (`blocked`), nor where the land beside the
+  // road is not at its height.
+  function dressRoad(data) {
+    const T = TRACKS[trackKind], E = data.E, P = data.P, B = data.B, TT = data.T;
+    const bins = Array.from({ length: M }, () => null), marks = Array.from({ length: M }, () => null);
+    const binOf = (list, i) => list[i] || (list[i] = { pos: [], hue: [] });
+    const at = (i, x, y) => { const q = norm(add(P[i], scale(B[i], x))), rr = R + y; return [q[0] * rr, q[1] * rr, q[2] * rr]; };
+    const up = (i) => P[i];
+    // a face of four corners as one sees it from `face` (a direction): its winding is turned to suit
+    const quad = (bin, a, b, c, d, hue, face) => {
+      const n = cross(sub(b, a), sub(c, a));
+      const [p0, p1, p2, p3] = dot(n, face) >= 0 ? [a, b, c, d] : [a, d, c, b];
+      bin.pos.push(...p0, ...p1, ...p2, ...p0, ...p2, ...p3);
+      for (let v = 0; v < 6; v++) bin.hue.push(hue.r, hue.g, hue.b);
+    };
+    const shape = (bin, g, m, hue) => {        // a model part (a box, a cylinder) put in place, in one colour
+      const flat = (g.index ? g.toNonIndexed() : g).applyMatrix4(m), p = flat.attributes.position;
+      for (let v = 0; v < p.count; v++) { bin.pos.push(p.getX(v), p.getY(v), p.getZ(v)); bin.hue.push(hue.r, hue.g, hue.b); }
+      flat.dispose(); g.dispose();
+    };
+    const frame = (i, x, y) => tm.compose(v3(at(i, x, y)), basisQuat(norm(add(P[i], scale(B[i], x))), TT[i], tq), ONE).clone();   // local y up, z along the road, x to its left
+    // what already stands beside the road: the planet's things, its lanes, cities and fields, the corner signs and the
+    // road's own lamps
+    const CELL = 0.04, small = new Map(), wide = [], key = (p) => (Math.floor(p[0] / CELL) + 64) * 16384 + (Math.floor(p[1] / CELL) + 64) * 128 + (Math.floor(p[2] / CELL) + 64);
+    // (lamp: one of the road's lamps; at: the road's own sample, for the road itself; plant: a plant or a rock, which a
+    // grandstand may stand over: it is hidden under it, `under`)
+    const hold = (p, c, lamp = false, at = -1, plant = false) => {
+      if (c > CELL * 0.5) { wide.push({ p, c }); return; }
+      const k = key(p), l = small.get(k), o = { p, c, lamp, at, plant };
+      if (l) l.push(o); else small.set(k, [o]);
+    };
+    for (let i = 0; i < M; i += 2) hold(P[i], HW + 0.01, false, i);   // the road, where it comes by again
+    for (const d of data.decor || []) hold(d.p, d.rad || 0.004, false, -1, !!PLANTS[d.type]);
+    for (const w of data.ways || []) for (const q of w.pts) hold(q, w.w + (w.walk || 0));
+    for (const cy of (data.cities || []).concat(data.airports || [])) for (const q of cy.cover) hold(q, cy.cr);
+    for (const f of data.fields || []) for (const q of f.cover) hold(q, f.cr);
+    for (const cl of data.cells || []) if (cl) for (const sg of cl.signs) hold(sg.p, 0.008);
+    { const K = AFTER_DARK.kerb; let s = 1; for (let i = K.every >> 1; i < M; i += K.every) { s = -s; hold(norm(add(P[i], scale(B[i], s * (HW + K.out)))), 0.004, true); } }
+    // (near: the sample it stands by, whose own stretch of road does not count; lamps, plants: whether those count, as a
+    // grandstand stands behind the lamps and over the plants)
+    const blocked = (q, rad, near = -1, lamps = true, plants = true) => {
+      for (const o of wide) if (dot(q, o.p) > Math.cos(rad + o.c)) return true;
+      const x = Math.floor(q[0] / CELL), y = Math.floor(q[1] / CELL), z = Math.floor(q[2] / CELL);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+        const l = small.get(((x + a) + 64) * 16384 + ((y + b) + 64) * 128 + ((z + c) + 64));
+        if (l) for (const o of l) {
+          if ((o.lamp && !lamps) || (o.plant && !plants)) continue;
+          if (o.at >= 0 && (near < 0 || Math.abs(((o.at - near + M + M / 2) % M) - M / 2) < 40)) continue;
+          if (dot(q, o.p) > Math.cos(rad + o.c)) return true;
+        }
+      }
+      return false;
+    };
+    const kerbOut = HW + 0.008;
+    // the land beside the road, out to x: at the road's height, dry, and no tunnel or cutting here
+    const level = (i, x) => {
+      if (data.tun[i] > 0.5 || data.hill[i] > 0) return null;
+      const g = ground ? groundAt(norm(add(P[i], scale(B[i], x)))) : E[i];
+      return g < SEA + 0.002 || Math.abs(g - E[i]) > 0.007 ? null : g;
+    };
+    // the bends: how sharp (smoothed), and which side is the outside
+    const bend = blur(data.K.map(Math.abs), 6, 1), turn = blur(data.K, 6, 1), outside = (i) => (turn[i] > 0 ? -1 : 1);
+    const inBend = (i) => bend[i] > T.bend;
+    // painted bands outside the bends, on the land
+    for (const band of T.bands || []) {
+      const hues = band.colours.map((h) => col(h));
+      for (let i = 0; i < M; i++) {
+        const j = (i + 1) % M;
+        if (!inBend(i) || !inBend(j) || outside(i) !== outside(j)) continue;
+        const s = outside(i), x0 = s * (kerbOut + band.from), x1 = s * (kerbOut + band.to);
+        const g0 = level(i, x1), g1 = level(j, x1);
+        if (g0 == null || g1 == null) continue;
+        const lift = 0.0026 + band.from * 0.02;
+        quad(binOf(bins, i), at(i, x0, Math.max(g0, E[i]) + lift), at(i, x1, g0 + lift), at(j, x1, g1 + lift), at(j, x0, Math.max(g1, E[j]) + lift), hues[Math.floor(i / band.every) % hues.length], up(i));
+      }
+    }
+    // the wall behind them: a piece from each sample to the next where both are clear
+    if (T.wall) {
+      const W = T.wall, hues = (W.colours || ['#c9ccd2']).map((h) => col(h)), grey = col('#b9bec6'), dark = col('#4a4f58'), steel = col('#d3d8de');
+      const th = W.kind === 'rail' ? 0.0009 : W.kind === 'tyres' ? 0.0035 : 0.0028, xo = kerbOut + W.at;
+      const ok = new Int8Array(M);             // the side its piece stands on there, or 0
+      for (let i = 0; i < M; i++) {
+        if (!inBend(i)) continue;
+        const s = outside(i), q = norm(add(P[i], scale(B[i], s * xo)));
+        if (level(i, s * (xo + th)) == null || blocked(q, th + 0.002, i)) continue;
+        ok[i] = s;
+      }
+      for (let i = 0; i < M; i++) {
+        const j = (i + 1) % M, s = ok[i];
+        if (!s || ok[j] !== s) continue;
+        const bin = binOf(bins, i), xi = s * (xo - th / 2), xe = s * (xo + th / 2), road = scale(B[i], -s);
+        const g0 = level(i, s * xo) ?? E[i], g1 = level(j, s * xo) ?? E[j];
+        const face = (y0a, y0b, y1a, y1b, hue) => {
+          quad(bin, at(i, xi, y0a), at(j, xi, y0b), at(j, xi, y1b), at(i, xi, y1a), hue, road);   // toward the road
+          quad(bin, at(i, xe, y0a), at(j, xe, y0b), at(j, xe, y1b), at(i, xe, y1a), hue, scale(road, -1));
+        };
+        const lid = (y0, y1, hue) => quad(bin, at(i, xi, y0), at(i, xe, y0), at(j, xe, y1), at(j, xi, y1), hue, up(i));
+        if (W.kind === 'banner') {             // concrete, and a banner along its top half, in turn by colour
+          const mid0 = E[i] + W.high * 0.45, mid1 = E[j] + W.high * 0.45, top0 = E[i] + W.high, top1 = E[j] + W.high;
+          face(g0 - 0.004, g1 - 0.004, mid0, mid1, grey);
+          face(mid0, mid1, top0, top1, hues[Math.floor(i / W.every) % hues.length]);
+          lid(top0, top1, grey);
+        } else if (W.kind === 'tyres') {       // a wall of tyres under a band of colour, in turn
+          const mid0 = E[i] + W.high * 0.7, mid1 = E[j] + W.high * 0.7, top0 = E[i] + W.high, top1 = E[j] + W.high;
+          face(g0 - 0.003, g1 - 0.003, mid0, mid1, dark);
+          face(mid0, mid1, top0, top1, hues[Math.floor(i / W.every) % hues.length]);
+          lid(top0, top1, hues[Math.floor(i / W.every) % hues.length]);
+        } else {                               // a steel rail on posts
+          const a0 = E[i] + W.high * 0.5, a1 = E[j] + W.high * 0.5, b0 = E[i] + W.high, b1 = E[j] + W.high;
+          face(a0, a1, b0, b1, steel);
+          lid(b0, b1, steel);
+          if (i % 3 === 0) shape(bin, box(0.0018, W.high + 0.004, 0.0018, 0, (W.high + 0.004) / 2, 0), frame(i, s * (xo + th * 2), g0 - 0.004), dark);
+        }
+      }
+    }
+    // stacks of tyres on the inside of the tightest bends, at the apex
+    if (T.stack) {
+      const black = col('#2b2d31'), white = col('#f4f1ea');
+      for (let i = 0; i < M; i++) {
+        if (bend[i] < T.stack || bend[i] < bend[wrap(i - 1)] || bend[i] < bend[(i + 1) % M]) continue;   // the sharpest of its bend
+        const s = -outside(i), x = s * (kerbOut + 0.006), q = norm(add(P[i], scale(B[i], x)));
+        const g = level(i, x);
+        if (g == null || blocked(q, 0.008, i)) continue;
+        for (const dz of [-0.007, 0, 0.007]) for (let k = 0; k < 3; k++) {
+          const m = frame(i, x, g - 0.001);
+          shape(binOf(bins, i), new T3.CylinderGeometry(0.0055, 0.0055, 0.0034, 10).translate(0, 0.0017 + k * 0.0036, dz), m, k === 2 ? white : black);
+        }
+      }
+    }
+    // grandstands near the start, facing the road: tiers of seats full of people under a roof, on whichever side is
+    // clear. Made of short pieces, each square to the road where it stands, so a stand follows the bend it is in.
+    const made = [], under = [];
+    if (T.stands && !space) {                    // (none on the Moon: no one sits out in the open there)
+      const conc = col('#d9dce1'), roofC = col('#ffffff'), seatC = [col('#2f6fd6'), col('#e5483a')], people = (SCENE.cloth || []).map((h) => col(h));
+      const rnd = mulberry32(data.seed * 17 + 3), HALF = 8, STEP = 2;          // samples each side of its middle; samples a piece covers
+      const tries = [];
+      for (let d = 16; d <= M / 2; d += 6) tries.push(d, -d);                  // nearest the start first, ahead of it or behind
+      for (const i0 of tries) {
+        if (made.length >= T.stands) break;
+        const i = wrap(i0);
+        if (made.some((m) => Math.abs(((i - m + M + M / 2) % M) - M / 2) < HALF * 4)) continue;
+        if (Math.abs(((i + M / 2) % M) - M / 2) < HALF + 4) continue;           // clear of the line and its gantry
+        for (const s of [1, -1]) {
+          let fits = true;
+          for (let k = -HALF; k <= HALF && fits; k += 2) for (const d of [0.02, 0.035, 0.05, 0.065]) {
+            const ii = wrap(i + k), q = norm(add(P[ii], scale(B[ii], s * (HW + d))));
+            // inside a bend its pieces close up behind; only a gentle one there
+            if (bend[ii] > (s === outside(ii) ? 6 : 2.5) || level(ii, s * (HW + d)) == null || blocked(q, 0.005, i, false, false)) { fits = false; break; }
+          }
+          if (!fits) continue;
+          const out = (x) => s * x;                                              // across: + away from the road
+          for (let k = -HALF; k < HALF; k += STEP) {
+            const j = wrap(i + k), bin = binOf(bins, j), m = frame(j, s * (HW + 0.036), E[j] - 0.002);
+            let len = 0;
+            for (let t = 0; t < STEP; t++) len += data.ds[wrap(j + t)] * R;          // (in the scene's units, as the parts are)
+            const L = len * Math.min(1.7, 1.1 + bend[j] * 0.09), zc = len / 2;   // longer in a bend, or its back would gape
+            const part = (w, h, x, y, hue) => shape(bin, box(w, h, L, out(x), y + h / 2, zc), m, hue);
+            part(0.05, 0.004, 0.0, 0, conc);                                            // its floor
+            for (let t = 0; t < 4; t++) {                                              // the tiers, each a step up and back
+              const x = -0.016 + t * 0.011, h = 0.006 + t * 0.0065;
+              part(0.011, h, x, 0.004, conc);
+              part(0.0085, 0.0016, x - 0.001, 0.004 + h, seatC[t % 2]);
+              for (let z = 0.003; z < len - 0.002; z += 0.0075) if (rnd() < 0.75) {     // the crowd
+                shape(bin, box(0.0035, 0.005, 0.0035, out(x + 0.001), 0.0056 + h + 0.0025, z), m, people[Math.floor(rnd() * people.length)] || roofC);
+              }
+            }
+            part(0.003, 0.045, 0.03, 0.004, roofC);                                     // its back
+            if (k % 4 === 0) shape(bin, box(0.0025, 0.05, 0.0025, out(0.03), 0.025, 0), m, conc);   // posts for the roof
+            shape(bin, box(0.024, 0.003, L, out(0.022), 0.052, zc), m, roofC);          // its roof, over the top rows only
+            shape(bin, box(0.003, 0.006, L, out(0.0105), 0.0505, zc), m, seatC[0]);     // and the roof's painted edge
+          }
+          for (const k of [-HALF, HALF]) {                                             // a wall at each end
+            const j = wrap(i + k), m = frame(j, s * (HW + 0.036), E[j] - 0.002);
+            shape(binOf(bins, j), box(0.05, 0.05, 0.003, out(0.005), 0.027, 0), m, conc);
+          }
+          for (let k = -HALF - 1; k <= HALF + 1; k++) for (const d of [0.018, 0.03, 0.042, 0.054]) {   // the ground it covers
+            const ii = wrap(i + k);
+            under.push(norm(add(P[ii], scale(B[ii], s * (HW + d)))));
+          }
+          made.push(i);
+          break;
+        }
+      }
+    }
+    // the white lines: one along each edge, and the start grid's boxes behind the line
+    if (T.edge) {
+      for (let i = 0; i < M; i++) {
+        const j = (i + 1) % M, bin = binOf(marks, i), y0 = E[i] + 0.0056, y1 = E[j] + 0.0056;
+        for (const s of [1, -1]) quad(bin, at(i, s * (HW - 0.0025), y0), at(i, s * (HW - 0.0055), y0), at(j, s * (HW - 0.0055), y1), at(j, s * (HW - 0.0025), y1), { r: 1, g: 1, b: 1 }, up(i));
+      }
+    }
+    if (T.grid) {
+      for (let k = 1; k <= 6; k++) {
+        const i = wrap(-k * 5 - 2), j = (i + 1) % M, s = k % 2 ? 1 : -1, bin = binOf(marks, i), y = E[i] + 0.0057;
+        const x0 = s * HW * 0.12, x1 = s * HW * 0.78, x2 = s * HW * 0.72;
+        quad(bin, at(i, x0, y), at(i, x1, y), at(j, x1, y), at(j, x0, y), { r: 1, g: 1, b: 1 }, up(i));             // the slot's front
+        const k2 = wrap(i - 3);
+        quad(bin, at(k2, x2, y), at(k2, x1, y), at(i, x1, y), at(i, x2, y), { r: 1, g: 1, b: 1 }, up(i));          // its outer side
+      }
+    }
+    // each list joined in the road's order
+    const joined = (list, hues) => {
+      const upto = new Uint32Array(M + 1), pos = [], hue = [], rise = [];
+      for (let i = 0; i < M; i++) {
+        upto[i] = pos.length / 3;
+        const b = list[i];
+        if (!b) continue;
+        for (let v = 0; v < b.pos.length; v++) pos.push(b.pos[v]);
+        if (hues) for (let v = 0; v < b.hue.length; v++) hue.push(b.hue[v]);
+        if (roadRise) for (let v = 0; v < b.pos.length / 3; v++) rise.push(roadRise[i]);
+      }
+      upto[M] = pos.length / 3;
+      const g = new T3.BufferGeometry();
+      g.setAttribute('position', new T3.Float32BufferAttribute(pos, 3));
+      if (hues) g.setAttribute('color', new T3.Float32BufferAttribute(hue, 3));
+      g.computeVertexNormals();
+      return { g: risen(mine(g), rise), upto };
+    };
+    return { dress: joined(bins, true), marks: joined(marks, false), stands: made, under };
   }
 
   const bx3 = new T3.Vector3(), by3 = new T3.Vector3(), bz3 = new T3.Vector3(), bm = new T3.Matrix4();
@@ -9963,13 +10590,14 @@ function initView() {
 
   // Colours of the planet's things, in the graphics card's terms.
   let tone = null;
+  let space = false;                            // the planet shown is the Moon (MOON): a black sky, no sea, no weather
   function tonesOf(b) {
     const L = (hex) => lin(hex), Cc = (hex) => col(hex);
     tone = {
       wall: b.wall.map(L), roof: b.roof.map(L), canvas: SCENE.canvas.map(L), white: L(SCENE.base),
       tree: b.tree.map(Cc), bush: b.bush.map(Cc), grass: b.grass.map(Cc), flowers: b.flowers.map(Cc), rock: Cc(b.rock),
       crops: b.crops.map(L), cloth: SCENE.cloth.map(Cc), skin: SCENE.skin.map(L), hull: b.roof.map(Cc).concat([Cc(SCENE.motorBoat)]),
-      street: L(SCENE.street), walk: L(SCENE.walk), curb: L(SCENE.curb),
+      street: L(SCENE.street), walk: L(b.id === 'moon' ? SCENE.moonPath : SCENE.walk), curb: L(b.id === 'moon' ? SCENE.moonCurb : SCENE.curb), runway: L(SCENE.runway), apron: L(SCENE.apron), taxiLine: L(SCENE.taxiLine), paint: L(SCENE.marking),
       blossom: b.japan.blossom.map(Cc), bamboo: b.japan.bamboo.map(Cc), jwall: b.japan.wall.map(L), jroof: b.japan.roof.map(L), paddy: b.japan.paddy.map(L)
     };
   }
@@ -9988,10 +10616,13 @@ function initView() {
     parasol: (d) => [[geo.parasol, d.s, d.s, d.s, tone.canvas[d.c], 0]],
     ferris: (d) => [[geo.ferrisBase, d.s, d.s, d.s, tone.white, 0]],
     jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]],
-    tower: (d) => [[geo.tower(d.fl, d.v), d.w, d.hh, d.d, tone.wall[d.c], 0], [geo.towerTop[d.v % 2], d.w, d.w, d.d, tone.wall[d.c], d.hh]]
+    tower: (d) => [[geo.tower(d.fl, d.v), d.w, d.hh, d.d, tone.wall[d.c], 0], [geo.towerTop[d.v % 2], d.w, d.w, d.d, tone.wall[d.c], d.hh]],
+    parkedPlane: (d) => { const k = SKY_CRAFT.prop * LIFE.airport.parked; return [[geo.parked[d.c || 0], k, k, k, tone.white, 0]]; },
+    moonTube: (d) => [[geo.moonTube, 1, 1, d.len, tone.white, 0]]   // as long as the gap between the domes it joins
   };
   for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'shed', 'campfire', 'stones', 'hay',
-    'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano']) {
+    'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano', 'hangar', 'terminal', 'controlTower', 'windsock', 'runwayLight', 'runwayEnd',
+    'moonDome', 'moonSolar', 'moonDish', 'moonPad', 'moonLander', 'moonRover', 'moonFlag']) {
     BUILT[kind] = (d) => [[geo[kind], sizeOf(d), sizeOf(d), sizeOf(d), tone.white, 0]];   // (a farm's buildings at their true size)
   }
   let built = null;
@@ -10085,6 +10716,24 @@ function initView() {
       scenery.add(mesh);
     }
     world.add(scenery);
+    hideUnder();
+  }
+  // the plants and rocks where the road's look stands something (a grandstand) are hidden under it, and shown again when
+  // it goes
+  const UNDER = 0.009;                         // how near (in planet radii) to a point it covers
+  function hideUnder() {
+    const pts = (road && road.under) || [], c = Math.cos(UNDER);
+    for (const set of sets) {
+      let any = false;
+      set.items.forEach((it, i) => {
+        const under = pts.some((q) => dot(q, it.d.p) > c);
+        if (under === !!it.under) return;
+        it.under = under; any = true;
+        if (under) set.mesh.setMatrixAt(i, HZ_GONE);
+        else if (!it.gone) set.mesh.setMatrixAt(i, tm.copy(it.m).scale(ts.setScalar(grown.value >= 1 ? 1 : 1e-4)));
+      });
+      if (any) set.mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   /* what turns, glows, flickers and smokes on the buildings */
@@ -10371,29 +11020,63 @@ function initView() {
     // the cities: their streets one sheet of road over the whole grid with an edge down to the grass all round, and on
     // it each block a paved slab with a kerb round it
     const GRID = 0.012;                          // how finely the sheets follow the ground
+    // a sheet laid square on the land by `at` (x ahead, y to the left): [x0, x1] by [y0, y1], `up` over the ground; its
+    // rows of points
+    const sheetOn = (at, x0, x1, y0, y1, up, c) => {
+      const nu = Math.max(1, Math.ceil((x1 - x0) / GRID)), nv = Math.max(1, Math.ceil((y1 - y0) / GRID)), rows = [];
+      for (let i = 0; i <= nu; i++) {
+        const row = [];
+        for (let j = 0; j <= nv; j++) { const p = at(x0 + (x1 - x0) * i / nu, y0 + (y1 - y0) * j / nv), g = groundAt(p); row.push({ p, g, v: vert(p, g + up, c) }); }
+        rows.push(row);
+      }
+      for (let i = 1; i < rows.length; i++) for (let j = 1; j < rows[i].length; j++) quad(rows[i - 1][j].v, rows[i - 1][j - 1].v, rows[i][j].v, rows[i][j - 1].v);
+      return rows;
+    };
+    // round a sheet's edge, a face from its top down to `down` above the ground under it
+    const rim = (rows, up, down, c) => {
+      const edge = [...rows[0], ...rows.slice(1).map((r) => r[r.length - 1]), ...rows[rows.length - 1].slice(0, -1).reverse(), ...rows.slice(1, -1).reverse().map((r) => r[0]), rows[0][0]];
+      strip(edge.map((o) => vert(o.p, o.g + up, c)), edge.map((o) => vert(o.p, o.g + down, c)));
+    };
     for (const cy of data.cities || []) {
       const at = (x, y) => norm(add(cy.c, add(scale(cy.f, x), scale(cy.left, y))));
-      const sheet = (x0, x1, y0, y1, up, c) => {   // [x0, x1] ahead, [y0, y1] to the left; its rows of points
-        const nu = Math.max(1, Math.ceil((x1 - x0) / GRID)), nv = Math.max(1, Math.ceil((y1 - y0) / GRID)), rows = [];
-        for (let i = 0; i <= nu; i++) {
-          const row = [];
-          for (let j = 0; j <= nv; j++) { const p = at(x0 + (x1 - x0) * i / nu, y0 + (y1 - y0) * j / nv), g = groundAt(p); row.push({ p, g, v: vert(p, g + up, c) }); }
-          rows.push(row);
-        }
-        for (let i = 1; i < rows.length; i++) for (let j = 1; j < rows[i].length; j++) quad(rows[i - 1][j].v, rows[i - 1][j - 1].v, rows[i][j].v, rows[i][j - 1].v);
-        return rows;
-      };
-      // round a sheet's edge, a face from its top down to `down` above the ground under it
-      const rim = (rows, up, down, c) => {
-        const edge = [...rows[0], ...rows.slice(1).map((r) => r[r.length - 1]), ...rows[rows.length - 1].slice(0, -1).reverse(), ...rows.slice(1, -1).reverse().map((r) => r[0]), rows[0][0]];
-        strip(edge.map((o) => vert(o.p, o.g + up, c)), edge.map((o) => vert(o.p, o.g + down, c)));
-      };
+      const sheet = (...a) => sheetOn(at, ...a);
       const road = sheet(-cy.X / 2, cy.X / 2, -cy.Y / 2, cy.Y / 2, ST.lift, tone.street);
       rim(road, ST.lift, 0, tone.curb);
       const hb = cy.B / 2;
       for (const [x, y] of cy.blocks) {
         const slab = sheet(x - hb, x + hb, y - hb, y + hb, ST.lift + ST.curb, tone.walk);
         rim(slab, ST.lift + ST.curb, ST.lift, tone.curb);
+      }
+    }
+    // the airports (LIFE.airport): the runway, the taxiway and its links to it, and the apron, sheets side by side over
+    // the land with an edge down to the grass; on them, painted, the runway's edges, its middle line, the bars at each
+    // end and the aiming marks, and the yellow lines the planes taxi along to their stands
+    const AP = LIFE.airport, LINE = 0.0008, PAINT = ST.lift + 0.0005;
+    for (const ap of data.airports || []) {
+      const at = (x, y) => norm(add(ap.c, add(scale(ap.f, x), scale(ap.left, y - ap.mid))));
+      const lay = (x0, x1, y0, y1, c) => rim(sheetOn(at, x0, x1, y0, y1, ST.lift, c), ST.lift, 0, tone.curb);
+      const paint = (x0, x1, y0, y1, c) => sheetOn(at, x0, x1, y0, y1, PAINT, c);
+      const L2 = AP.len / 2, hw = AP.half, ty = AP.taxiAt, t = AP.taxi, ay0 = ty + t, ay1 = ay0 + AP.apron[1], A = AP.apron[0];
+      const tx0 = Math.min(...AP.links) - t, tx1 = Math.max(...AP.links) + t;
+      lay(-L2, L2, -hw, hw, tone.runway);
+      for (const lx of AP.links) lay(lx - t, lx + t, hw, ty - t, tone.street);
+      lay(tx0, tx1, ty - t, ty + t, tone.street);
+      lay(-A, A, ay0, ay1, tone.apron);
+      for (const s of [1, -1]) {
+        paint(-L2 + 0.006, L2 - 0.006, s > 0 ? hw - 0.0042 : -hw + 0.0022, s > 0 ? hw - 0.0022 : -hw + 0.0042, tone.paint);   // the edges
+        for (let k = 0; k < 6; k++) {                                                    // the bars at each end
+          const y = -hw + 0.008 + k * (2 * hw - 0.016) / 5;
+          paint(s * L2 - (s > 0 ? 0.036 : -0.012), s * L2 - (s > 0 ? 0.012 : -0.036), y - 0.0024, y + 0.0024, tone.paint);
+        }
+        const ax = s * (L2 - 0.08);                                                      // the aiming marks
+        for (const sy of [1, -1]) paint(ax - 0.016, ax + 0.016, sy > 0 ? 0.007 : -0.014, sy > 0 ? 0.014 : -0.007, tone.paint);
+      }
+      for (let x = -L2 + 0.055; x + 0.02 <= L2 - 0.055; x += 0.034) paint(x, x + 0.02, -LINE, LINE, tone.paint);   // the middle line
+      paint(tx0 + t, tx1 - t, ty - LINE, ty + LINE, tone.taxiLine);                     // along the taxiway
+      for (const lx of AP.links) paint(lx - LINE, lx + LINE, hw + 0.004, ty - LINE, tone.taxiLine);
+      for (const sx of AP.stands) {                                                     // in to each stand, and its stop bar
+        paint(sx - LINE, sx + LINE, ay0, ay0 + 0.1, tone.taxiLine);
+        paint(sx - 0.012, sx + 0.012, ay0 + 0.1, ay0 + 0.1025, tone.taxiLine);
       }
     }
     if (idx.length) {
@@ -10809,20 +11492,27 @@ function initView() {
   }
   function makeScenery(data) { sceneryJob(data).forEach((step) => step()); }
 
-  function layRoad(data) {                     // the road's own meshes, made again whenever the road changes
+  function layRoad(data) {                     // the road's own meshes, made again whenever the road changes (or its look)
     const dashes = [];
-    for (let i = 10; i < M - 12; i += 12) dashes.push([i, i + 5]);
-    const shapes = { kerb: kerbs(data), lane: strips(data, HW, 0.005, [[0, M]]), dash: strips(data, 0.002, 0.007, dashes), check: checker(data) };
+    if (TRACKS[trackKind].dashes) for (let i = 10; i < M - 12; i += 12) dashes.push([i, i + 5]);
+    const dressed = dressRoad(data);
+    const shapes = { kerb: kerbs(data), lane: strips(data, HW, 0.005, [[0, M]]), dash: strips(data, 0.002, 0.007, dashes), check: checker(data), dress: dressed.dress.g, marks: dressed.marks.g };
     if (!road) {
       road = {
         kerb: shadowed(new T3.Mesh(shapes.kerb, mat.kerb), false, true),
         lane: shadowed(new T3.Mesh(shapes.lane, mat.road), false, true),
         dash: shadowed(new T3.Mesh(shapes.dash, mat.line), false, true),
-        check: shadowed(new T3.Mesh(shapes.check, mat.line), false, true)
+        check: shadowed(new T3.Mesh(shapes.check, mat.line), false, true),
+        dress: shadowed(new T3.Mesh(shapes.dress, mat.kerb), true, true),   // the look's walls, stands and paint (TRACKS)
+        marks: shadowed(new T3.Mesh(shapes.marks, mat.line), false, true)
       };
-      world.add(road.kerb, road.lane, road.dash, road.check);
+      road.dress.frustumCulled = road.marks.frustumCulled = false;
+      world.add(road.kerb, road.lane, road.dash, road.check, road.dress, road.marks);
     } else for (const key in shapes) { drop(road[key].geometry); road[key].geometry = shapes[key]; }
     road.dashes = dashes;
+    road.dressUpto = dressed.dress.upto; road.marksUpto = dressed.marks.upto; road.stands = dressed.stands; road.under = dressed.under;
+    hideUnder();
+    road.dress.visible = road.dressUpto[M] > 0; road.marks.visible = road.marksUpto[M] > 0;
     kerbLights(data);
     if (gate) { basisQuat(data.P[0], data.T[0], gate.quaternion); gate.position.copy(v3(data.P[0])).multiplyScalar(R); }
   }
@@ -10878,6 +11568,13 @@ function initView() {
     const land = shadowed(new T3.Mesh(ground.landG, mat.land), true, true), sea = shadowed(new T3.Mesh(ground.seaG, mat.water), false, true);
     land.frustumCulled = sea.frustumCulled = false;
     g.add(land, sea);
+    // the Moon: no sea, a black sky with the stars out all day, and the Earth where an earth's moon would be
+    space = !!data.lunar;
+    stage.parentElement.classList.toggle('is-space', space);   // the page round it is space too (.frame.is-space)
+    sea.visible = !space;
+    skyU.uSpace.value = space ? 1 : 0;
+    skyU.uNightLow.value.set(space ? MOON.sky[0] : SCENE.skyNight[0]); skyU.uNightHigh.value.set(space ? MOON.sky[1] : SCENE.skyNight[1]);
+    moonBall.material.map = space ? earthMap : moonMap; moonBall.material.needsUpdate = true;
     haloDay.copy(col(b.sky)); halo.material.color.copy(haloDay);
     rimColor.value.copy(col(b.sky)); rimBase.copy(rimColor.value);
     mat.hull.color.copy(col(b.roof[0]));
@@ -10981,6 +11678,7 @@ function initView() {
   }
 
   // How much of the road is laid (0..M samples), and how big each piece of scenery is.
+  let roadU = M;
   function setRoad(u) {
     const segs = Math.floor(clamp(u, 0, M));
     road.kerb.geometry.setDrawRange(0, segs * 6);
@@ -10988,6 +11686,8 @@ function initView() {
     let n = 0;
     for (const [from, to] of road.dashes) { if (from >= segs) break; n += Math.min(to - from, segs - from) * 6; }
     road.dash.geometry.setDrawRange(0, n);
+    road.dress.geometry.setDrawRange(0, road.dressUpto[segs]); road.marks.geometry.setDrawRange(0, road.marksUpto[segs]);
+    roadU = u;
     if (kerbLit) {
       let k = 0;
       while (k < kerbLit.at.length && kerbLit.at[k] < segs) k++;
@@ -11000,7 +11700,7 @@ function initView() {
     const sizeOf = (o) => (k >= 1 ? 1 : Math.max(0.0001, easeOutBack(clamp((k - o * 0.6) / 0.4, 0, 1))));
     for (const set of sets) {
       set.items.forEach((it, i) => {
-        tm.copy(it.m).scale(ts.setScalar(it.gone ? 1e-4 : sizeOf(it.o)));   // gone: broken by a disaster
+        tm.copy(it.m).scale(ts.setScalar(it.gone || it.under ? 1e-4 : sizeOf(it.o)));   // gone: broken by a disaster
         set.mesh.setMatrixAt(i, tm);
       });
       set.mesh.instanceMatrix.needsUpdate = true;
@@ -11068,6 +11768,7 @@ function initView() {
     job = null; queue.length = 0;
     world = buildWorld(data);
     globe.add(world);
+    if (space && wx.kind !== 'clear') { wxSet('clear'); wx.picked = false; }   // (no weather on the Moon)
     poleLocal.set(data.pole[0], data.pole[1], data.pole[2]);
     poseAt(data.P[0], qStart);
     globe.quaternion.copy(qStart);
@@ -11507,7 +12208,7 @@ function initView() {
   let areaT = 0;
   const areaEvery = +DEV.area || AREA.every;                 // for tests, #area=N turns it over every N seconds
   const AREA_ROUND = ['forest', 'japan', 'ocean'];
-  const areaWanted = () => wx.raceArea || AREA_ROUND[Math.floor(areaT / areaEvery) % AREA_ROUND.length];   // or the place you asked for
+  const areaWanted = () => (space ? 'forest' : wx.raceArea || AREA_ROUND[Math.floor(areaT / areaEvery) % AREA_ROUND.length]);   // or the place you asked for (the Moon stays the Moon)
   function remake(dt) {                        // a little of the work each frame, so the race never stutters
     if (!job) {
       if (!queue.length) return;
@@ -11654,7 +12355,7 @@ function initView() {
     let both = null;
     const stays = (d) => (both || (both = new Set(st.decor.concat(st.fields).filter((x) => was.has(x))))).has(d), comes = (d) => (stays(d) ? 3 : 2);
     const next = Object.create(cur);                 // the planet as it will be, for making its things
-    for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'cities', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
+    for (const key of ['st', 'sectors', 'cells', 'decor', 'fields', 'herds', 'ways', 'boats', 'pods', 'cities', 'airports', 'E', 'tun', 'bank', 'hill', 'gorge']) Object.defineProperty(next, key, { get: () => (key === 'st' ? st : st[key]) });
     const m = morph = { flood: true, toOcean, st, goes: (d) => was.has(d) && !stays(d), steps: plan ? plan.steps.slice() : [], old: null, sweep: false, puffs: [], at: 0, pal: SPRAY, secs: OCEAN.secs, cells: [], gm: null };
     m.steps.push(() => {
       markOld(m);
@@ -11727,7 +12428,7 @@ function initView() {
   function morphFrame(dt) {
     if (!morph) {
       morphWait -= dt;
-      if (morphWait <= 0 && cur.decor && !wx.held && !hz.list.length) morphStart();   // not once you chose the place, nor in a disaster
+      if (morphWait <= 0 && cur.decor && !wx.held && !hz.list.length && !space) morphStart();   // not once you chose the place, nor in a disaster
       return;
     }
     const m = morph;
@@ -11800,7 +12501,7 @@ function initView() {
   const sunL = new T3.Vector3(), sunW = new T3.Vector3(), moonL = new T3.Vector3(), moonW = new T3.Vector3(), skyP = new T3.Vector3();
   const camD = new T3.Vector3(), focusW = new T3.Vector3(0, Math.sin(EL), Math.cos(EL));
   const skyN = new T3.Vector3(), skyE = new T3.Vector3(), skyK = new T3.Vector3(), skyF = new T3.Vector3(), skyQ = new T3.Quaternion();
-  const sunC = col(SCENE.sunLight), duskC = col(SCENE.dusk), rimBase = new T3.Color(), haloDay = new T3.Color(), haloNight = col(SCENE.haloNight);
+  const sunC = col(SCENE.sunLight), duskC = col(SCENE.dusk), rimBase = new T3.Color(), haloDay = new T3.Color(), haloNight = col(SCENE.haloNight), haloSpace = col(SCENE.haloSpace);
   function skyOf(data) {                       // a planet's own sky: its first hour, how its sun and moon lean
     const s = data.sky;
     Object.assign(heav, { hour: s.hour, ps: s.moonPhase, lean: s.tilt, skew: 0.5 * Math.sin(s.toward), moonLean: -0.6 * s.moonTilt });
@@ -11837,7 +12538,7 @@ function initView() {
     // After dark there, the page goes the night's colours and the glow round the planet turns a night blue with it
     // (the same band of the sun's height as the sky's own shader uses)
     const night = 1 - smooth(-0.22, 0.12, high);
-    halo.material.color.copy(haloDay).lerp(haloNight, onNight(night));
+    halo.material.color.copy(haloDay).lerp(space ? haloSpace : haloNight, onNight(space ? 1 : night));   // (the Moon's sky is always black, and no air glows round it)
     hemi.intensity = hemiDay * (1 - AFTER_DARK.dim * night);
     sun.color.copy(duskC).lerp(sunC, smooth(-0.02, 0.35, high));
     rimColor.value.copy(rimBase).multiplyScalar(0.3 + 0.7 * smooth(-0.2, 0.12, high));
@@ -11873,7 +12574,7 @@ function initView() {
     };
     sunDisc.material.opacity = smooth(-SKY.fade, SKY.fade, place(sunDisc, sunW, heav.hour, SKY.sun * W / SUN_DISC));
     sunDisc.quaternion.copy(camera.quaternion);
-    const moonShown = smooth(-SKY.fade, SKY.fade, place(moonBall, moonW, heav.hour + 12 + 3 * Math.sin(heav.ps), SKY.moon * W / 2));
+    const moonShown = smooth(-SKY.fade, SKY.fade, place(moonBall, moonW, heav.hour + 12 + 3 * Math.sin(heav.ps), SKY.moon * W / 2 * (space ? 1.8 : 1)));
     moonBall.material.opacity = moonShown;
     moonBall.visible = moonShown > 0.002; sunDisc.visible = sunDisc.material.opacity > 0.002;
     moonBall.material.transparent = moonShown < 0.999;
@@ -13093,7 +13794,7 @@ function initView() {
     for (const set of sets) {
       let any = false;
       set.items.forEach((it, i) => {
-        if (it.gone || dot(it.d.p, p) < c) return;
+        if (it.gone || it.under || dot(it.d.p, p) < c) return;
         it.gone = true; any = true;
         set.mesh.setMatrixAt(i, HZ_GONE);
         hz.regrow.push({ set, i, it, t: 0 });
@@ -13667,7 +14368,7 @@ function initView() {
     for (const d of cur.decor) if (BUILT[d.type]) built.push([d.p, d.rad || 0.01]);
     for (const w of cur.ways) for (const p of w.pts) built.push([p, w.w + w.walk]);
     for (const f of cur.fields) built.push([f.p, Math.hypot(f.a, f.b)]);
-    for (const cy of cur.cities || []) for (const p of cy.cover) built.push([p, cy.cr]);
+    for (const cy of (cur.cities || []).concat(cur.airports || [])) for (const p of cy.cover) built.push([p, cy.cr]);
     const dryFoot = (p) => { const t = hzPerp(p), b = cross(p, t); return [0, 1, 2, 3].every((k) => !hzWet(norm(add(p, scale(k % 2 ? b : t, (k < 2 ? 1 : -1) * need * 0.5))))); };
     let best = null;
     for (const reach of [H.away[1], H.away[1] * 1.7]) {
@@ -13738,6 +14439,7 @@ function initView() {
   const HZ_MAKE = { meteors: hzMeteors, tornado: hzTornado, volcano: hzVolcano, fire: hzFire, tire: hzTire };
   function hzStart(kind, power = 1) {
     if (!HZ_MAKE[kind] || !cur || !ground) return false;
+    if (space && kind !== 'tire' && !HZ_TIMELINE.moon.includes(kind)) return false;   // on the Moon no fire, volcano or wind
     if (kind === 'fire') hz.list = hz.list.filter((o) => { if (o.kind !== 'fire') return true; hzEnd(o); return false; });   // one fire at a time: a new one takes over
     while (hz.list.length >= HAZARD.most) hzEnd(hz.list.shift());
     const h = { kind, power: clamp(power, 0.5, 1.8), t: 0, life: HAZARD[kind].secs * (kind === 'tire' ? 1 : 0.75 + 0.25 * clamp(power, 0.5, 1.8)) };
@@ -13819,7 +14521,7 @@ function initView() {
   scene.add(flashLight);
   function wxSet(kind, power = 1) {
     const k = WEATHER.kinds[kind];
-    if (!k) return false;
+    if (!k || (space && kind !== 'clear')) return false;   // the Moon has no air: no weather
     const p = clamp(power, 0.5, 1.6);
     wx.kind = kind; wx.power = p;
     wx.want = Object.assign({}, k, { rain: k.rain * p, snow: k.snow * p, fog: k.fog * (0.7 + 0.3 * p) });
@@ -14021,7 +14723,7 @@ function initView() {
   // the place: in a race, the country the AI grows next (a road you drew keeps its own till the race is over); on the
   // first screen, the sea comes in or goes back, or the country turns, as it does by itself (which it then no longer does)
   function wxPlace(kind) {
-    if (!['forest', 'japan', 'ocean'].includes(kind) || !cur) return 'busy';
+    if (!['forest', 'japan', 'ocean'].includes(kind) || !cur || space) return 'busy';
     if (mode === 'race' || !(bareShow || build || !cur.decor)) wx.heldPlace = kind;
     if (mode === 'race') {
       wx.held = true;
@@ -14163,7 +14865,7 @@ function initView() {
     if (mode === 'race' && (rs.phase !== 'go' || rs.paused)) return;
     if ((hzNext -= dt) > 0) return;
     if (!hzBag.length) {
-      hzBag = HZ_TIMELINE.kinds.slice().sort(() => Math.random() - 0.5);
+      hzBag = (space ? HZ_TIMELINE.moon : HZ_TIMELINE.kinds).slice().sort(() => Math.random() - 0.5);
       if (hzBag[0] === hzLast) hzBag.push(hzBag.shift());
     }
     hzLast = hzBag.shift();
@@ -14179,7 +14881,7 @@ function initView() {
       const k = (e.t - HZ_TIMELINE.regrow) / HZ_TIMELINE.grow;
       if (k <= 0) continue;
       if (e.set) {
-        if (!sets.includes(e.set)) { e.done = true; continue; }
+        if (!sets.includes(e.set) || e.it.under) { e.done = true; e.it.gone = false; continue; }
         tm.copy(e.it.m).scale(ts.setScalar(Math.max(1e-4, easeOutBack(clamp(k, 0, 1)))));
         e.set.mesh.setMatrixAt(e.i, tm); e.set.mesh.instanceMatrix.needsUpdate = true;
         if (k >= 1) { e.it.gone = false; e.done = true; }
@@ -14302,6 +15004,7 @@ function initView() {
     hazard(kind, power) { return hzStart(kind, power); },   // a disaster (HAZARD), near your car: they come on their own timeline; this is for tests
     weather(kind, power) { const ok = wxSet(kind, power); if (ok) wx.picked = true; return ok; },   // the idea box: the weather (WEATHER), the hour on the planet's clock where you look, the place
     weatherFree() { wx.picked = false; return wxSet('clear'); },   // the weather let go: clear skies
+    space() { return space; },                   // the planet shown is the Moon
     hour(h) { return wxHour(h); },
     hourFree() { return wxHourFree(); },                      // the hour let go: the day goes on
     place(kind) { return wxPlace(kind); },
@@ -14312,6 +15015,13 @@ function initView() {
     nitro() { return { on: nitro.left > 0, k: +nitro.k.toFixed(2), t: +nitro.t.toFixed(1), now: +tune.now.toFixed(3), flames: nitroFx.visible }; },   // for tests
     nitroNow() { if (tune.nitro) nitro.t = tune.nitro.every; },   // for tests: the next burst now
     setFinish(l) { look = l; setModel(l && l.kind ? l.kind : 'rotary'); dressPlayer(); },   // the car the dice gave you: { kind, hex, rough, metal, glow }, or none
+    setTrack(k) {                              // the road's look (TRACKS), by the car you drive: laid again at once
+      k = TRACKS[k] ? k : 'road';
+      if (k === trackKind) return;
+      trackKind = k;
+      if (cur && road) { layRoad(cur); setRoad(roadU); }
+    },
+    track() { return { kind: trackKind, dress: road ? road.dressUpto[M] : 0, marks: road ? road.marksUpto[M] : 0, stands: road ? road.stands.slice() : [] }; },   // for tests
     model() { return { kind: playerCar.userData.kind, exhaust: playerCar.userData.exhaust, wheels: playerCar.userData.made.length - 1 }; },   // for tests
     lapShare() { return !cur || !car.me ? 0 : reduceMotion.matches ? clamp(car.rest || 0, 0, 1) : clamp((car.me.dist - car.paidAt) / cur.L, 0, 1); },   // how far round its lap your car is
     air() { return movers.filter((m) => m.plane).map((m) => { const p = v3(m.plane.at).applyQuaternion(m.obj.quaternion); return { kind: m.plane.kind, speed: m.plane.speed, alt: m.plane.alt, at: [p.x, p.y, p.z], t: seaTime.value }; }); },   // where the planes are now, and the world's clock, for tests
@@ -14478,12 +15188,15 @@ SHEETS.newPlanet = {
   title: 'New planet',
   build() {
     const frag = document.createDocumentFragment();
-    frag.append(make('p', 'sheet-note', 'Draw the track yourself, or let the AI make the whole planet.'),
-      sheetActions('Draw my track', () => { closeSheet(true); newPlanet(true); }, 'Or', [['Let the AI make it', () => { closeSheet(true); newPlanet(false); }]]));
+    frag.append(make('p', 'sheet-note', 'Draw the track yourself, let the AI make the whole planet, or race on the Moon.'),
+      sheetActions('Draw my track', () => { closeSheet(true); newPlanet(true); }, 'Or', [['Let the AI make it', () => { closeSheet(true); newPlanet(false); }],
+        [planet.lunar ? 'Another Moon' : 'Go to the Moon', () => { closeSheet(true); newPlanet(false, true); }]]));
     return frag;
   }
 };
-function newPlanet(mine) {
+function newPlanet(mine, moon = false) {
+  planetWorld = moon ? 'moon' : 'earth';
+  store.set('world', planetWorld);
   let next = seed;
   while (next === seed) next = 1000 + Math.floor(Math.random() * 9000);
   seed = next;
@@ -14495,9 +15208,10 @@ function newPlanet(mine) {
   roadless = mine && !!view;
   store.set('bare', roadless);
   drawMode(false);
-  planet = genPlanet(seed);
+  planet = genPlanet(seed, null, 'drift', planetWorld);
   blip(440, 0.09);
   if (roadless) barePlanet();
+  else if (moon) buildPlanet('AI is building a road on the Moon.', 'Moon ' + planet.name + ' is ready.');
   else buildPlanet('AI is building a new planet.', 'New planet ' + planet.name + ' is ready.');
 }
 // The AI is at work: the planet's buttons wait (Race explains), and `building` says so.
@@ -14507,7 +15221,7 @@ function busy(on) {
 }
 // A new planet's land, popped in bare for you to draw your track on.
 function barePlanet() {
-  const ready = () => { renderInfo(); drawMode(true); live.textContent = 'New planet ' + planet.name + ' is ready. Draw your race track on it.'; };
+  const ready = () => { renderInfo(); drawMode(true); live.textContent = (planet.lunar ? 'Moon ' : 'New planet ') + planet.name + ' is ready. Draw your race track on it.'; };
   if (reduceMotion.matches) { view.bareNow(planet); ready(); return; }
   busy(true);
   renderInfo();
@@ -15117,7 +15831,7 @@ function runIdea(r, lead, from) {
   if (view && r.weather && view.weather(r.weather.id, set.power)) set.weather = r.weather;
   if (view && r.time) { view.hour(r.time.at); set.time = r.time; }
   if (view && r.place) { const how = view.place(r.place.id); if (how !== 'busy') { set.place = r.place; later = how === 'later'; } }
-  if (!set.weather && !set.time && !set.place) { ideaSaid('The planet is busy. Try again in a moment.'); return; }
+  if (!set.weather && !set.time && !set.place) { ideaSaid(view && view.space() ? 'The Moon has no air or sea: no weather, and it stays the Moon. Try a time of day.' : 'The planet is busy. Try again in a moment.'); return; }
   const said = sayIdea(set);
   syncIdeas();
   let when = '';

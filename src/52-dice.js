@@ -193,6 +193,7 @@ function wearDice() {
     const c = carNow(), stock = c === DICE.starter, own = !stock && store.get('paintOn', null) === c.id;
     view.setFinish(stock ? null : Object.assign({ kind: c.id, hex: own ? null : c.hex }, DICE.finish[tierOf(c.n)]));   // its own model
     view.tune(tuneOf());
+    view.setTrack(TRACK_OF[c.id] || 'road');   // the road dresses for it: a drift course, a GT or a Grand Prix circuit, or a country road
     $('#setPaintNote').textContent = stock ? DICE.starter.name + '.' : c.name + (own ? ', in your paint.' : ', in its own colour.');   // the settings say which car, and whose colour
   }
   showMoney();

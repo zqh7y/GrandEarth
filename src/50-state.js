@@ -12,19 +12,21 @@ let drawing = (() => { const d = store.get('drawn', null); return Array.isArray(
 // The planet, with the road you drew when it makes one; else (and if a drawing ever fails to build) the AI's own.
 // How the AI was told to read it (one of LOOKS), picked by you.
 let look = (() => { const l = store.get('look', 'drift'); return TIDY[l] ? l : 'drift'; })();
+// Which world the planet is: an earth, or the Moon (MOON). Kept with the planet.
+let planetWorld = store.get('world', 'earth') === 'moon' ? 'moon' : 'earth';
 function planetOf(s, d) {
-  if (d) try { const p = genPlanet(s, d, look); if (p.drawn) return p; } catch (e) { if ('debug' in DEV) console.error(e); }
+  if (d) try { const p = genPlanet(s, d, look, planetWorld); if (p.drawn) return p; } catch (e) { if ('debug' in DEV) console.error(e); }
   drawing = null;
   store.set('drawn', null);
-  return genPlanet(s);
+  return genPlanet(s, null, 'drift', planetWorld);
 }
 let planet = planetOf(seed, drawing);
 // No road yet: the planet's land alone, waiting for you to draw a track on it. So it starts, the first time.
 let roadless = !drawing && store.get('bare', true) !== false;
 let building = false, hintDone = false, statusMode = 'hint';
 const records = (() => { const r = store.get('runs', {}); return r && typeof r === 'object' && !Array.isArray(r) ? r : {}; })();
-// Runs are kept per planet, and per road drawn on it.
-const runKey = (p) => (p.drawn && drawing ? p.seed + '-' + drawing.reduce((h, [x, y]) => (Math.imul(h, 31) + Math.round(x * 1e3) * 7 + Math.round(y * 1e3)) | 0, 7).toString(36) + (look === 'drift' ? '' : '-' + look) : String(p.seed));
+// Runs are kept per planet, and per road drawn on it (the Moons' apart from the earths').
+const runKey = (p) => (p.lunar ? 'moon-' : '') + (p.drawn && drawing ? p.seed + '-' + drawing.reduce((h, [x, y]) => (Math.imul(h, 31) + Math.round(x * 1e3) * 7 + Math.round(y * 1e3)) | 0, 7).toString(36) + (look === 'drift' ? '' : '-' + look) : String(p.seed));
 const recordOf = (s) => { const r = records[s]; return r && r.km > 0 && r.gates >= 0 && PLACES[r.place - 1] ? r : null; };   // your best run on a planet, if you have run there
 const bestRunOf = (p) => { const r = recordOf(runKey(p)); return r && r.km > p.parKm ? r.km : p.parKm; };   // yours, or the fastest AI's par
 
@@ -276,7 +278,7 @@ const CLOSE_HINT = 'Drag to look around';
 let closeView = false;
 let drawingOn = false;           // the pencil is on: a finger draws a road on the top half
 const DRAW_HINT = 'Draw a loop', FIRST_HINT = 'Draw your race track', PENCIL_HINT = 'Tap the pencil to draw your track';
-const kindOf = (p) => (roadless ? 'No road yet' : p.drawn ? 'Your road' : 'AI-made planet');
+const kindOf = (p) => (p.lunar ? (roadless ? 'Moon · no road yet' : p.drawn ? 'Your road on the Moon' : 'The Moon') : roadless ? 'No road yet' : p.drawn ? 'Your road' : 'AI-made planet');
 function restStatus() {
   if (drawingOn) setStatus('draw', roadless ? FIRST_HINT : DRAW_HINT, '');
   else if (roadless) setStatus('draw', PENCIL_HINT, '');
@@ -351,7 +353,7 @@ function buildHooks(data) {
       busy(false);
       renderInfo();
       restStatus();
-      live.textContent = data.drawn ? 'Your road round ' + data.name + ' is ready.' : 'New planet ' + data.name + ' is ready.';
+      live.textContent = data.drawn ? 'Your road round ' + data.name + ' is ready.' : (data.lunar ? 'Moon ' : 'New planet ') + data.name + ' is ready.';
       tone(660, 0.09, 0.05);
       setTimeout(() => tone(990, 0.16, 0.05), 110);
     }

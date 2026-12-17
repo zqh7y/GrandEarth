@@ -91,7 +91,7 @@ const HAZARD = {
 // The disasters' own timeline: the first `first` seconds after a quiet planet shows, then one of `kinds` (each in turn,
 // shuffled) every `gap` seconds once the last has gone; never while the planet is changing or you draw. What they broke
 // grows back `regrow` seconds after, over `grow` seconds.
-const HZ_TIMELINE = { first: 40, gap: [70, 130], kinds: ['volcano', 'fire', 'tornado'], regrow: 45, grow: 2.5 };
+const HZ_TIMELINE = { first: 40, gap: [70, 130], kinds: ['volcano', 'fire', 'tornado'], moon: ['meteors'], regrow: 45, grow: 2.5 };   // (on the Moon, meteors only)
 // The weather, set from the idea box. Each kind: cloud `cover` (0 to 1, the shadows on the land), `rain` and `snow` (how many of
 // the drops), `fog`, lightning (`bolts`) and how far the light `dim`s; the planet eases to it over about `ease` seconds.
 // Rain and snow are drops fixed to the planet, so they turn with it when you spin it: `all` of them over the whole
@@ -345,6 +345,29 @@ const DICE = {
   old: { tuned: 'eng_i6', sport: 'eng_v6', race: 'eng_v8', rocket: 'eng_v12', turbo: 'tb_single', twin: 'tb_twin', street: 'ty_sport', grippy: 'ty_semi', slicks: 'ty_hard', hot: 'ty_medium', magnet: 'ty_soft', spark: 'n2_small', nitro: 'n2_big', big: 'n2_twin', plasma: 'n2_port', hyper: 'n2_port' },
   packs: [{ luck: 3, rolls: 10, cost: 600 }, { luck: 10, rolls: 10, cost: 5000 }, { luck: 50, rolls: 5, cost: 40000 }]
 };
+// The road dresses for the car you drive (TRACK_OF, by the car's id; any other car drives a country road), the same road
+// in the same place. Each look: `dashes`, the middle line (a country road's); `edge`, a white line along each edge; the
+// kerbs, `kerb` along the road and `stripe` in the bends (taking turns every `every` samples, where the bend is at least
+// `bend`; none: plain). Outside each bend, `bands` painted on the ground from the kerb out ([from, to] past its edge, in
+// planet radii; their colours taking turns every `every` samples), a `wall` behind them (`at` past the kerb, `high`
+// scene units: concrete under bright banners, a steel rail on posts, or a wall of tyres), and on the inside of the
+// tightest bends a stack of tyres (`stack`). `stands`: grandstands by the start; `grid`: the start grid's boxes. Where
+// anything stands in its way (a house, a lane, a lamp), or the land beside the road is not at its height (a bridge, a
+// tunnel, a cutting), a piece is left out.
+const TRACKS = {
+  road: { name: 'Country road', dashes: true, kerb: '#f4f1ea', stripe: ['#e5483a', '#f4f1ea'], every: 4, bend: 2.2 },
+  drift: { name: 'Drift course', edge: true, kerb: '#c9ccd2', stripe: ['#3a3e46', '#c9ccd2'], every: 2, bend: 1.8,
+    bands: [{ from: 0, to: 0.008, colours: ['#e5483a', '#ffffff'], every: 2 }],                         // the clipping zones
+    wall: { kind: 'banner', at: 0.009, high: 0.014, colours: ['#7a5cff', '#14b8c4', '#ffd23f', '#ff5c8a', '#00a86b'], every: 6 },
+    stack: 2.6 },
+  gt: { name: 'GT circuit', edge: true, kerb: '#f4f1ea', stripe: ['#e5483a', '#f4f1ea'], every: 3, bend: 1.6,
+    bands: [{ from: 0, to: 0.009, colours: ['#cfcabd', '#c4beb0'], every: 5 }],                         // the gravel traps
+    wall: { kind: 'rail', at: 0.011, high: 0.008 }, stands: 1, grid: true },
+  f1: { name: 'Grand Prix circuit', edge: true, kerb: '#f4f1ea', stripe: ['#e5483a', '#f4f1ea'], every: 3, bend: 1.4,
+    bands: [{ from: 0, to: 0.0025, colours: ['#2fa14a', '#ffffff'], every: 3 }, { from: 0.0025, to: 0.01, colours: ['#2f6fd6', '#e5483a'], every: 8 }],   // a green kerb, then run-off painted in stripes
+    wall: { kind: 'tyres', at: 0.012, high: 0.008, colours: ['#2f6fd6', '#ffffff'], every: 2 }, stands: 2, grid: true }
+};
+const TRACK_OF = { drift: 'drift', track: 'gt', gtracer: 'gt', aero: 'gt', lemans: 'gt', junior: 'f1', classicf1: 'f1', retrof1: 'f1', concept: 'f1', formula: 'f1' };
 // The sky: how many seconds the daylight lasts (from 6 to 18 on the clock of the place in view) and how many the night,
 // and the seconds in the moon's month. The sun and the moon
 // are the backdrop, on an arc across the top of the stage: their size as a share of the stage's width (the sun's disc,
@@ -434,6 +457,14 @@ const LIFE = {
   // lot a building fills; how often a lot out toward the edge is a little park.
   city: { sizes: [[4, 4], [4, 8], [8, 8], [8, 12], [16, 12]], odds: [3, 3, 2, 1.5, 1], n: [0.5, 0.8], lot: 0.018, walk: 0.004, street: 0.012,
     floors: [2, 5, 14], floor: 0.011, fill: [0.74, 0.9], park: 0.12 },
+  // an airport, at most one on a planet, laid out square on wide level land (planet radii, x along the runway, y across
+  // it toward the buildings): the runway's length and half its width, the taxiway's half width and how far out its
+  // middle runs, its links to the runway (x), the apron's half length and depth, the planes parked on it (x, and how
+  // big they are drawn against the planes that fly, so they suit the little airfield), and the buildings along its back: the hangar, the terminal and the tower (x, how far behind the apron, and the room each
+  // takes); how finely its ground is checked and held, and how much it may rise or fall along the runway
+  airport: { len: 0.36, half: 0.038, taxi: 0.012, taxiAt: 0.075, links: [-0.15, 0.15], apron: [0.17, 0.13], stands: [-0.11, 0, 0.11], parked: 0.62,
+    hangar: [-0.11, 0.055, 0.075], terminal: [0.03, 0.033, 0.085], tower: [0.15, 0.028, 0.02], sock: [0.12, -0.055],
+    step: 0.03, cover: 0.022, level: 0.04, looks: 300, room: 0.16, tries: 24, turns: 8, lane: 110 },
   // a farm's fields (half their length and width, and the track between them), the rows of crops in one
   field: { lift: 0.0013, rows: 12, a: [7 * METRE_PR, 11 * METRE_PR], b: [5 * METRE_PR, 7.5 * METRE_PR], gap: 2 * METRE_PR },
   herd: {               // how many in a herd, how far they roam from home, how fast they walk and run
@@ -527,7 +558,11 @@ const SCENE = {
   croc: '#5f7f4a', crocBelly: '#c9c28e', dolphin: '#8fa3b5', dolphinBelly: '#eef3f7',
   skin: ['#f3c9a8', '#d59a70', '#8f5d3e'], cloth: ['#49a9ee', '#ff6b4a', '#ffd23f', '#00a86b', '#3a3e46', '#ffffff', '#b79cf0'],
   motorBoat: '#ffffff', plane: '#ffffff', planeStripe: '#ef4b3c',
-  base: '#ffffff', builder: '#ffffff', halo: '255,255,255', haloNight: '#3d5fb8',
+  // the airport: its runway and taxiways, the apron's concrete, the lines painted on them
+  runway: '#43474f', apron: '#d5d3cd', taxiLine: '#ffc928', runwayEnd: '#3ddc84',
+  // the Moon's base: solar panels, the lander's gold foil, a rover's tyres; the Earth in the Moon's sky, its sea and land
+  solar: '#23386b', foil: '#e8b54a', earthSea: '#2f6fd0', earthLand: '#5fae55', moonPath: '#cfceca', moonCurb: '#8e8d88',
+  base: '#ffffff', builder: '#ffffff', halo: '255,255,255', haloNight: '#3d5fb8', haloSpace: '#1c1f27',
   smoke: '#ffffff', spark: ['#ffd23f', '#ffffff', '#ff8a3a'],
   // Japan's paint: shrine vermilion, dark tile and wood, a castle's gold, the koi
   vermilion: '#e5482f', tile: '#3a404a', darkWood: '#5a3b2c', gold: '#f2c14e', koi: ['#ff7a2f', '#ffffff']
@@ -540,6 +575,27 @@ const BIOMES = [
     japan: { land: ['#9fd468', '#f5d0cf'], blossom: ['#ffc3d5', '#ffaccb', '#ffdbe7'], bamboo: ['#78bd4a', '#94cf5c', '#5fa63f'],
       wall: ['#f7f1e3', '#efe3cb', '#f3ead8'], roof: ['#3b414c', '#4a515d', '#2e333b'], paddy: ['#8fd47c', '#a6dd86', '#7dc8a0'], mountain: '#7f8db0' } }
 ];
+// The Moon, a world of its own (genPlanet's `world` 'moon'): grey dust and rock, no sea, no air and no life. Where an
+// earth would have sea it has flat dark plains; its land stands `lift` higher than an earth's, and craters are pressed
+// into it (`craters` of them, `rad` radians across, a bowl down to `deep` at the middle with a rim round it). A black sky
+// with the stars out by day, and the Earth in it. Its base (`camp`, planet radii, x along its length, y to the front):
+// white domes joined by tubes, solar panels behind, a radio dish, a landing pad with a lander, a rover by the door.
+// The Moon is not one of BIOMES: an earth draws its biome from those, and stays as it was.
+const MOON = {
+  lift: 0.012, craters: [18, 28], rad: [0.03, 0.15], deep: 0.022, bright: 0.06,   // (bright: how much paler a rim shows)
+  sky: ['#04050a', '#0b0e18'],                    // the sky round the car (horizon, overhead); the page round it is .frame.is-space's
+  camp: {
+    domes: [[0, 0, 1], [-0.085, -0.02, 0.62], [0.085, -0.02, 0.62]], dome: 0.035,   // x, y, size; the big dome's radius
+    solar: [[-0.075, -0.085], [-0.025, -0.085], [0.025, -0.085], [0.075, -0.085]], dish: [0.15, -0.03], pad: [-0.16, 0.03], rover: [0.045, 0.07], flag: [-0.04, 0.06],
+    span: [-0.21, 0.19, -0.11, 0.09], step: 0.03, cover: 0.022, level: 0.022, looks: 120, turns: 8, lane: 90
+  },
+  rocks: 0.16                                    // of the places looked at, how many get a boulder
+};
+const MOON_BIOME = Object.assign({}, BIOMES[0], {
+  id: 'moon', land: ['#b4b3ae', '#a09f9a'], sand: '#7f7e7a', rock: '#cac9c4', snow: '#e6e5e0', sky: '#5d6270', deep: '#3a3c42', water: '#6b6e75',
+  dust: ['#dddcd7', '#a3a29d', '#ffffff'],
+  japan: Object.assign({}, BIOMES[0].japan, { land: ['#b9b8b3', '#a3a29d'] })
+});
 const PAINTS = [
   { id: 'vermilion', name: 'Vermilion', hex: '#ff4a1c' },
   { id: 'cobalt', name: 'Cobalt', hex: '#2348ff', night: '#7d93ff' },
