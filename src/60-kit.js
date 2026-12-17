@@ -971,6 +971,177 @@ function initView() {
       own(box(0.026, 0.0006, 0.0008, 0.013, 0.0495, 0), C.steel, 0.9, 1),
       own(box(0.026, 0.015, 0.0007, 0.013, 0.0415, 0), C.canvas[2], 0.95, 1.05), own(roundBall(0.0036, 1, 0.013, 0.0415, 0.0006, 1, 1, 0.3), C.carDark, 1, 1)
     ]),
+    // the rest of the Moon's sites, in scene units, facing their front (+z). At the base: a dome half printed out of
+    // regolith in rings, the printer's gantry over it and a robot arm beside; the rovers' garage, two bays under solar
+    // panels, a charger at each with a green light.
+    moonPrint: join([
+      ...[0, 1, 2, 3, 4, 5].map((k) => { const y0 = k * 0.0085, r0 = Math.sqrt(0.07 * 0.07 - y0 * y0), r1 = Math.sqrt(0.07 * 0.07 - (y0 + 0.0085) * (y0 + 0.0085));
+        return own(new T3.CylinderGeometry(r1, r0, 0.0085, 22, 1, k > 0 && k < 5, 0, k === 5 ? TAU * 0.6 : TAU).translate(0, y0 + 0.00425, 0), C.regolith, 0.78 + k * 0.03, 1.02); }),
+      own(cyl(0.0735, 0.076, 0.006, 22), C.steel, 0.85, 1),
+      ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => own(box(0.004, 0.09, 0.004, a * 0.082, 0.045, b * 0.082), C.canvas[2], 0.85, 1.05)),
+      ...[-1, 1].map((a) => own(box(0.168, 0.004, 0.005, 0, 0.09, a * 0.082), C.canvas[2], 0.85, 1.05)),
+      own(box(0.006, 0.005, 0.168, 0.02, 0.087, 0), C.canvas[2], 0.85, 1.05), own(box(0.012, 0.012, 0.012, 0.02, 0.078, 0.03), C.steel, 0.85, 1),
+      own(cyl(0.0015, 0.001, 0.02, 5, 0.02, 0.052, 0.03), C.carDark, 1, 1), lights(own(roundBall(0.002, 0, 0.02, 0.05, 0.03), C.fire, 1, 1)),
+      own(cyl(0.008, 0.009, 0.008, 8, 0.07, 0, 0.07), C.steel, 0.85, 1),
+      own(box(0.004, 0.045, 0.004).translate(0, 0.0225, 0).rotateX(-0.5).translate(0.07, 0.008, 0.07), C.base, 0.85, 1.05),
+      own(box(0.004, 0.035, 0.004).translate(0, 0.0175, 0).rotateX(-2.1).translate(0.07, 0.047, 0.05), C.base, 0.85, 1.05)
+    ]),
+    moonGarage: join([
+      own(box(0.12, 0.05, 0.07, 0, 0.025, -0.004), C.base, 0.8, 1.04),
+      ...[-0.03, 0.03].map((x) => own(box(0.046, 0.034, 0.002, x, 0.018, 0.0315), C.carDark, 1, 1)),
+      ...[-0.03, 0.03].map((x) => lights(own(box(0.03, 0.003, 0.002, x, 0.039, 0.0315), C.lamp, 1, 1))),
+      own(box(0.124, 0.004, 0.074, 0, 0.052, -0.004), C.steel, 0.85, 1),
+      ...[-0.03, 0.03].map((x) => own(box(0.054, 0.0015, 0.06, x, 0.0545, -0.004).rotateX(-0.12), C.solar, 0.9, 1.25)),
+      ...[-0.058, 0.002, 0.058].map((x) => own(box(0.005, 0.016, 0.005, x, 0.008, 0.05), C.steel, 0.85, 1)),
+      ...[-0.058, 0.002, 0.058].map((x) => lights(own(roundBall(0.0022, 0, x, 0.0175, 0.0525), C.runwayEnd, 1, 1)))
+    ]),
+    // the monorail: a station at each end (a platform beside the beam under a canopy, a buffer at the beam's end), a
+    // pylon one high (drawn as tall as it stands) with the saddle on top, the beam one long along z, and the train
+    moonStation: join([                                         // (drawn from the beam's height: the deck runs back along it)
+      own(box(0.026, 0.006, 0.1, 0.021, 0.001, -0.05), C.stone, 0.8, 1), own(box(0.028, 0.0015, 0.102, 0.021, 0.0045, -0.05), C.metal, 0.9, 1),
+      own(box(0.0016, 0.0016, 0.1, 0.0086, 0.0055, -0.05), C.stripe, 0.9, 1.05),
+      ...[-0.09, -0.01].map((z) => own(box(0.003, 0.05, 0.003, 0.032, 0.03, z), C.steel, 0.85, 1)),
+      own(box(0.044, 0.003, 0.11, 0.016, 0.056, -0.05), C.base, 0.85, 1.05), lights(own(box(0.004, 0.002, 0.08, 0.02, 0.054, -0.05), C.lamp, 1, 1)),
+      own(box(0.013, 0.016, 0.005, 0, 0.012, 0.004), C.stripe, 0.9, 1.05), lights(own(roundBall(0.0022, 0, 0, 0.022, 0.006), C.tail, 1, 1))
+    ]),
+    stationLeg: join([                                          // (one high: the lift tower and the posts under the deck)
+      own(box(0.014, 1, 0.014, 0.043, 0.5, -0.05), C.base, 0.8, 1.04), lights(own(box(0.004, 1, 0.0015, 0.043, 0.5, -0.0425).scale(1, 0.9, 1), C.window, 1, 1)),
+      ...[-0.09, -0.01].map((z) => own(box(0.005, 1, 0.005, 0.021, 0.5, z), C.steel, 0.85, 1))
+    ]),
+    railPylon: join([own(box(0.007, 1, 0.007, 0, 0.5, 0), C.base, 0.8, 1), own(box(0.011, 1, 0.011, 0, 0.5, 0).scale(1, 0.03, 1), C.steel, 0.85, 1)]),
+    railSaddle: join([own(box(0.014, 0.004, 0.012, 0, -0.002, 0), C.steel, 0.85, 1)]),
+    railBeam: join([own(box(0.009, 0.006, 1, 0, 0.003, 0), C.base, 0.85, 1.04), own(box(0.0094, 0.0012, 1, 0, 0.0015, 0), C.steel, 0.9, 1)]),
+    moonTrain: join([
+      ...[-0.023, 0.023].flatMap((z, k) => [
+        own(box(0.014, 0.012, 0.04, 0, 0.012, z), C.base, 0.82, 1.05),
+        own(box(0.0144, 0.0025, 0.0404, 0, 0.0085, z), C.stripe, 0.9, 1.05),
+        lights(own(box(0.0146, 0.004, 0.032, 0, 0.0145, z), C.window, 1, 1)),
+        own(box(0.01, 0.006, 0.036, 0, 0.004, z), C.steel, 0.85, 1)
+      ]),
+      own(roundBall(0.007, 1, 0, 0.012, 0.043, 1, 0.85, 0.7), C.base, 0.82, 1.05), own(roundBall(0.007, 1, 0, 0.012, -0.043, 1, 0.85, 0.7), C.base, 0.82, 1.05),
+      lights(own(box(0.008, 0.003, 0.002, 0, 0.013, 0.048), C.lamp, 1, 1)), lights(own(box(0.008, 0.003, 0.002, 0, 0.013, -0.048), C.tail, 1, 1))
+    ]),
+    // the mine: the hopper the train is loaded from, a conveyor one long along z rising to its high end (+z), the digger
+    // on its tracks with a bucket wheel out front, a pile of ore
+    moonHopper: join([
+      ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => own(box(0.003, 0.05, 0.003, a * 0.014, 0.025, b * 0.014), C.steel, 0.85, 1)),
+      own(new T3.CylinderGeometry(0.026, 0.008, 0.03, 4).rotateY(Math.PI / 4).translate(0, 0.065, 0), C.canvas[2], 0.8, 1.05),
+      own(box(0.03, 0.004, 0.03, 0, 0.048, 0), C.steel, 0.85, 1), own(box(0.008, 0.012, 0.008, 0, 0.044, 0), C.carDark, 1, 1),
+      own(cyl(0.012, 0.016, 0.006, 4, 0, 0.08, 0).rotateY(Math.PI / 4), C.ore, 0.8, 1)
+    ]),
+    moonConveyor: join([
+      own(box(0.012, 0.003, 1, 0, 0, 0), C.steel, 0.85, 1), own(box(0.009, 0.0012, 1, 0, 0.002, 0), C.carDark, 1, 1),
+      ...[-0.3, -0.05, 0.2, 0.42].map((z) => own(box(0.005, 0.004, 0.05, 0, 0.004, z), C.ore, 0.8, 1))
+    ].map((g) => g.applyMatrix4(new T3.Matrix4().set(1, 0, 0, 0, 0, 1, 0.07, 0.045, 0, 0, 1, 0, 0, 0, 0, 1))).concat(
+      [-0.42, 0, 0.42].map((z) => own(box(0.003, 0.045 + 0.07 * z, 0.02, 0.005, (0.045 + 0.07 * z) / 2, z), C.steel, 0.85, 1)),
+      [-0.42, 0, 0.42].map((z) => own(box(0.003, 0.045 + 0.07 * z, 0.02, -0.005, (0.045 + 0.07 * z) / 2, z), C.steel, 0.85, 1)))),
+    moonDigger: join([
+      ...[-1, 1].map((a) => own(box(0.012, 0.012, 0.064, a * 0.02, 0.006, 0), C.carDark, 1, 1)),
+      own(box(0.044, 0.024, 0.05, 0, 0.024, -0.004), C.canvas[2], 0.8, 1.05), own(box(0.046, 0.004, 0.052, 0, 0.038, -0.004), C.steel, 0.85, 1),
+      own(box(0.02, 0.018, 0.02, -0.01, 0.047, -0.012), C.base, 0.85, 1.05), lights(own(box(0.016, 0.008, 0.002, -0.01, 0.049, -0.0015), C.window, 1, 1)),
+      own(box(0.008, 0.008, 0.05).translate(0, 0, 0.025).rotateX(0.32).translate(0.01, 0.036, 0.012), C.canvas[2], 0.85, 1.05),
+      own(new T3.CylinderGeometry(0.022, 0.022, 0.008, 12).rotateZ(Math.PI / 2).translate(0.01, 0.024, 0.07), C.steel, 0.85, 1),
+      ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => own(box(0.01, 0.007, 0.007, 0.01, 0.024 + Math.sin(k * TAU / 8) * 0.023, 0.07 + Math.cos(k * TAU / 8) * 0.023).rotateX(0), C.carDark, 1, 1))
+    ]),
+    moonOre: join([
+      own(cone(0.04, 0.03, 0, 9), C.ore, 0.72, 1.02),
+      ...[[0.03, 0.02], [-0.032, 0.012], [0.012, -0.034], [-0.02, -0.026]].map(([x, z]) => own(new T3.IcosahedronGeometry(0.006, 0).translate(x, 0.004, z), C.ore, 0.75, 1))
+    ]),
+    // the spaceport: the launch pad and its mount, the rocket, the service tower (its arm reaches out front to the
+    // rocket), the tanks (oxygen and fuel, joined by pipes), the cargo depot (containers under a gantry crane)
+    moonLaunch: join([
+      own(cyl(0.085, 0.09, 0.006, 28), C.apron, 0.82, 1), own(cyl(0.07, 0.07, 0.0008, 28, 0, 0.006, 0), C.taxiLine, 1, 1), own(cyl(0.066, 0.066, 0.0012, 28, 0, 0.006, 0), C.apron, 0.9, 1),
+      own(box(0.04, 0.0014, 0.16, 0, 0.0062, 0), C.carDark, 1, 1),
+      ...[0, 1, 2, 3].map((k) => own(box(0.005, 0.016, 0.005, Math.cos(k * TAU / 4 + 0.785) * 0.024, 0.014, Math.sin(k * TAU / 4 + 0.785) * 0.024), C.steel, 0.85, 1)),
+      ...[0, 1, 2, 3, 4, 5].map((k) => lights(own(roundBall(0.0026, 0, Math.cos(k * TAU / 6) * 0.082, 0.0075, Math.sin(k * TAU / 6) * 0.082), C.beacon, 1, 1)))
+    ]),
+    moonRocket: join([
+      own(new T3.CylinderGeometry(0.009, 0.013, 0.014, 12).translate(0, 0.009, 0), C.carDark, 1, 1),
+      own(cyl(0.017, 0.017, 0.15, 16, 0, 0.016, 0), C.base, 0.8, 1.05),
+      own(cyl(0.0172, 0.0172, 0.008, 16, 0, 0.09, 0), C.carDark, 1, 1), own(cyl(0.0172, 0.0172, 0.004, 16, 0, 0.03, 0), C.stripe, 0.9, 1.05),
+      own(cone(0.017, 0.05, 0.166, 16), C.base, 0.85, 1.05), own(cone(0.0055, 0.016, 0.2, 10), C.stripe, 0.9, 1.05),
+      ...[0, 1, 2, 3].map((k) => own(box(0.002, 0.034, 0.016).translate(0, 0.024, 0.022).rotateY(k * TAU / 4 + 0.785), C.stripe, 0.85, 1.05)),
+      ...[0.125, 0.14].map((y) => lights(own(box(0.006, 0.004, 0.002, 0, y, 0.0171), C.window, 1, 1)))
+    ]),
+    moonGantry: join([
+      ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => own(box(0.004, 0.23, 0.004, a * 0.013, 0.115, b * 0.013), C.stripe, 0.8, 1.05)),
+      ...Array.from({ length: 6 }, (_, k) => own(box(0.03, 0.003, 0.03, 0, 0.02 + k * 0.04, 0), C.steel, 0.85, 1)),
+      ...Array.from({ length: 5 }, (_, k) => [-1, 1].map((a) => own(box(0.0025, 0.05, 0.0025).rotateZ(0.6 * a).translate(0, 0.04 + k * 0.04, a * 0.013), C.stripe, 0.85, 1.05))).flat(),
+      own(box(0.008, 0.006, 0.075, 0, 0.17, 0.05), C.steel, 0.85, 1), own(box(0.012, 0.012, 0.01, 0, 0.172, 0.088), C.base, 0.85, 1.05),
+      own(cyl(0.001, 0.001, 0.03, 4, 0, 0.23, 0), C.steel, 0.9, 1), lights(own(roundBall(0.003, 0, 0, 0.262, 0), C.beacon, 1, 1))
+    ]),
+    moonTanks: join([
+      ...[[-1, -1, 1], [1, -1, 0], [-1, 1, 0], [1, 1, 1]].flatMap(([a, b, k]) => [
+        ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([u, v]) => own(box(0.002, 0.016, 0.002, a * 0.032 + u * 0.012, 0.008, b * 0.032 + v * 0.012), C.steel, 0.85, 1)),
+        own(new T3.SphereGeometry(0.022, 16, 10).translate(a * 0.032, 0.036, b * 0.032), C.base, 0.8, 1.05),
+        own(new T3.CylinderGeometry(0.0225, 0.0225, 0.005, 16, 1, true).translate(a * 0.032, 0.036, b * 0.032), SCENE.canvas[k ? 1 : 0], 0.9, 1.05)
+      ]),
+      own(box(0.066, 0.004, 0.004, 0, 0.012, -0.032), C.steel, 0.85, 1), own(box(0.066, 0.004, 0.004, 0, 0.012, 0.032), C.steel, 0.85, 1),
+      own(box(0.004, 0.004, 0.066, 0, 0.012, 0), C.steel, 0.85, 1), own(box(0.08, 0.004, 0.004, 0.04, 0.004, 0), C.steel, 0.85, 1)
+    ]),
+    moonCargo: join([
+      own(box(0.17, 0.003, 0.08, 0, 0.0015, 0), C.apron, 0.85, 1),
+      ...[[-0.045, -0.018, 0, 0], [-0.045, 0.018, 0, 1], [0, -0.018, 0, 2], [0, 0.018, 0, 3], [0.045, -0.018, 0, 1], [-0.045, -0.018, 1, 3], [0, 0.018, 1, 0], [0.045, 0.018, 0, 2]].map(([x, z, lv, c]) =>
+        own(box(0.04, 0.016, 0.03, x, 0.011 + lv * 0.0165, z), [SCENE.stripe, SCENE.canvas[1], SCENE.canvas[2], SCENE.base][c], 0.78, 1.05)),
+      ...[-1, 1].flatMap((a) => [-1, 1].map((b) => own(box(0.004, 0.07, 0.004, a * 0.078, 0.035, b * 0.036), C.canvas[2], 0.85, 1.05))),
+      ...[-1, 1].map((b) => own(box(0.164, 0.005, 0.005, 0, 0.07, b * 0.036), C.canvas[2], 0.85, 1.05)),
+      own(box(0.014, 0.008, 0.078, 0.02, 0.066, 0), C.steel, 0.85, 1), own(cyl(0.0006, 0.0006, 0.024, 4, 0.02, 0.038, 0), C.carDark, 1, 1),
+      own(box(0.01, 0.003, 0.008, 0.02, 0.037, 0), C.stripe, 0.9, 1)
+    ]),
+    // the solar farm's box; the science station: its hut (a can on its side on legs, a panel on top), the sensor mast,
+    // the seismometer under its foil, the laser mirror on its stand
+    moonBox: join([
+      own(box(0.022, 0.02, 0.014, 0, 0.01, 0), C.base, 0.82, 1.04), own(box(0.018, 0.004, 0.002, 0, 0.014, 0.0071), C.steel, 0.9, 1),
+      lights(own(roundBall(0.0018, 0, 0.007, 0.0045, 0.0072), C.runwayEnd, 1, 1)), own(box(0.026, 0.003, 0.018, 0, 0.0215, 0), C.steel, 0.85, 1)
+    ]).scale(1.4, 1.4, 1.4),
+    moonHut: join([
+      ...[-0.022, 0.022].map((x) => own(box(0.004, 0.012, 0.026, x, 0.006, 0), C.steel, 0.85, 1)),
+      own(new T3.CylinderGeometry(0.017, 0.017, 0.064, 16).rotateZ(Math.PI / 2).translate(0, 0.028, 0), C.base, 0.8, 1.05),
+      ...[-0.033, 0.033].map((x) => own(new T3.CylinderGeometry(0.0175, 0.0175, 0.003, 16).rotateZ(Math.PI / 2).translate(x, 0.028, 0), C.steel, 0.85, 1)),
+      ...[-0.012, 0.004].map((x) => lights(own(box(0.008, 0.006, 0.003, x, 0.03, 0.0158), C.window, 1, 1))),
+      own(box(0.012, 0.016, 0.003, 0.02, 0.024, 0.0165), C.carDark, 1, 1),
+      own(box(0.002, 0.012, 0.002, 0, 0.049, 0), C.steel, 0.9, 1), own(box(0.05, 0.0015, 0.024, 0, 0.056, 0).rotateX(-0.3), C.solar, 0.9, 1.25)
+    ]).scale(1.5, 1.5, 1.5),
+    moonMast: join([
+      own(cyl(0.0012, 0.0016, 0.09, 6), C.steel, 0.85, 1), own(cyl(0.008, 0.009, 0.003, 8), C.steel, 0.85, 1),
+      ...[0.035, 0.06].map((y, k) => own(box(0.007, 0.006, 0.007, k ? -0.004 : 0.004, y, 0), C.base, 0.85, 1.05)),
+      own(new T3.CylinderGeometry(0.008, 0.002, 0.004, 10).rotateX(0.7).translate(0, 0.075, 0.004), C.base, 0.85, 1.05),
+      lights(own(roundBall(0.0022, 0, 0, 0.092, 0), C.beacon, 1, 1))
+    ]).scale(1.4, 1.4, 1.4),
+    moonSeismo: join([
+      own(cyl(0.011, 0.012, 0.002, 12), C.steel, 0.85, 1), own(new T3.SphereGeometry(0.008, 12, 6, 0, TAU, 0, Math.PI / 2).translate(0, 0.002, 0), C.foil, 0.85, 1.15),
+      own(box(0.0012, 0.0012, 0.03, 0, 0.0008, 0.025), C.carDark, 1, 1)
+    ]).scale(1.8, 1.8, 1.8),
+    moonMirror: join([
+      ...[-1, 1].map((a) => own(box(0.0015, 0.014, 0.0015, a * 0.009, 0.007, 0), C.steel, 0.9, 1)),
+      own(box(0.024, 0.0025, 0.02).rotateX(-0.6).translate(0, 0.016, 0), C.steel, 0.85, 1),
+      ...[-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => own(box(0.006, 0.001, 0.005).translate(a * 0.007, 0.0015, b * 0.006).rotateX(-0.6).translate(0, 0.016, 0), C.carGlass, 1, 1.4)))
+    ]).scale(1.8, 1.8, 1.8),
+    // the way down into a lava tube: a rim of rock round the dark of the hole, a ramp down into it from the front,
+    // lamps along both its sides, and a frame over its top with a light
+    moonCave: join([
+      ...Array.from({ length: 14 }, (_, k) => { const a = k * TAU / 14; return a > 1.2 && a < 1.95 ? null : own(new T3.IcosahedronGeometry(0.018 + (k % 3) * 0.004, 0).scale(1, 0.55, 1).translate(Math.cos(a) * 0.066, 0.004, Math.sin(a) * 0.066), C.caveRock, 0.7, 1); }).filter(Boolean),
+      own(cyl(0.062, 0.058, 0.0016, 22), C.hole, 1, 1), own(cyl(0.045, 0.04, 0.002, 22, 0, 0.0006, 0), C.hole, 0.5, 0.6),
+      own(box(0.024, 0.002, 0.075).rotateX(-0.16).translate(0, 0.0055, 0.045), C.regolith, 0.8, 1),
+      ...[0.02, 0.04, 0.06, 0.078].flatMap((z) => [-1, 1].map((a) => lights(own(roundBall(0.0018, 0, a * 0.014, 0.004 + (z - 0.008) * 0.16, z), C.lamp, 1, 1)))),
+      ...[-1, 1].map((a) => own(box(0.003, 0.034, 0.003, a * 0.016, 0.017, 0.085), C.steel, 0.85, 1)), own(box(0.035, 0.004, 0.004, 0, 0.034, 0.085), C.steel, 0.85, 1),
+      lights(own(box(0.012, 0.003, 0.003, 0, 0.031, 0.085), C.lamp, 1, 1))
+    ]),
+    // an astronaut in a white suit: a helmet with a gold visor, a pack on the back; legs and arms swing as it hops
+    astro: join([
+      ...[[0.0018, 1], [-0.0018, -1]].map(([x, s]) => limb(own(box(0.0026, 0.0088, 0.0028, x, 0.0044, 0), C.base, 0.8, 1), s * 0.0088)),
+      own(box(0.0068, 0.0084, 0.0044, 0, 0.0128, 0), C.base, 0.82, 1.04), own(box(0.0056, 0.0074, 0.0028, 0, 0.0132, -0.0035), C.metal, 0.8, 1),
+      ...[[0.0044, -1], [-0.0044, 1]].map(([x, s]) => limb(own(box(0.0019, 0.0068, 0.002, x, 0.0128, 0), C.base, 0.82, 1), s * 0.016)),
+      own(roundBall(0.0036, 1, 0, 0.0204, 0), C.base, 0.85, 1.05), own(roundBall(0.0026, 1, 0, 0.0204, 0.0016, 1, 0.8, 0.8), C.foil, 0.9, 1.25),
+      own(box(0.0046, 0.0012, 0.0002, 0, 0.0128, 0.0023), C.stripe, 1, 1)
+    ]),
+    // a satellite: a body in gold foil, a wing of solar panels each side, a dish
+    satellite: join([
+      own(box(0.012, 0.012, 0.016), C.foil, 0.85, 1.2),
+      ...[-1, 1].flatMap((a) => [own(box(0.008, 0.001, 0.001, a * 0.01, 0, 0), C.steel, 0.9, 1), own(box(0.03, 0.0008, 0.012, a * 0.029, 0, 0), C.solar, 0.9, 1.3)]),
+      own(new T3.CylinderGeometry(0.007, 0.002, 0.003, 12).rotateX(Math.PI / 2).translate(0, 0, 0.0095), C.base, 0.85, 1.05),
+      own(cyl(0.0004, 0.0004, 0.01, 4, 0, 0.006, 0), C.steel, 0.9, 1)
+    ]),
     fire: join([cone(0.0032, 0.009, 0, 6), cone(0.002, 0.012, 0, 5).translate(0.001, 0, -0.0008), cone(0.0018, 0.007, 0, 5).translate(-0.0016, 0, 0.0012)]),
     spray: join([new T3.CylinderGeometry(0.0008, 0.0012, 0.012, 6, 1, true).translate(0, 0.0185, 0), new T3.ConeGeometry(0.004, 0.006, 8, 1, true).rotateX(Math.PI).translate(0, 0.0215, 0)]),
     beacon: new T3.IcosahedronGeometry(0.0018, 1),

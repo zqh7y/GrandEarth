@@ -69,7 +69,17 @@ fonts too, see `src/vendor/LICENSES.md`), so it works with no connection.
   land, white cloud) where the moon would be. The page round the planet is near-black space. On level ground away
   from the road stands a moon base, laid out square: three white domes joined by tubes, with lit windows and
   airlocks, a row of solar panels behind, a radio dish, a landing pad with a lander on it and lamps round it, a rover
-  by the door and a flag, and a pale track from it to the road. Two old landers stand out on their own, each with
+  by the door and a flag, and a pale track from it to the road. At one corner of the base a new dome is being 3D
+  printed out of moon dust under a yellow gantry, with a robot arm; at the other is the rovers' garage, solar panels on
+  its roof and two rovers parked at its chargers. A monorail on pylons runs from a station behind the base out to a
+  mine (a digger with a bucket wheel, a conveyor up to a hopper, piles of ore, a station at that end too), and a
+  little train runs to and fro between the two, stopping at each. Each in its own square of level ground, with its
+  own pale track to the road: a spaceport (a rocket on its launch pad beside a red service tower, round tanks of fuel
+  and oxygen joined by pipes, and a cargo depot of containers under a crane), a solar farm (rows of panels and the box
+  they feed), a science station (a hut on legs, a sensor mast, a seismometer under gold foil, a laser mirror) and,
+  up in the highlands, the way down into a lava tube (a ramp into the dark hole, lit by lamps, under a frame).
+  Rovers drive up and down the tracks, astronauts in white suits bound about the base and the other sites, and
+  satellites go round the Moon where an Earth has planes. Two old landers stand out on their own, each with
   its flag. No weather, no country changes and no volcano, fire or tornado there: only meteors. The idea box says so
   if you ask for rain or the sea. You can draw your own road on a Moon with the pencil, as on an Earth.
 - **Money:** every lap your car drives on the first screen pays, by the length of the road (most of a kilometre, so

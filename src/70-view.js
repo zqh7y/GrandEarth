@@ -931,11 +931,16 @@
     jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]],
     tower: (d) => [[geo.tower(d.fl, d.v), d.w, d.hh, d.d, tone.wall[d.c], 0], [geo.towerTop[d.v % 2], d.w, d.w, d.d, tone.wall[d.c], d.hh]],
     parkedPlane: (d) => { const k = SKY_CRAFT.prop * LIFE.airport.parked; return [[geo.parked[d.c || 0], k, k, k, tone.white, 0]]; },
-    moonTube: (d) => [[geo.moonTube, 1, 1, d.len, tone.white, 0]]   // as long as the gap between the domes it joins
+    moonTube: (d) => [[geo.moonTube, 1, 1, d.len, tone.white, 0]],  // as long as the gap between the domes it joins
+    moonConveyor: (d) => [[geo.moonConveyor, 1, 1, d.len, tone.white, 0]],
+    railBeam: (d) => [[geo.railBeam, 1, 1, d.len, tone.white, 0]],
+    railPylon: (d) => [[geo.railPylon, 1, d.tall, 1, tone.white, 0], [geo.railSaddle, 1, 1, 1, tone.white, d.tall]],   // (as tall as the beam is over its foot)
+    moonStation: (d) => [[geo.stationLeg, 1, d.tall, 1, tone.white, 0], [geo.moonStation, 1, 1, 1, tone.white, d.tall]]
   };
   for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'shed', 'campfire', 'stones', 'hay',
     'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano', 'hangar', 'terminal', 'controlTower', 'windsock', 'runwayLight', 'runwayEnd',
-    'moonDome', 'moonSolar', 'moonDish', 'moonPad', 'moonLander', 'moonRover', 'moonFlag']) {
+    'moonDome', 'moonSolar', 'moonDish', 'moonPad', 'moonLander', 'moonRover', 'moonFlag', 'moonPrint', 'moonGarage', 'moonHopper', 'moonDigger', 'moonOre',
+    'moonLaunch', 'moonRocket', 'moonGantry', 'moonTanks', 'moonCargo', 'moonBox', 'moonHut', 'moonMast', 'moonSeismo', 'moonMirror', 'moonCave']) {
     BUILT[kind] = (d) => [[geo[kind], sizeOf(d), sizeOf(d), sizeOf(d), tone.white, 0]];   // (a farm's buildings at their true size)
   }
   let built = null;
@@ -1261,6 +1266,7 @@
       strip(ring(w.yard * 0.9, tone.curb), ring(w.yard, tone.curb));
     };
     for (const w of data.ways) {
+      if (w.kind === 'rail') continue;               // (the monorail is its beam and pylons, in the buildings)
       if (w.kind) { ribbon(w); continue; }
       const fr = wayFrames(w), side = w.w + w.walk;
       // where squares take over: along the street, from where its pavement's outer edge meets a square's rim
@@ -1455,7 +1461,7 @@
   function makeLife(data) {
     if (life) { world.remove(life); Object.values(crowd.meshes).forEach((m) => { m.geometry.dispose(); m.dispose(); }); }
     life = new T3.Group();
-    crowd.meshes = {}; crowd.herds = []; crowd.walkers = []; crowd.boats = []; crowd.tractors = []; crowd.pods = [];
+    crowd.meshes = {}; crowd.herds = []; crowd.walkers = []; crowd.boats = []; crowd.tractors = []; crowd.pods = []; crowd.trains = []; crowd.rovers = [];
     const counts = {};
     for (const h of data.herds) counts[h.kind] = (counts[h.kind] || 0) + h.n;
     const slot = {};
@@ -1535,6 +1541,14 @@
       fieldsWorked.forEach((f, i) => { mesh.setColorAt(i, col(SCENE.base)); crowd.tractors.push({ f, i, left: norm(cross(f.p, f.f)), dust: 0 }); });
       crowd.meshes.tractor = mesh; life.add(mesh);
     }
+    // the Moon: a train on the monorail, to and fro between its stations; a rover up and down each site's track
+    if (data.lunar) for (const [kind, name, ways] of [['train', 'moonTrain', data.ways.filter((w) => w.kind === 'rail')], ['rover', 'moonRover', data.ways.filter((w) => w.kind === 'lane')]]) {
+      if (!ways.length) continue;
+      const mesh = shadowed(new T3.InstancedMesh(geo[name], mat.scenery, ways.length), true, false);
+      mesh.frustumCulled = false;
+      ways.forEach((w, i) => { mesh.setColorAt(i, col(SCENE.base)); crowd[kind + 's'].push({ w, i, fr: wayFrames(w), dust: 0 }); });
+      crowd.meshes[name] = mesh; life.add(mesh);
+    }
     world.add(life);
     lifeFrame(0, true);
   }
@@ -1589,14 +1603,15 @@
             a.p = norm(lerp(a.from, a.to, k1));
             a.h = a.hs ? a.hs[i] + (a.hs[i + 1] - a.hs[i]) * (x - i) : a.h;
             a.gait = Math.min(1, a.gait + dt * 5);
-            a.step += dt * (a.run ? 24 : 11);
+            a.step += dt * (a.run ? 24 : 11) * (h.kind === 'astro' ? 0.55 : 1);
             const want = sub(a.to, a.from);
             if (want[0] * want[0] + want[1] * want[1] + want[2] * want[2] > 1e-10) a.f = turnTo3(a.p, norm(lerp(a.f, turnTo3(a.p, norm(want)), 1 - Math.exp(-dt * 9))));
             if (k1 >= 1) { a.run = false; a.wait = H.rest[0] + a.r() * (H.rest[1] - H.rest[0]); }
           }
         }
         a.f = turnTo3(a.p, a.f);
-        const hop = h.kind === 'rabbit' ? Math.abs(Math.sin(a.step * 0.5)) * 0.005 * a.gait : Math.abs(Math.cos(a.step)) * 0.0006 * a.gait;
+        const hop = h.kind === 'rabbit' ? Math.abs(Math.sin(a.step * 0.5)) * 0.005 * a.gait : h.kind === 'astro' ? Math.abs(Math.sin(a.step * 0.5)) * 0.006 * a.gait   // (bounding along in the low gravity)
+          : Math.abs(Math.cos(a.step)) * 0.0006 * a.gait;
         basisQuat(a.p, a.f, mq);
         mesh.setMatrixAt(hd.at + k, m4.compose(wk3.set(a.p[0], a.p[1], a.p[2]).multiplyScalar(R + a.h - 0.0006 + hop), mq, s3.setScalar(Math.max(1e-4, size * grownTo(h.o) * drowned(a.p)))));
         gait.setX(hd.at + k, h.kind === 'rabbit' ? 0 : a.gait * (a.run ? 1 : 0.7));
@@ -1694,6 +1709,45 @@
         }
       }
       tr.instanceMatrix.needsUpdate = true;
+    }
+    // the Moon's train: waits at a station, speeds up, runs the beam and slows into the other; its nose the way it goes
+    const MT = MOON.train, ease = (x) => x * x * (3 - 2 * x);
+    const shuttle = (fr, from, to, speed, wait, phase) => {   // to and fro between two places along a way, a wait at each end
+      const run = Math.max(1e-4, to - from), ride = run / speed, cyc = 2 * (ride + wait), u = (t + phase * cyc) % cyc;
+      if (u < wait) return { s: from, dir: 1, go: false };
+      if (u < wait + ride) return { s: from + ease((u - wait) / ride) * run, dir: 1, go: true };
+      if (u < 2 * wait + ride) return { s: to, dir: -1, go: false };
+      return { s: to - ease((u - 2 * wait - ride) / ride) * run, dir: -1, go: true };
+    };
+    const train = crowd.meshes.moonTrain;
+    if (train) {
+      for (const tn of crowd.trains) {
+        const { w, fr } = tn, stop = MT.stop;
+        if (!seen(w.pts[0]) && !seen(w.pts[w.pts.length - 1])) continue;
+        const at = shuttle(fr, stop, fr.len - stop, MT.speed, MT.wait, w.o), { q, t: tg } = fr.at(at.s);
+        basisQuat(q, scale(tg, at.dir), mq);
+        train.setMatrixAt(tn.i, m4.compose(wk3.set(q[0], q[1], q[2]).multiplyScalar(R + w.top - 0.002 + 0.006), mq, s3.setScalar(grownTo(w.o))));
+      }
+      train.instanceMatrix.needsUpdate = true;
+    }
+    // the rovers: out along their track to the road and back, a stop at each end, dust kicked up behind
+    const rover = crowd.meshes.moonRover;
+    if (rover) {
+      for (const rv of crowd.rovers) {
+        const { w, fr } = rv;
+        if (!seen(w.pts[0])) continue;
+        const at = shuttle(fr, 0.004, Math.max(0.005, fr.len - MOON.roverEnd), MOON.rover, MOON.roverWait, w.o), { q, t: tg } = fr.at(at.s), head = scale(tg, at.dir);
+        basisQuat(q, head, mq);
+        const gh = groundAt(q);
+        rover.setMatrixAt(rv.i, m4.compose(wk3.set(q[0], q[1], q[2]).multiplyScalar(R + gh + LIFE.street.lift * 0.5 - 0.0005), mq, s3.setScalar(grownTo(w.o))));
+        rv.dust -= dt;
+        if (at.go && rv.dust < 0 && dt > 0 && seen(q, 0.1) && grown.value >= 1) {
+          rv.dust = LIFE.tractor.dust;
+          const r2 = R + gh + 0.004;
+          emit([q[0] * r2 - head[0] * 0.012, q[1] * r2 - head[1] * 0.012, q[2] * r2 - head[2] * 0.012], [q[0] * 0.015, q[1] * 0.015, q[2] * 0.015], SMOKE, 0.008, 1, 1.2, 0, 0.3);
+        }
+      }
+      rover.instanceMatrix.needsUpdate = true;
     }
   }
   const grownTo = (o) => Math.max(0.0001, grown.value >= 1 ? 1 : easeOutBack(clamp((grown.value - o * 0.6) / 0.4, 0, 1)));
@@ -1933,12 +1987,17 @@
     }
     props = []; rockers = [];
     for (const pl of data.planes || [data.plane]) {   // little planes on rounds of their own, propellers turning, lights on their wings; an airliner over them all
-      const pivot = new T3.Group(), craft = new T3.Group(), axis = v3(pl.axis), jet = pl.kind === 'jet';
-      craft.add(shadowed(new T3.Mesh(jet ? geo.jet : geo.plane[pl.c || 0], mat.scenery), true, false));
-      const tipR = new T3.Mesh(geo.beacon, mat.beacon), tipL = new T3.Mesh(geo.beacon, mat.lamp), span = 0.027;
-      tipR.position.set(span, jet ? -0.0009 : 0.0006, jet ? -0.0095 : 0.004); tipL.position.set(-span, tipR.position.y, tipR.position.z);
-      craft.add(tipR, tipL);
-      if (jet) {                                // a vapour trail that follows it round
+      const pivot = new T3.Group(), craft = new T3.Group(), axis = v3(pl.axis), jet = pl.kind === 'jet', sat = pl.kind === 'sat';
+      craft.add(shadowed(new T3.Mesh(sat ? geo.satellite : jet ? geo.jet : geo.plane[pl.c || 0], mat.scenery), !sat, false));   // (a satellite's shadow, so far up, is no more than a smudge)
+      if (sat) {                                // (the Moon's satellites: a light on the end of the aerial, no wings to rock)
+        const tip = new T3.Mesh(geo.beacon, mat.beacon);
+        tip.position.set(0, 0.0115, 0); craft.add(tip);
+      } else {
+        const tipR = new T3.Mesh(geo.beacon, mat.beacon), tipL = new T3.Mesh(geo.beacon, mat.lamp), span = 0.027;
+        tipR.position.set(span, jet ? -0.0009 : 0.0006, jet ? -0.0095 : 0.004); tipL.position.set(-span, tipR.position.y, tipR.position.z);
+        craft.add(tipR, tipL);
+      }
+      if (sat) { /* no trail, no propeller */ } else if (jet) {                                // a vapour trail that follows it round
         for (let k = 1; k <= 12; k++) {
           const puff = shadowed(new T3.Mesh(geo.puff, mat.cloud), false, false);
           puff.position.set(0, 0, -0.03 - k * 0.0075); puff.scale.setScalar(0.028 * (1 - k / 15));
@@ -1951,7 +2010,7 @@
       }
       craft.position.copy(v3(pl.at)).multiplyScalar(pl.alt);
       basisQuat(pl.at, norm(cross(pl.axis, pl.at)), craft.quaternion);
-      if (!jet) rockers.push({ craft, level: craft.quaternion.clone(), phase: pl.alt * 37 });   // level over the land, its wings rocking a little
+      if (!jet && !sat) rockers.push({ craft, level: craft.quaternion.clone(), phase: pl.alt * 37 });   // level over the land, its wings rocking a little
       craft.scale.setScalar(jet ? SKY_CRAFT.jet : SKY_CRAFT.prop);   // at its true size against the car
       pivot.add(craft); g.add(pivot);
       movers.push({ obj: pivot, axis, speed: pl.speed, plane: pl });

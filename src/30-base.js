@@ -472,7 +472,8 @@ const LIFE = {
     cow: { n: [3, 5], roam: 0.0375, walk: 0.0045, run: 0.0225, size: 1.15, rest: [1.5, 6.5] },
     deer: { n: [2, 4], roam: 0.07, walk: 0.01, run: 0.055, size: 1.15, rest: [1.5, 6.5] },
     rabbit: { n: [2, 5], roam: 0.025, walk: 0.008, run: 0.04, size: 1.25, rest: [0.4, 1.9] },
-    croc: { n: [2, 4], roam: 0.02, walk: 0.0022, run: 0.018, size: 1.2, rest: [5, 16] }   // basking on the sand, and slow about it
+    croc: { n: [2, 4], roam: 0.02, walk: 0.0022, run: 0.018, size: 1.2, rest: [5, 16] },   // basking on the sand, and slow about it
+    astro: { n: [2, 4], roam: 0.05, walk: 0.007, run: 0.02, size: 1.2, rest: [1.5, 5] }   // astronauts round a moon site, hopping as they go
   },
   spread: 0.006,        // how far from a grazing spot (or a spot it runs to) an animal stops
   flee: 0.085,          // a car this close sends animals running
@@ -562,6 +563,8 @@ const SCENE = {
   runway: '#43474f', apron: '#d5d3cd', taxiLine: '#ffc928', runwayEnd: '#3ddc84',
   // the Moon's base: solar panels, the lander's gold foil, a rover's tyres; the Earth in the Moon's sky, its sea and land
   solar: '#23386b', foil: '#e8b54a', earthSea: '#2f6fd0', earthLand: '#5fae55', moonPath: '#cfceca', moonCurb: '#8e8d88',
+  // and the rest of the Moon's: printed regolith, ore, the rock round a lava tube's mouth and the dark down in it
+  regolith: '#bcb8ae', ore: '#857e73', caveRock: '#8f8d88', hole: '#0b0c10',
   base: '#ffffff', builder: '#ffffff', halo: '255,255,255', haloNight: '#3d5fb8', haloSpace: '#1c1f27',
   smoke: '#ffffff', spark: ['#ffd23f', '#ffffff', '#ff8a3a'],
   // Japan's paint: shrine vermilion, dark tile and wood, a castle's gold, the koi
@@ -578,18 +581,42 @@ const BIOMES = [
 // The Moon, a world of its own (genPlanet's `world` 'moon'): grey dust and rock, no sea, no air and no life. Where an
 // earth would have sea it has flat dark plains; its land stands `lift` higher than an earth's, and craters are pressed
 // into it (`craters` of them, `rad` radians across, a bowl down to `deep` at the middle with a rim round it). A black sky
-// with the stars out by day, and the Earth in it. Its base (`camp`, planet radii, x along its length, y to the front):
-// white domes joined by tubes, solar panels behind, a radio dish, a landing pad with a lander, a rover by the door.
-// The Moon is not one of BIOMES: an earth draws its biome from those, and stays as it was.
+// with the stars out by day, and the Earth in it. The Moon is not one of BIOMES: an earth draws its biome from those,
+// and stays as it was.
+// What stands on it is laid out in sites, each square on level ground clear of all (`span`: x along its length, y to
+// its front, planet radii; no more than `level` up or down under it), a lane on from its front into the network:
+//   camp: the base. White domes joined by tubes, solar panels behind, a radio dish, a landing pad with a lander, a
+//     rover by the door and a flag; at one end a new dome being printed, at the other front corner the rovers' garage
+//     with two parked at its chargers.
+//   mine: out at the end of a monorail from the base (`rail`: how far, how high its beam stands over the highest ground
+//     under it, its pylons' spacing): a digger, a conveyor up to the loading hopper by the station, ore piles.
+//   port: the spaceport. A rocket on its launch pad beside the service tower, the fuel and oxygen tanks, the cargo
+//     depot (containers under a gantry crane).
+//   solar: a solar farm, rows of panels and the box they feed. lab: a science station, its hut, a sensor mast, a
+//     seismometer and a laser mirror. cave: the way down into a lava tube, a lit ramp into the dark.
 const MOON = {
   lift: 0.012, craters: [18, 28], rad: [0.03, 0.15], deep: 0.022, bright: 0.06,   // (bright: how much paler a rim shows)
   sky: ['#04050a', '#0b0e18'],                    // the sky round the car (horizon, overhead); the page round it is .frame.is-space's
   camp: {
     domes: [[0, 0, 1], [-0.085, -0.02, 0.62], [0.085, -0.02, 0.62]], dome: 0.035,   // x, y, size; the big dome's radius
-    solar: [[-0.075, -0.085], [-0.025, -0.085], [0.025, -0.085], [0.075, -0.085]], dish: [0.15, -0.03], pad: [-0.16, 0.03], rover: [0.045, 0.07], flag: [-0.04, 0.06],
-    span: [-0.21, 0.19, -0.11, 0.09], step: 0.03, cover: 0.022, level: 0.022, looks: 120, turns: 8, lane: 90
+    solar: [[-0.075, -0.085], [-0.025, -0.085], [0.025, -0.085], [0.075, -0.085]], dish: [-0.135, -0.08], pad: [-0.17, 0.035],
+    rover: [0.045, 0.07], flag: [-0.04, 0.06], print: [0.18, -0.02], garage: [0.15, 0.085], parked: [[0.132, 0.128], [0.168, 0.128]],
+    span: [-0.21, 0.22, -0.11, 0.14], level: 0.022, looks: 120, tries: 24, lane: 90
   },
-  rocks: 0.16                                    // of the places looked at, how many get a boulder
+  mine: { station: [-0.09, 0], hopper: [-0.05, 0.035], belt: [[-0.045, 0.035], [0.062, 0.035]], digger: [0.085, 0.035], ore: [[0, -0.045, 1], [0.05, -0.05, 0.8], [0.1, -0.03, 1.1]],
+    span: [-0.12, 0.13, -0.08, 0.07], level: 0.024 },
+  rail: { reach: [0.32, 0.4, 0.48], high: 0.032, step: 0.03, level: 0.035, fan: 0.35 },
+  port: { pad: [0.1, 0], rocket: [0.1, 0], tower: [0.1, -0.05], tanks: [-0.02, -0.035], cargo: [-0.11, 0.01],
+    span: [-0.17, 0.16, -0.08, 0.07], level: 0.02, looks: 90, tries: 16, lane: 90 },
+  solar: { rows: [-0.05, 0, 0.05], cols: [-0.125, -0.075, -0.025, 0.025, 0.075, 0.125], box: [0.17, 0],
+    span: [-0.16, 0.2, -0.08, 0.08], level: 0.022, looks: 90, tries: 16, lane: 90 },
+  lab: { hut: [0, -0.03], mast: [-0.05, 0.01], seismo: [0.04, 0.03], mirror: [0.05, -0.03], span: [-0.08, 0.08, -0.06, 0.06], level: 0.02, looks: 70, tries: 12, lane: 90 },
+  cave: { span: [-0.06, 0.06, -0.06, 0.06], level: 0.03, looks: 70, tries: 12, lane: 90 },
+  step: 0.03, cover: 0.022, turns: 8,             // the grid a site's ground is checked on, the room held round each point, the ways it is turned
+  rover: 0.012, roverWait: 3, roverEnd: 0.012,    // how fast a rover drives along its site's lane (radians a second), how long it stops at each end, how far short of the road it turns
+  train: { speed: 0.03, wait: 4, stop: 0.025 },   // the monorail's train: how fast, how long it stands at each end, and how far in from the beam's end it stops (at the deck)
+  sats: 3,                                        // satellites going round (the planes of an earth)
+  rocks: 0.16                                     // of the places looked at, how many get a boulder
 };
 const MOON_BIOME = Object.assign({}, BIOMES[0], {
   id: 'moon', land: ['#b4b3ae', '#a09f9a'], sand: '#7f7e7a', rock: '#cac9c4', snow: '#e6e5e0', sky: '#5d6270', deep: '#3a3c42', water: '#6b6e75',
