@@ -292,29 +292,29 @@ const DICE = {
   every: 3, spin: 1.3, lucky: 10, luckyGain: 2, show: 100, cap: 3.2, burst: 4.5,
   tiers: [{ n: 1, name: 'Common' }, { n: 10, name: 'Uncommon' }, { n: 100, name: 'Rare' }, { n: 1000, name: 'Epic' }, { n: 10000, name: 'Legendary' }, { n: 100000, name: 'Mythic' }],
   slots: { car: 'Car', engine: 'Engine', turbo: 'Turbo', tyres: 'Tyres', nitro: 'Nitro' },
-  starter: { id: 'rotary', slot: 'car', name: 'Rotary coupe', n: 1, pay: 1 },   // the car you start in: yours from the first, never rolled
+  starter: { id: 'rotary', slot: 'car', name: 'Opical Rota', type: 'Rotary coupe', n: 1, pay: 1 },   // the car you start in: yours from the first, never rolled
   finish: [{ rough: 0.5, metal: 0 }, { rough: 0.4, metal: 0 }, { rough: 0.3, metal: 0.1 }, { rough: 0.2, metal: 0.25 }, { rough: 0.15, metal: 0.4, glow: 0.08 }, { rough: 0.1, metal: 0.5, glow: 0.2 }],
   items: [
-    { id: 'roadster', slot: 'car', name: 'Roadster', n: 2, pay: 1.1, hex: '#f27aa0' },
-    { id: 'coupe', slot: 'car', name: 'Sports coupe', n: 4, pay: 1.15, hex: '#ff7a2a' },
-    { id: 'drift', slot: 'car', name: 'Drift car', n: 7, pay: 1.2, hex: '#f2c230' },
-    { id: 'gt', slot: 'car', name: 'Grand tourer', n: 12, pay: 1.3, hex: '#24356b' },
-    { id: 'track', slot: 'car', name: 'Track car', n: 20, pay: 1.4, hex: '#5cc8d6' },
-    { id: 'spider', slot: 'car', name: 'Spider', n: 35, pay: 1.5, hex: '#9a6ad6' },
-    { id: 'supercar', slot: 'car', name: 'Supercar', n: 60, pay: 1.65, hex: '#9be22a' },
-    { id: 'v12', slot: 'car', name: 'V12 supercar', n: 100, pay: 1.8, hex: '#1f5e3c' },
-    { id: 'gtracer', slot: 'car', name: 'GT racer', n: 180, pay: 2, hex: '#2a5fc0' },
-    { id: 'aero', slot: 'car', name: 'Track supercar', n: 300, pay: 2.3, hex: '#a3195b' },
-    { id: 'electric', slot: 'car', name: 'Electric supercar', n: 500, pay: 2.6, hex: '#2fa395' },
-    { id: 'lemans', slot: 'car', name: 'Endurance racer', n: 900, pay: 3, hex: '#f2f3f5' },
-    { id: 'hypercar', slot: 'car', name: 'Hypercar', n: 1500, pay: 4, hex: '#24262c' },
-    { id: 'hybrid', slot: 'car', name: 'Hybrid hypercar', n: 3000, pay: 5, hex: '#c46a32' },
-    { id: 'longtail', slot: 'car', name: 'Speed hypercar', n: 6000, pay: 6.5, hex: '#cdb47a' },
-    { id: 'junior', slot: 'car', name: 'Junior formula', n: 12000, pay: 8, hex: '#7fdcae' },
-    { id: 'classicf1', slot: 'car', name: 'Classic F1', n: 25000, pay: 10, hex: '#efe8c8' },
-    { id: 'retrof1', slot: 'car', name: 'Retro F1', n: 60000, pay: 13, hex: '#7a1630' },
-    { id: 'concept', slot: 'car', name: 'Concept racer', n: 250000, pay: 18, hex: '#c9ced6' },
-    { id: 'formula', slot: 'car', name: 'F1 car', n: 1000000, pay: 25, hex: '#e0301e' },
+    { id: 'roadster', slot: 'car', name: 'Mireva Sola', type: 'Roadster', n: 2, pay: 1.1, hex: '#f27aa0' },
+    { id: 'coupe', slot: 'car', name: 'Calder Ondra', type: 'Sports coupe', n: 4, pay: 1.15, hex: '#ff7a2a' },
+    { id: 'drift', slot: 'car', name: 'Tarsis Kaido', type: 'Drift car', n: 7, pay: 1.2, hex: '#f2c230' },
+    { id: 'gt', slot: 'car', name: 'Opical GTL', type: 'Grand tourer', n: 12, pay: 1.3, hex: '#24356b' },
+    { id: 'track', slot: 'car', name: 'Arkada Apex', type: 'Track car', n: 20, pay: 1.4, hex: '#5cc8d6' },
+    { id: 'spider', slot: 'car', name: 'Mireva Ventra', type: 'Spider', n: 35, pay: 1.5, hex: '#9a6ad6' },
+    { id: 'supercar', slot: 'car', name: 'Zephra S', type: 'Supercar', n: 60, pay: 1.65, hex: '#9be22a' },
+    { id: 'v12', slot: 'car', name: 'Varenne Dodici', type: 'V12 supercar', n: 100, pay: 1.8, hex: '#1f5e3c' },
+    { id: 'gtracer', slot: 'car', name: 'Opical GTL-R', type: 'GT racer', n: 180, pay: 2, hex: '#2a5fc0' },
+    { id: 'aero', slot: 'car', name: 'Zephra Vortice', type: 'Track supercar', n: 300, pay: 2.3, hex: '#a3195b' },
+    { id: 'electric', slot: 'car', name: 'Nordhaus Kelvin', type: 'Electric supercar', n: 500, pay: 2.6, hex: '#2fa395' },
+    { id: 'lemans', slot: 'car', name: 'Halvar 24', type: 'Endurance racer', n: 900, pay: 3, hex: '#f2f3f5' },
+    { id: 'hypercar', slot: 'car', name: 'Solano Nox', type: 'Hypercar', n: 1500, pay: 4, hex: '#24262c' },
+    { id: 'hybrid', slot: 'car', name: 'Solano Flux', type: 'Hybrid hypercar', n: 3000, pay: 5, hex: '#c46a32' },
+    { id: 'longtail', slot: 'car', name: 'Varenne Lunga', type: 'Speed hypercar', n: 6000, pay: 6.5, hex: '#cdb47a' },
+    { id: 'junior', slot: 'car', name: 'Arkada Formula J', type: 'Junior formula', n: 12000, pay: 8, hex: '#7fdcae' },
+    { id: 'classicf1', slot: 'car', name: 'Calder 67', type: 'Classic F1', n: 25000, pay: 10, hex: '#efe8c8' },
+    { id: 'retrof1', slot: 'car', name: 'Tarsis 84', type: 'Retro F1', n: 60000, pay: 13, hex: '#7a1630' },
+    { id: 'concept', slot: 'car', name: 'Zephra Lumen', type: 'Concept racer', n: 250000, pay: 18, hex: '#c9ced6' },
+    { id: 'formula', slot: 'car', name: 'Halvar Zero', type: 'F1 car', n: 1000000, pay: 25, hex: '#e0301e' },
     { id: 'eng_i6', slot: 'engine', name: 'Straight-six', model: 'i6', n: 3, speed: 0.01 },
     { id: 'eng_v6', slot: 'engine', name: 'V6', model: 'v6', n: 14, speed: 0.02 },
     { id: 'eng_flat6', slot: 'engine', name: 'Flat-six', model: 'flat6', n: 70, speed: 0.035 },
@@ -364,12 +364,14 @@ const RUN = {
 // The farms, the tractors, the boats and the planes stand at their true size against the car (the coupe is 4.3 m long, the road
 // 5 m wide). A metre in scene units (heights, the models), and over the planet's face in planet radii:
 const METRE = 1 / 36, METRE_PR = METRE / R;
-// How much bigger than its model a farm's buildings are drawn: the model's height and the true one, in metres.
-// Everything else is drawn at its model's size (times its own `s`).
+// How much bigger than its model a farm's buildings are drawn. Everything else is drawn at its model's size (times its
+// own `s`). The bale is drawn at its true size, with the fields and the tractor it lies among; the buildings are not:
+// they stand with the village houses, a barn about twice the biggest house, a silo a little taller than the barn, a
+// greenhouse the size of a house (at their true size they stood over the villages like giant houses).
 const TRUE = {
-  barn: 5.2,            // 1.7 to 9
-  silo: 6,              // 2.1 to 13
-  greenhouse: 3.8,      // 0.9 to 3.5
+  barn: 2.1,            // 0.07 by 0.1 across, 0.085 high (the biggest house: 0.048 by 0.044, 0.086 to its ridge)
+  silo: 2.4,            // 0.14 high
+  greenhouse: 1.8,      // 0.08 by 0.05
   hay: 4.3              // a bale 0.33 to 1.4
 };
 const sizeOf = (d) => (d.s || 1) * (TRUE[d.type] || 1);   // how big a thing is drawn, against its model
@@ -387,14 +389,16 @@ const LIFE = {
   // keeps (`out`) from the road; a gate over the road needs a stretch no bendier than `bend`, `clear` samples from a
   // checkpoint, and `room` round it. Bamboo grows where the woods are `deep` past their edge. The farmhouse's size.
   japan: {
-    volcano: { n: [1, 1], rad: 0.035, s: [0.85, 1.15], out: 0.1 },
+    volcano: { n: [1, 1], rad: 0.035, s: [0.85, 1.15], out: 0.1, ring: 0.06, alone: 0.6 },   // (the land round its foot kept clear, `ring` wide; no other within `alone`)
     pagoda: { n: [1, 2], rad: 0.01, s: [0.9, 1.15], square: 0.55, out: 0.03 },
     koi: { n: [2, 4], rad: 0.007, out: 0.025 },
     gate: { n: [2, 3], rad: 0.01, room: 0.025, bend: 5, clear: 24 },
     sakura: { rad: 0.009, s: [0.5, 0.8] },
     bamboo: { rad: 0.006, s: [0.38, 0.52], deep: 0.12 },
     deer: [2, 3],
-    farmhouse: { w: 9 * METRE, h: 3.2 * METRE, d: 7.5 * METRE }   // in scene units: 9 by 7.5 m, its walls 3.2 m high
+    // a farm's farmhouse and its storehouse, in scene units: the farmhouse a little bigger than the biggest village house
+    // (at 9 by 7.5 m it stood over the villages like a giant machiya)
+    farmhouse: { w: 0.058, h: 0.054, d: 0.05 }, store: { w: 0.036, h: 0.042, d: 0.03 }
   },
   // a street: half its width, each pavement, the spacing of its points, how far it stands off the ground, the kerb's step;
   // the round paved square where streets cross (its radius, how far it stands over the pavements, its border of kerbstones),
@@ -404,6 +408,17 @@ const LIFE = {
     // outside the kerb), how far off square it may meet the road, how many road samples round the join must be plain,
     // how far the road may move from its end before the village is made again, and the highest ground it crosses
     lane: { most: 26, turn: 0.3, join: 0.009, slant: 0.5, calm: 5, miss: 0.003, high: 0.045 } },
+  // The plan the land is built to: nothing stands on its own. Every building is one of a group laid out by rules (a
+  // village's streets and plots, a farm's yard, a landmark with its own few buildings), and every group is joined to the
+  // rest by a street, a lane or a footpath: on to the race road, into a lane already laid, or at the free end of a
+  // village street (a gate, `gate` beyond its end). A lane: half its width, a footpath's, an apron's (a filling
+  // station's, on to the road); the most steps it takes (of a street's step), the most it turns in one (radians), the
+  // steepest it climbs (height over distance, scene units; `steep` up to a landmark on a hill, `hill` steps), what a
+  // turn and a climb cost it against going straight on; how far off the race road's kerb it lines up to meet it square.
+  // A group stands at least reach[0] and at most reach[1] from the network it joins (planet radii). A farm's yard: its
+  // radius; a factory's forecourt.
+  plan: { lane: 0.0046, path: 0.0026, apron: 0.011, most: 46, turn: 0.5, grade: 0.34, steep: 0.5, hill: 80, bend: 0.0012, climb: 0.0025, approach: 0.02, gate: 0.024,
+    reach: [0.035, 0.26], yard: 0.022, court: 0.016 },
   // villages: how many on a planet; the main street's length (and the least worth building); cross streets' lengths,
   // the least, and how often one is left out
   village: { n: [3, 5], main: [0.07, 0.12], least: 0.065, side: [0.045, 0.08], sideLeast: 0.04, skip: 0.15 },

@@ -12,13 +12,18 @@
      a flash; another car (bay) rolls in. A tap on the car opens the slot under the finger (onPick). */
   const ROOM = {
     fov: 26, dpr: 2, idle: 2.5, turn: 0.4, drag: 0.011, flick: 0.9, tip: [-0.3, 1.2], tipFree: [-1.25, 1.25], zoom: [0.55, 1.5],
-    open: 0.65, swap: 0.6, ease: 4, scale: 1.1, rollIn: 0.9, slam: 0.7
+    open: 0.65, swap: 0.6, ease: 4, scale: 1.1, rollIn: 0.9, slam: 0.7,
+    room: 1, snug: 1.08, edge: 0.045, rise: 0.03, out: 0.024, lean: 0.4
   };
   // idle: s untouched before it turns by itself, at `turn` rad/s; drag: rad a px; flick: how much of a flick's turn is
   // left after 1/60 s; tip: how far down and up it tips (rad; the reveal's, tipFree); zoom: closest and furthest, as a
   // share of what fits; open: s to open up at a slot; swap: s a part takes to go and come; ease: how fast the view goes
   // to a slot it opens; scale: the parts' size in the car; rollIn: s another car takes to roll on; slam: s the reveal's
-  // thing takes to come in
+  // thing takes to come in; room: the garage's car fills its view all but this much (it is held whole at any turn, by
+  // its round: roundOf), its arrows to either side keeping `edge` of the view's width each side; rise, out: how much
+  // higher it gets opened up (a lid up, the body lifted, the lift) and how far the wheels come out; lean: how far
+  // from its middle towards the part of a slot opened up the view looks (all the car still in it); snug: opened up,
+  // the car is held by its every corner, with this much room round it
   const FRONT_ENGINE = new Set(['rotary', 'roadster', 'coupe', 'drift', 'gt', 'track', 'v12', 'gtracer']);   // the rest have it behind the seats
   const PM = {                      // the parts' materials: colour, roughness, metalness
     steel: ['#b9bec6', 0.3, 0.85], alu: ['#dfe3e8', 0.28, 0.7], iron: ['#4a4e57', 0.55, 0.5], black: ['#17181c', 0.6, 0.1], carbon: ['#24262c', 0.32, 0.3],
@@ -632,9 +637,78 @@
     v.center = s.center.clone();
     v.hold.worldToLocal(v.center);
   }
-  const fitAt = (v) => {            // the distance: the narrower of the view's two angles holds it all
+  const v3p = new T3.Vector3();
+  // The garage's car, which turns about its middle: what the view must hold at any turn is the round its corners
+  // sweep (r: half its length and width across) and its height (h: half of it), not the ball round it, which leaves
+  // it small in a view wider than tall. Measured as it stands, not turned.
+  function roundOf(v, obj) {
+    const yaw = v.turn.rotation.y;
+    v.turn.rotation.y = 0;
+    v.scene.updateMatrixWorld(true);
+    const b = new T3.Box3().setFromObject(obj), size = b.getSize(new T3.Vector3()), mid = b.getCenter(new T3.Vector3());
+    let r = 0;                      // the round: the corner furthest from its middle (its box's corners are mostly air)
+    obj.traverseVisible((m) => {
+      if (!m.isMesh || !m.geometry.attributes.position) return;
+      const p = cornersOf(m.geometry);
+      for (let i = 0; i < p.length; i += 3) { v3p.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m.matrixWorld); r = Math.max(r, Math.hypot(v3p.x - mid.x, v3p.z - mid.z)); }
+    });
+    v.center = v.hold.worldToLocal(mid);
+    v.turn.rotation.y = yaw;
+    v.scene.updateMatrixWorld(true);
+    v.round = { r: r || Math.hypot(size.x, size.z) / 2, h: size.y / 2 };
+  }
+  // The distance that holds what shows of the car (a lid up, the body lifted, the wheels out, all as they are now),
+  // turned as it is, from the camera's tip, looking at `at` (world): every corner of it inside the view's sides (th,
+  // tv: the tangents of its half angles across and up). Each shape's corners once (cornersOf: a shape's flat faces
+  // repeat them).
+  const cornerCache = new WeakMap();
+  function cornersOf(geo) {
+    let c = cornerCache.get(geo);
+    if (c) return c;
+    const pos = geo.attributes.position, seen = new Set(), out = [];
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), key = Math.round(x * 1e5) + ',' + Math.round(y * 1e5) + ',' + Math.round(z * 1e5);
+      if (!seen.has(key)) { seen.add(key); out.push(x, y, z); }
+    }
+    c = new Float32Array(out);
+    cornerCache.set(geo, c);
+    return c;
+  }
+  function pointsAt(v, at, th, tv) {
+    const s = Math.sin(v.pitch), c = Math.cos(v.pitch);
+    let d = 0;
+    const walk = (o) => {           // what shows, but not a part on its way out or in (swap): it passes
+      if (!o.visible || o.userData.away) return;
+      if (o.isMesh && o.geometry.attributes.position) {
+        const p = cornersOf(o.geometry), e = o.matrixWorld.elements;
+        for (let i = 0; i < p.length; i += 3) {
+          const x = p[i], y = p[i + 1], z = p[i + 2];
+          const X = e[0] * x + e[4] * y + e[8] * z + e[12] - at.x, Y = e[1] * x + e[5] * y + e[9] * z + e[13] - at.y, Z = e[2] * x + e[6] * y + e[10] * z + e[14] - at.z;
+          d = Math.max(d, Y * s + Z * c + Math.max(Math.abs(X) / th, Math.abs(Y * c - Z * s) / tv));
+        }
+      }
+      for (const ch of o.children) walk(ch);
+    };
+    walk(v.car.root);
+    return d;
+  }
+  const fitAt = (v, at) => {        // the distance: the narrower of the view's two angles holds it all (at: where it looks, in the world)
     const vh = ROOM.fov * Math.PI / 360, a = v.canvas.clientWidth / Math.max(1, v.canvas.clientHeight);
-    return v.fitR / Math.sin(Math.min(vh, Math.atan(Math.tan(vh) * a)));
+    if (!v.round) return v.fitR / Math.sin(Math.min(vh, Math.atan(Math.tan(vh) * a)));
+    // the round seen from the tip (pitch) the camera is at: across, every point of it inside the view's sides (less
+    // its edges), up and down inside its top and foot. Opened up it is taller (rise) and with the tyres out wider
+    // (out), and looked at off its middle (a slot's part): held all the same
+    const k = v.openK || 0, f = v.focus, c0 = v.center, tv = Math.tan(vh), th = tv * a * (1 - 2 * ROOM.edge), R = v.round;
+    const out = v.openSlot === 'tyres' ? ROOM.out * k : 0, rise = ROOM.rise * k;
+    const r = R.r + Math.hypot(f.x - c0.x, f.z - c0.z) + out, h = R.h + Math.abs(f.y - c0.y) + rise;
+    const s = Math.sin(v.pitch), c = Math.cos(v.pitch);
+    const across = h * Math.abs(s) + r * Math.hypot(c, 1 / th);
+    const up = Math.max(h * Math.abs(s + c / tv) + r * Math.abs(c - s / tv), h * Math.abs(s - c / tv) + r * Math.abs(c + s / tv));
+    const round = Math.max(across, up);
+    if (k < 0.001 || !at || !v.car) return round * ROOM.room;
+    // opened up at a slot the car stands still (it turns only under a finger): the view goes from its round over to
+    // holding just what shows of it now, from where it looks (a little towards the part)
+    return round * ROOM.room + (pointsAt(v, at, th, tv) * ROOM.snug - round * ROOM.room) * k;
   };
   function step(v, dt, now) {
     for (const a of v.anims.slice()) {
@@ -662,7 +736,7 @@
     // the camera: up by the tip, at its distance, on what it looks at (the slot's part, or the middle)
     const want = v.slotAt || v.center || v.focus;
     v.focus.lerp(want, v.goal || v.slotAt ? 1 - Math.exp(-dt * ROOM.ease) : 1);
-    const lookAt = v.focus.clone().applyMatrix4(v.hold.matrixWorld), d = fitAt(v) * v.zoom;
+    const lookAt = v.focus.clone().applyMatrix4(v.hold.matrixWorld), d = fitAt(v, lookAt) * v.zoom;
     v.camera.position.set(lookAt.x, lookAt.y + Math.sin(v.pitch) * d, lookAt.z + Math.cos(v.pitch) * d);
     v.camera.lookAt(lookAt);
   }
@@ -759,7 +833,7 @@
   const slotFocus = (car, s) => s === 'tyres' ? new T3.Vector3(0, 0.024, car.at.tyres.z * 0.4) : s === 'nitro' ? car.at.nitro.clone().add(new T3.Vector3(0, 0.022, 0)) : car.at.engine.clone().add(new T3.Vector3(0, 0.024, 0));
   function slotView(car, s) {       // where the view goes for a slot: from the end it is at, a little from above
     const end = s === 'tyres' ? 1 : (s === 'nitro' ? car.at.nitro.z : car.at.engine.z) > 0 ? 1 : -1;
-    return s === 'tyres' ? { yaw: -1.2, pitch: 0.26, zoom: 0.96 } : { yaw: end > 0 ? -0.6 : Math.PI + 0.6, pitch: end > 0 ? 0.72 : 1, zoom: 0.86 };   // (at the tail: more from above, over its wing)
+    return s === 'tyres' ? { yaw: -1.2, pitch: 0.26, zoom: 1 } : { yaw: end > 0 ? -0.6 : Math.PI + 0.6, pitch: end > 0 ? 0.72 : 1, zoom: 1 };   // (at the tail: more from above, over its wing; the car whole in the view: fitAt)
   }
 
   const room = {
@@ -784,7 +858,7 @@
       v.hold.add(v.pads);
       v.openSlot = null; v.slotAt = null; v.slot = null;
       serviceK(v, 0);
-      fitTo(v, car.root, 1.02);
+      roundOf(v, car.root);
       const bb = new T3.Box3().setFromObject(car.root);   // its shadow where the tyres touch, as big as it is
       v.table.userData.blob.scale.set((bb.max.x - bb.min.x) * 1.3, (bb.max.z - bb.min.z) * 1.12, 1);
       if (was && !same) {          // another car: it rolls on from behind, its wheels turning
@@ -805,7 +879,7 @@
         anim(v, ROOM.open * 0.6 * from, (k) => { v.openSlot = was; serviceK(v, from * (1 - k)); }, () => { v.openSlot = s; if (s) anim(v, ROOM.open, (k) => serviceK(v, k)); });
       } else if (s) { v.openSlot = s; anim(v, ROOM.open * (1 - from), (k) => serviceK(v, from + (1 - from) * k)); }
       else if (v.openSlot) shut();
-      v.slotAt = s ? slotFocus(v.car, s) : null;
+      v.slotAt = s ? (v.center ? v.center.clone().lerp(slotFocus(v.car, s), ROOM.lean) : slotFocus(v.car, s)) : null;
       v.goal = s ? slotView(v.car, s) : { yaw: v.yaw, pitch: 0.32, zoom: 1 };
       wake();
     },
@@ -814,17 +888,17 @@
       const v = bayV, car = v && v.car;
       if (!car || !PARTS) return;
       const old = setPart(car, s, model);
-      const gone = (g, f) => { if (!g) return; const p0 = g.position.clone(), s0 = g.scale.x; const host = g.parent || (f && f.parent); if (!g.parent && host) host.add(g); anim(v, ROOM.swap * 0.6, (k) => { g.position.set(p0.x, p0.y + 0.05 * k * k, p0.z); g.scale.setScalar(s0 * (1 - k)); }, () => { if (g.parent) g.parent.remove(g); }); };
+      const gone = (g, f) => { if (!g) return; const p0 = g.position.clone(), s0 = g.scale.x; const host = g.parent || (f && f.parent); g.userData.away = true; if (!g.parent && host) host.add(g); anim(v, ROOM.swap * 0.6, (k) => { g.position.set(p0.x, p0.y + 0.05 * k * k, p0.z); g.scale.setScalar(s0 * (1 - k)); }, () => { if (g.parent) g.parent.remove(g); }); };
       if (s === 'tyres') {
         car.corners.forEach((c, i) => {
-          for (const o of old[i]) { c.corner.add(o); o.position.x = c.wheel.position.x; anim(v, ROOM.swap * 0.6, (k) => { o.position.x = c.wheel.position.x + 0.05 * k; o.scale.setScalar(1 - k); }, () => c.corner.remove(o)); }
-          for (const n of c.wheel.children) anim(v, ROOM.swap, (k) => { n.position.x = 0.05 * (1 - easeOut(k)); n.rotation.x = (1 - k) * 4; });
+          for (const o of old[i]) { c.corner.add(o); o.userData.away = true; o.position.x = c.wheel.position.x; anim(v, ROOM.swap * 0.6, (k) => { o.position.x = c.wheel.position.x + 0.05 * k; o.scale.setScalar(1 - k); }, () => c.corner.remove(o)); }
+          for (const n of c.wheel.children) { n.userData.away = true; anim(v, ROOM.swap, (k) => { n.position.x = 0.05 * (1 - easeOut(k)); n.rotation.x = (1 - k) * 4; }, () => { n.userData.away = false; }); }
         });
         flash(v, car.at.tyres.clone().add(new T3.Vector3(0, 0.01, 0)), 0.09, hex);
       } else {
         const now = s === 'engine' ? car.engine : s === 'turbo' ? car.turbo : car.nitro;
         if (old) { (s === 'turbo' ? (car.engine || car.inside) : car.inside).add(old); gone(old); }
-        if (now) { const y0 = now.position.y; anim(v, ROOM.swap, (k) => { now.position.y = y0 + 0.06 * (1 - easeBack(k)); }); }
+        if (now) { const y0 = now.position.y; now.userData.away = true; anim(v, ROOM.swap, (k) => { now.position.y = y0 + 0.06 * (1 - easeBack(k)); }, () => { now.userData.away = false; }); }
         flash(v, (s === 'nitro' ? car.at.nitro : car.at.engine).clone().add(new T3.Vector3(0, 0.03, 0)), 0.07, hex);
         serviceK(v, v.openK || 0);
       }
@@ -872,7 +946,7 @@
     state() {                       // for tests
       const v = bayV, car = v && v.car;
       return { on: !!(v && v.on), kind: car && car.kind, parts: car ? Object.assign({}, car.parts) : null, slot: v && v.slot, open: v ? +(v.openK || 0).toFixed(2) : 0, yaw: v ? +v.yaw.toFixed(2) : 0, pitch: v ? +v.pitch.toFixed(2) : 0, anims: v ? v.anims.length : 0,
-        reveal: !!(revV && revV.on), gl: !!gl };
+        reveal: !!(revV && revV.on), gl: !!gl, round: v && v.round ? { r: +v.round.r.toFixed(4), h: +v.round.h.toFixed(4) } : null };
     }
   };
   // The thing a roll gave, alone: a car (closed up, on sport wheels, in its colour and finish) or a part.

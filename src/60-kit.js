@@ -367,20 +367,23 @@ function initView() {
   ].join('\n');
   const BURNT_TEX = 'vec3 burntTex(vec3 p, vec3 n) { vec3 w = abs(n); w /= w.x + w.y + w.z; vec3 q = p * 3.2;' +
     ' return sRGBToLinear(texture2D(uBurnt, q.yz) * w.x + texture2D(uBurnt, q.xz) * w.y + texture2D(uBurnt, q.xy) * w.z).rgb; }';
-  // where: 'land' (each corner its own place and scar), 'copies' (each copy at its foot), 'baked' (each thing at its aFoot)
+  // where: 'land' (each corner its own place and scar), 'ground' (the same, laid on the land in the planet's frame
+  // without scars of its own: the hill over a tunnel, canyon walls, fields), 'copies' (each copy at its foot), 'baked'
+  // (each thing at its aFoot)
   function burning(material, where) {
+    const ground = where === 'land' || where === 'ground';   // charred as the land is, by where each corner is
     return chain(material, 'burn-' + where, (sh) => {
       Object.assign(sh.uniforms, fireU, weatherU);
-      const foot = where === 'land' ? 'position' : where === 'baked' ? 'aFoot' : '(instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz';
+      const foot = ground ? 'position' : where === 'baked' ? 'aFoot' : '(instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz';
       // how much a face looks up, for the snow: the land and what was baked into it are in the planet's frame; a copy's
       // own up is its model's
-      const up = where === 'land' ? 'dot(normalize(objectNormal), normalize(position))' : where === 'baked' ? 'dot(normalize(objectNormal), normalize(aFoot))' : 'normalize(objectNormal).y';
+      const up = ground ? 'dot(normalize(objectNormal), normalize(position))' : where === 'baked' ? 'dot(normalize(objectNormal), normalize(aFoot))' : 'normalize(objectNormal).y';
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\nvarying float vSnowUp;' + (where === 'land' ? '\nattribute float aScar;\nvarying float vScar;' : ''))
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (where === 'copies' ? '#ifdef USE_INSTANCING\nvHzAt = ' + foot + ';\n#else\nvHzAt = position;\n#endif' : 'vHzAt = ' + foot + ';') + (where === 'land' ? '\nvScar = aScar;' : '') + '\nvSnowUp = ' + up + ';');
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\nvarying float vSnowUp;' + (where === 'land' ? '\nattribute float aScar;\nvarying float vScar;' : ground ? '\nvarying float vScar;' : ''))
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (where === 'copies' ? '#ifdef USE_INSTANCING\nvHzAt = ' + foot + ';\n#else\nvHzAt = position;\n#endif' : 'vHzAt = ' + foot + ';') + (where === 'land' ? '\nvScar = aScar;' : ground ? '\nvScar = 0.0;' : '') + '\nvSnowUp = ' + up + ';');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\n' + FIRE_K + '\n' + SNOW_K + (where === 'land' ? '\nuniform sampler2D uBurnt;\nvarying float vScar;\n' + BURNT_TEX : ''))
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (where === 'land'
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\n' + FIRE_K + '\n' + SNOW_K + (ground ? '\nuniform sampler2D uBurnt;\nvarying float vScar;\n' + BURNT_TEX : ''))
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (ground
           ? ['vec2 fh = fireHere(vHzAt);',
             'float charK = max(fh.x * 0.94, vScar);',
             'if (charK > 0.002 || fh.y > 0.002) {',
@@ -392,7 +395,7 @@ function initView() {
           : 'vec2 fh = fireHere(vHzAt);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), fh.x * 0.9);\ntotalEmissiveRadiance += vec3(1.0, 0.4, 0.1) * fh.y * 1.3;')
           // snow: it settles first in drifts, then over all that faces up (the land above the sea only)
           + '\nif (uSnowCover > 0.001) {\n  float drift = fireRag(normalize(vHzAt) * 1.4) * 0.45 + uSnowCover * 1.25 - 0.5;'
-          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(' + (where === 'copies' ? '0.12, 0.32' : '0.2, 0.6') + ', vSnowUp) * smoothstep(-0.12, 0.12, drift)' + (where === 'land' ? ' * smoothstep(' + (R + SEA + 0.001).toFixed(4) + ', ' + (R + SEA + 0.006).toFixed(4) + ', length(vHzAt))' : '') + ';'
+          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(' + (where === 'copies' ? '0.12, 0.32' : '0.2, 0.6') + ', vSnowUp) * smoothstep(-0.12, 0.12, drift)' + (ground ? ' * smoothstep(' + (R + SEA + 0.001).toFixed(4) + ', ' + (R + SEA + 0.006).toFixed(4) + ', length(vHzAt))' : '') + ';'
           + '\n  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_ON, sn * ' + (where === 'copies' ? '1.0' : '0.94') + ');\n}'
           + '\nif (uCloudShadow > 0.001) {\n  vec3 cd = normalize(vHzAt);\n  float ct = cos(uCloudTime), st = sin(uCloudTime);'
           + '\n  vec3 cq = vec3(cd.x * ct - cd.z * st, cd.y, cd.x * st + cd.z * ct);'
@@ -402,7 +405,7 @@ function initView() {
   }
   burning(mat.land, 'land'); burning(mat.sway, 'copies'); burning(mat.rock, 'copies'); burning(mat.built, 'baked');
   // The same weather (snow settling on what faces up, the clouds' shadows) on the rest of what is laid in the planet's
-  // own frame: the roofs over tunnels, canyon walls, fields and paving.
+  // own frame: the paving (stone: a fire goes over it). The hills over tunnels, canyon walls and fields burn as the land does.
   const RAG = 'float wxRag(vec3 d) { return sin(d.x * 41.0 + 2.0 * sin(d.y * 29.0)) * sin(d.y * 37.0 + 2.0 * sin(d.z * 23.0)) * sin(d.z * 43.0 + 2.0 * sin(d.x * 31.0)) + 0.35 * sin(dot(d, vec3(91.0, 57.0, 73.0))); }';
   function weathered(material) {
     return chain(material, 'weather', (sh) => {
@@ -422,7 +425,7 @@ function initView() {
           + '\n  diffuseColor.rgb *= 1.0 - 0.3 * shadeK * min(uCloudShadow, 1.0);\n}');
     });
   }
-  weathered(mat.canyon);
+  burning(mat.canyon, 'ground');
   // The flood on the land: the ground goes from where it was to where it is now as the front passes (heights and shading).
   mat.land.defaultAttributeValues = Object.assign({}, mat.land.defaultAttributeValues, { aWas: [0, 0, 0], aWasN: [0, 0, 0] });
   chain(mat.land, 'flood', (sh) => {
@@ -684,6 +687,12 @@ function initView() {
       own(cyl(0.005, 0.0062, 0.072, 12, 0.022, 0, -0.012), C.brick, 0.8, 1.04),
       own(cyl(0.0052, 0.0052, 0.003, 12, 0.022, 0.05, -0.012), C.base, 0.95, 1), own(cyl(0.0052, 0.0052, 0.003, 12, 0.022, 0.06, -0.012), C.base, 0.95, 1),
       own(box(0.012, 0.012, 0.002, -0.018, 0.006, 0.0205), C.door, 0.9, 1), own(box(0.064, 0.004, 0.044, 0, -0.002, 0), C.stone, 0.75, 0.85)
+    ]),
+    // a works' shed: a low white hall, a shallow roof, a roller door on its front (+z)
+    shed: join([
+      own(box(0.032, 0.019, 0.04, 0, 0.0095, 0), C.base, 0.84, 1.02), own(box(0.034, 0.004, 0.042, 0, -0.002, 0), C.stone, 0.75, 0.85),
+      own(prism(0.036, 0.008, 0.043, 0, 0.019, 0), C.steel, 0.82, 1.05), own(box(0.016, 0.013, 0.002, 0, 0.0065, 0.0205), C.steel, 0.7, 0.85),
+      lights(own(box(0.022, 0.003, 0.002, 0, 0.0155, 0.0205), C.window, 1, 1))
     ]),
     campfire: join([
       ...ringOf(7, 0.0068, (x, z, a) => own(new T3.DodecahedronGeometry(0.0022, 0).scale(1, 0.7, 1).translate(x, 0.0008, z), C.darkStone, 0.75, 1)),

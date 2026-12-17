@@ -459,15 +459,42 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   border-top:var(--hair);
 }
 .eyebrow-row.is-purse{margin:0;padding-top:calc(var(--u) * 2)}   /* on the small card: closer under the name */
+/* ---------- the card as a pill: one slim line, the name and number, the money (its lap line along the foot), the three
+   ways beside the planet and a new planet as a round button. The rows stand aside (display:contents) so their pieces
+   sit on the pill's grid ---------- */
+.info .eyebrow-row{display:contents}
+.info .eyebrow-row.is-purse::before{top:auto;bottom:calc(var(--hair-w) * -1)}   /* the lap: along the foot */
+.info .is-purse > .eyebrow{display:grid;gap:var(--u);align-content:center}
+.info .is-purse > .eyebrow span{display:block}
+.info .apps{align-self:center}
+.info{
+  grid-template-columns:minmax(0, 1fr) auto auto auto;grid-template-rows:auto auto;align-items:center;gap:var(--u) calc(var(--u) * 3);
+  padding:calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 2) var(--card-pad);
+  border-radius:var(--pill);
+}
+.info .planet-name{grid-area:1 / 1;align-self:end;font-size:var(--t-value)}
+.info .planet-no{grid-area:2 / 1;align-self:start}
+.info .is-purse > .eyebrow{grid-area:1 / 2 / 3 / 3;justify-items:end}
+.info .apps{grid-area:1 / 3 / 3 / 4}
+.info #newPlanet{grid-area:1 / 4 / 3 / 5;margin:0}
+.info .eyebrow-row.is-purse::before{left:calc(var(--u) * 6);right:calc(var(--u) * 6)}
+/* a name that would not fit whole beside the money and the buttons (a small phone, a long name) gets a line of its own
+   (is-tight, set by fitPill), so it can be read */
+.info.is-tight{grid-template-columns:minmax(0, 1fr) auto auto;grid-template-rows:auto auto;border-radius:var(--radius-sheet)}
+.info.is-tight .planet-name{grid-area:1 / 1 / 2 / 3}
+.info.is-tight #newPlanet{grid-area:1 / 3;justify-self:end}
+.info.is-tight .planet-no{grid-area:2 / 1}
+.info.is-tight .is-purse > .eyebrow{grid-area:2 / 2}
+.info.is-tight .apps{grid-area:2 / 3}
 .stats{
   display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:calc(var(--u) * 4);
 }
 .stats div{display:grid;gap:calc(var(--u) * 2);align-content:start}
-.stats dt{
+.stats dt,.bar-name,.slot-label{
   font:var(--type-label);
   letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--mute);
 }
-.stats dd{
+.stats dd,.bar-num{
   margin:0;
   font:var(--type-value);
   font-variant-numeric:tabular-nums;
@@ -800,7 +827,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .reel-line b:empty,.reel-cell.is-rolling .reel-line{display:none}
 .roller-say{color:var(--ink)}                           /* as it rolls: that it does, and how lucky this one is */
 .roller-say:empty{display:none}
-/* how many of it there are now, on the corner of its picture (NEW the first time): here, in the bag and in the garage */
+/* on the corner of its picture: in the bag and the garage how many of it there are; on a reel only NEW, the first time */
 .count-badge{
   position:absolute;top:0;right:0;translate:25% -25%;
   min-width:calc(var(--u) * 5);height:calc(var(--u) * 5);padding:0 var(--u);
@@ -864,17 +891,32 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .roll-odds{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums;color:var(--mute)}
 .roll.is-landed .roll-name{animation:count-in var(--slow) var(--ease-out)}
 .roll .die-btn{flex:none}
-.stats.is-dice{grid-template-columns:repeat(2, minmax(0, 1fr));padding-bottom:calc(var(--u) * 3)}   /* as the shop's, and the rarest's long odds wrap */
+.stats.is-dice{grid-template-columns:repeat(3, minmax(0, 1fr));gap:calc(var(--u) * 3);margin-top:0;padding-top:0;border-top:0;padding-bottom:calc(var(--u) * 3)}   /* luck, rolls so far, the rarest: three figures side by side, as the shop's two */
 .stats.is-dice div{min-width:0}
 .stats.is-dice dd small{overflow:hidden;text-overflow:ellipsis}
 .dice-sub{margin:calc(var(--u) * 4) 0 calc(var(--u) * 2)}
+.dice-sub.is-first{margin-top:calc(var(--u) * 2)}
+/* the Dice window in four parts, each under its name with a line on what it is for */
+.dice-how{margin:calc(var(--u) * -1) 0 calc(var(--u) * 3)}
+#dicePanel .dice-sub:not(.is-first){padding-top:calc(var(--u) * 3);border-top:var(--hair)}
+/* the collection: a bar of how much of it you have, then each tier under its dot, its name, its chances and how many of it
+   you have, its cars and parts as the bag's tiles (not to tap): picture, name, what it is and its chance */
+.dex-bar{height:var(--hair-w);margin:0 0 calc(var(--u) * 3);background:var(--line);border-radius:var(--pill);overflow:hidden}
+.dex-bar i{display:block;height:100%;background:var(--ink);border-radius:inherit;transition:width var(--slow) var(--ease-out)}
+.dex-tier + .dex-tier{margin-top:calc(var(--u) * 4)}
+.dex-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--u) calc(var(--u) * 2);margin:0 0 calc(var(--u) * 2)}
+.dex-head .dex-range{flex-basis:100%;padding-left:calc(var(--u) * 4);color:var(--mute);letter-spacing:var(--ls-mono);font-variant-numeric:tabular-nums}   /* its chances, under its name */
+.dex-head b{margin-left:auto;font-weight:inherit;font-variant-numeric:tabular-nums}
+.dex-cell .cell-name{max-width:100%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.dex-cell .cell-sub{letter-spacing:var(--ls-mono);font-variant-numeric:tabular-nums}
+.dex-cell.is-unfound .pic{filter:contrast(0);opacity:var(--dim)}   /* not rolled yet: only its shadow */
+.dex-cell.is-unfound .cell-name{color:var(--mute)}
 .rows.is-dice li{grid-template-columns:auto 1fr auto}
 .rows.is-dice .who{min-width:0}
 .rows.is-dice .is-unfound strong{color:var(--mute)}
 .rows.is-dice .part{width:var(--tap);height:var(--tap)}
 .rows.is-dice .time .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}   /* how rare, by its odds */
 .rows.is-dice .is-unfound .pic{filter:contrast(0);opacity:var(--dim)}   /* not rolled yet: only its shadow */
-.dice-all{margin-top:calc(var(--u) * 3)}
 /* ---------- the bag and the garage ---------- */
 /* a thing you have, as a tile to tap: its picture, how many (the corner), its name; the one chosen has an ink edge, the
    one in use (the car you drive, a part fitted to it) a tick in its other corner. Tiles stand in a grid that fills
@@ -889,7 +931,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   text-align:center;
 }
 .cell .pic{width:100%;max-width:calc(var(--u) * 14);height:auto;aspect-ratio:1}
-.cell-name{font:var(--type-chip);line-height:var(--lh-two);overflow-wrap:anywhere}
+.cell-name,.slot-name{font:var(--type-chip);line-height:var(--lh-two);overflow-wrap:anywhere}
 .cell-name .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}   /* its tier, as everywhere else: a dot in its colour */
 .cell-sub{font:var(--type-label);letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--mute)}
 .cell[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 var(--hair-w) var(--ink)}
@@ -911,13 +953,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .rows.is-pick .who span:empty{display:none}
 /* ---------- the garage: a white room on the planet's left ----------
    It comes in from the left as the main screen goes off to the right (--left, 0 to 1, the share of the way it is in).
-   Nothing in it but the car you drive, big, in 3D, to turn any way; over it its name, as big as the planet's (smaller on a short screen, so the car keeps its room); under it
-   what it does, its four slots, and a row to slide: the parts for the slot that is open, or your cars. Always by day:
-   white paper, dark ink, whatever the hour on the planet */
+   Nothing in it but the car you drive, big, in 3D, to turn any way, with an arrow to either side of it for your next
+   or last car; over it its name, as big as fits on one line, and under the name what kind of car it is. Under the car
+   how it drives (three thin bars), its four slots as words on hairlines, no boxes, and with one open a row to slide:
+   the parts for it. Always by day: white paper, dark ink, whatever the hour on the planet */
 .garage{
   position:absolute;inset:0;z-index:3;
-  display:grid;grid-template-rows:auto auto minmax(0, 1fr) auto;
+  display:grid;grid-template-rows:auto auto minmax(0, 1fr) auto;grid-template-columns:minmax(0, 1fr);
   --paper:var(--paper-day);--ink:var(--ink-day);--mute:var(--mute-day);--line:var(--line-day);--hair:var(--hair-w) solid var(--line);
+  --glass:color-mix(in oklab, var(--paper) 74%, transparent);
   --focus:2px solid var(--ink);
   color-scheme:light;
   background:var(--paper);color:var(--ink);
@@ -930,9 +974,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   display:flex;align-items:center;justify-content:space-between;
   padding:max(calc(var(--u) * 4), env(safe-area-inset-top)) var(--gutter) 0;
 }
-.garage-car{padding:calc(var(--u) * 4) var(--gutter) 0;display:grid;gap:calc(var(--u) * 2)}
+.garage-car{padding:calc(var(--u) * 4) var(--gutter) 0;display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 2);--name-size:min(var(--t-name), 11cqw)}
 .bay-tier{display:flex;align-items:center;gap:calc(var(--u) * 2)}
-.bay-name{margin:0;font:var(--type-name);font-size:min(var(--t-name), 11cqw);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;text-wrap:balance}
+.bay-count{font-variant-numeric:tabular-nums}           /* which of your cars: 3 / 12 */
+/* its name on one line, as big as the name type, smaller only where a long one needs it (fitName: --fit); the line
+   keeps its height, so the car under it stays put from one car to the next */
+.bay-name{
+  margin:0;min-width:0;height:1lh;display:flex;align-items:flex-end;white-space:nowrap;
+  font:var(--type-name);font-size:var(--name-size);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;
+}
+.bay-name span{font-size:calc(var(--name-size) * var(--fit, 1))}
+.bay-type{margin:0;font:var(--type-note);color:var(--mute)}   /* what kind of car, and what a lap pays */
 /* the car: the canvas fills what the rest leaves */
 .bay{position:relative;min-height:0}
 .bay-view{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
@@ -940,21 +992,60 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .bay-view:focus-visible{outline-offset:calc(var(--u) * -2)}
 .bay-pic{position:absolute;inset:0;margin:auto;width:min(80%, calc(var(--u) * 60));height:auto;aspect-ratio:1}
 .bay-note{position:absolute;left:0;right:0;bottom:calc(var(--u) * 2);text-align:center;pointer-events:none;transition:opacity var(--slow) ease}
-.bay.is-turned .bay-note{opacity:0}                    /* it has been turned: no need to say how */
+.bay.is-turned .bay-note,.bay.is-open .bay-note{opacity:0}   /* it has been turned: no need to say how; opened up, it fills the view */
+/* your last car and your next, to either side of it: glass, as the cards over the planet, so the car shows through
+   them as it turns by */
+.bay-step{position:absolute;z-index:1;top:50%;translate:0 -50%;background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.bay-step.is-prev{left:var(--edge)}
+.bay-step.is-next{right:var(--edge)}
 /* under the car */
 .garage-deck{padding:0 var(--gutter) max(calc(var(--u) * 4), env(safe-area-inset-bottom));container-type:inline-size}
-.stats.is-garage{grid-template-columns:repeat(3, minmax(0, 1fr));margin-top:0;padding-bottom:calc(var(--u) * 3)}
-.stats.is-garage div{min-width:0}
+/* how it drives, out of 100: a thin bar each on a hairline, its figure by it. A part pointed at in the row shows,
+   lighter, what it would add (is-up), or what it would take away (is-down: the bar drawn back), and the difference */
+.bars{
+  display:grid;grid-template-columns:auto minmax(0, 1fr) auto;align-items:center;gap:calc(var(--u) * 3) calc(var(--u) * 4);
+  padding:calc(var(--u) * 3) 0;border-top:var(--hair);
+}
+.bar-row{display:contents}
+.bar{position:relative;height:var(--u);background:linear-gradient(var(--line), var(--line)) 0 50% / 100% var(--hair-w) no-repeat}
+.bar i{position:absolute;top:0;bottom:0;border-radius:var(--pill);transition:left var(--slow) var(--ease-out),width var(--slow) var(--ease-out)}
+.bar-fill{left:0;width:calc(var(--lo, 0) * 1%);background:var(--ink)}
+.bar-peek{left:calc(var(--lo, 0) * 1%);width:calc((var(--hi, 0) - var(--lo, 0)) * 1%);background:var(--ink);opacity:var(--dim)}
+.is-down .bar-peek{background:repeating-linear-gradient(90deg, var(--ink) 0 var(--hair-w), transparent var(--hair-w) calc(var(--hair-w) * 3))}   /* what it would lose: dotted */
+.bar-num{min-width:calc(var(--u) * 12);display:flex;align-items:baseline;justify-content:flex-end;gap:var(--u)}   /* its type: the stats' figures (.stats dd) */
+.bar-num b{font-weight:inherit}
+.bar-num small{font:var(--type-tag);letter-spacing:var(--ls-mono);color:var(--mute)}
+.is-up .bar-num small{color:var(--ink)}
 .deck-head{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 2);padding-top:calc(var(--u) * 3);border-top:var(--hair)}
 .sheet-note.deck-note{margin:var(--u) 0 0}
 .deck-note:empty{display:none}
-/* what is fitted, slot by slot (tap one: the car opens up there, and the row under it is the parts you have for it) */
-.slots{display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:calc(var(--u) * 2);margin-top:calc(var(--u) * 3)}
-.slots .cell{padding:calc(var(--u) * 2) var(--u)}
-.slots .cell .pic{max-width:calc(var(--u) * 12)}
-.slots .cell-name{font-size:var(--t-micro)}
+/* what is fitted, slot by slot: two columns of words on hairlines, no boxes; its picture small beside it, the slot's
+   name over it; the one open has its rule in ink (tap one: the car opens up there, and the row under is the parts you
+   have for it) */
+.slots{display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));column-gap:calc(var(--u) * 4);margin-top:calc(var(--u) * 2)}
+.slot-btn{
+  position:relative;min-height:calc(var(--u) * 13);
+  display:grid;grid-template-columns:auto minmax(0, 1fr);align-items:center;gap:calc(var(--u) * 3);
+  padding:calc(var(--u) * 2) 0;
+  border-top:var(--hair);
+  text-align:left;
+  transition:border-color var(--quick) ease;
+}
+.slot-btn:nth-last-child(-n + 2){border-bottom:var(--hair)}
+.slot-btn[aria-pressed="true"]{border-top-color:var(--ink);box-shadow:inset 0 var(--hair-w) 0 var(--ink)}
+.slot-btn:focus-visible{outline-offset:0}
+.slot-pic{width:calc(var(--u) * 9);height:calc(var(--u) * 9)}
+.slot-pic.is-shiny{animation:none;filter:drop-shadow(0 0 var(--u) var(--tier))}   /* the aura stands still, as in the lists */
+.slot-pic.is-shiny.is-mythic{filter:drop-shadow(0 0 var(--u) var(--glow-3))}
+.slot-words{display:grid;gap:var(--u);min-width:0}
+.slot-label{transition:color var(--quick) ease}   /* its type: the stats' labels (.stats dt) */
+.slot-btn:hover .slot-label,.slot-btn[aria-pressed="true"] .slot-label{color:var(--ink)}
+.slot-name .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}   /* its tier, as everywhere else: a dot in its colour */
+.slot-btn.is-none .slot-pic{opacity:var(--dim)}         /* nothing in the slot */
+.slot-btn.is-none .slot-name{color:var(--mute)}
 .deck-row{margin-top:calc(var(--u) * 3)}
-/* a row to slide sideways: tiles of one width, the next one showing at the edge */
+/* a row to slide sideways: tiles of one width, the next one showing at the edge; here as the bag's, with no box (the
+   one fitted has its ink edge) */
 .strip{
   list-style:none;margin:calc(var(--u) * 2) calc(var(--gutter) * -1) 0;padding:0 var(--gutter);
   display:flex;gap:calc(var(--u) * 2);
@@ -963,21 +1054,21 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .strip::-webkit-scrollbar{display:none}
 .strip li{flex:0 0 calc(var(--u) * 21);scroll-snap-align:start}
+.strip .cell{border-color:transparent;background:none}
+.strip .cell[aria-pressed="true"]{border-color:var(--ink)}
 .strip .cell:focus-visible{outline-offset:calc(var(--u) * -1)}   /* the strip would cut a ring outside it */
 .strip .cell .pic{max-width:calc(var(--u) * 13)}
-/* a short screen: the car keeps most of it. The name smaller, what it does closer together, smaller tiles; the shortest
-   phones show the slots by their names alone */
+/* a short screen: the car keeps most of it. The name smaller, what it does closer together, smaller pictures; the
+   shortest phones show the slots by their words alone */
 @container (max-height:780px){
-  .garage-car{padding-top:calc(var(--u) * 2);gap:var(--u)}
-  .bay-name{font-size:min(var(--t-name), 7.5cqw)}
-  .stats.is-garage{padding:calc(var(--u) * 2) 0}
-  .stats.is-garage div{gap:var(--u)}
-  .stats.is-garage dt{white-space:nowrap}
-  .stats.is-garage dd small{display:none}
+  .garage-car{padding-top:calc(var(--u) * 2);gap:var(--u);--name-size:min(var(--t-name), 9cqw)}
+  .bars{padding:calc(var(--u) * 2) 0;row-gap:calc(var(--u) * 2)}
+  .bar-num{font:var(--type-eyebrow)}
   .deck-head{padding-top:calc(var(--u) * 2)}
-  .slots,.deck-row{margin-top:calc(var(--u) * 2)}
-  .slots .cell{gap:var(--u)}
-  .slots .cell .pic{max-width:calc(var(--u) * 8)}
+  .slots{margin-top:var(--u)}
+  .deck-row{margin-top:calc(var(--u) * 2)}
+  .slot-btn{min-height:var(--tap);padding:var(--u) 0;gap:calc(var(--u) * 2)}
+  .slot-pic{width:calc(var(--u) * 7);height:calc(var(--u) * 7)}
   .strip{margin-top:var(--u)}
   .strip li{flex-basis:calc(var(--u) * 18)}
   .strip .cell{gap:var(--u);padding:var(--u) var(--u) calc(var(--u) * 2)}
@@ -985,7 +1076,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .garage-deck{padding-bottom:max(calc(var(--u) * 3), env(safe-area-inset-bottom))}
 }
 @container (max-height:600px){
-  .slots .cell .pic{display:none}
+  .slot-pic{display:none}
+  .slot-btn{grid-template-columns:minmax(0, 1fr)}
 }
 /* a rare roll, big over everything with no box: its tier's light round it, a flash as it lands; it goes by itself */
 .reveal{
@@ -1035,6 +1127,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .reveal.is-mythic .glint-ring.is-late{display:block;animation-delay:calc(var(--slow) * .75)}
 .reveal-name{margin:0;font:var(--type-name);font-size:min(var(--t-name), 9cqw);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;text-wrap:balance}
 .reveal-odds{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums}
+.reveal-odds small{font:var(--type-label);letter-spacing:var(--ls-mono)}   /* the same chance as 1 in n, smaller: as a figure's second line (.stats dd small), in ink over the planet */
 @keyframes roll-fill{from{--roll-k:0}to{--roll-k:1}}
 @keyframes pic-flick{from{translate:0 -30%;scale:.9;opacity:.4}}
 @keyframes glint-in{from{scale:.3;opacity:0}}
@@ -1062,7 +1155,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .rows.is-shop li > button{grid-column:1 / -1;justify-content:center}
   .rows.is-dice li{grid-template-columns:auto 1fr;row-gap:calc(var(--u) * 2)}
   .rows.is-dice .time{grid-column:2;text-align:left}
-  .stats.is-dice{grid-template-columns:minmax(0, 1fr)}  /* the luck, and under it the rarest */
+  .stats.is-dice{grid-template-columns:repeat(2, minmax(0, 1fr));gap:calc(var(--u) * 3) calc(var(--u) * 2)}   /* luck and rolls side by side, the rarest under them; a note wraps under its figure */
+  .stats.is-dice > div:last-child{grid-column:1 / -1}
+  .stats.is-dice dd small{white-space:normal}
   /* the die beside the line over the name; the name across the window, sized so its longest word fits */
   .roll{display:grid;grid-template-columns:minmax(0, 1fr) auto;column-gap:calc(var(--u) * 3);row-gap:calc(var(--u) * 2)}
   .roll-what{display:contents}

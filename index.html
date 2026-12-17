@@ -473,15 +473,42 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   border-top:var(--hair);
 }
 .eyebrow-row.is-purse{margin:0;padding-top:calc(var(--u) * 2)}   /* on the small card: closer under the name */
+/* ---------- the card as a pill: one slim line, the name and number, the money (its lap line along the foot), the three
+   ways beside the planet and a new planet as a round button. The rows stand aside (display:contents) so their pieces
+   sit on the pill's grid ---------- */
+.info .eyebrow-row{display:contents}
+.info .eyebrow-row.is-purse::before{top:auto;bottom:calc(var(--hair-w) * -1)}   /* the lap: along the foot */
+.info .is-purse > .eyebrow{display:grid;gap:var(--u);align-content:center}
+.info .is-purse > .eyebrow span{display:block}
+.info .apps{align-self:center}
+.info{
+  grid-template-columns:minmax(0, 1fr) auto auto auto;grid-template-rows:auto auto;align-items:center;gap:var(--u) calc(var(--u) * 3);
+  padding:calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 2) var(--card-pad);
+  border-radius:var(--pill);
+}
+.info .planet-name{grid-area:1 / 1;align-self:end;font-size:var(--t-value)}
+.info .planet-no{grid-area:2 / 1;align-self:start}
+.info .is-purse > .eyebrow{grid-area:1 / 2 / 3 / 3;justify-items:end}
+.info .apps{grid-area:1 / 3 / 3 / 4}
+.info #newPlanet{grid-area:1 / 4 / 3 / 5;margin:0}
+.info .eyebrow-row.is-purse::before{left:calc(var(--u) * 6);right:calc(var(--u) * 6)}
+/* a name that would not fit whole beside the money and the buttons (a small phone, a long name) gets a line of its own
+   (is-tight, set by fitPill), so it can be read */
+.info.is-tight{grid-template-columns:minmax(0, 1fr) auto auto;grid-template-rows:auto auto;border-radius:var(--radius-sheet)}
+.info.is-tight .planet-name{grid-area:1 / 1 / 2 / 3}
+.info.is-tight #newPlanet{grid-area:1 / 3;justify-self:end}
+.info.is-tight .planet-no{grid-area:2 / 1}
+.info.is-tight .is-purse > .eyebrow{grid-area:2 / 2}
+.info.is-tight .apps{grid-area:2 / 3}
 .stats{
   display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:calc(var(--u) * 4);
 }
 .stats div{display:grid;gap:calc(var(--u) * 2);align-content:start}
-.stats dt{
+.stats dt,.bar-name,.slot-label{
   font:var(--type-label);
   letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--mute);
 }
-.stats dd{
+.stats dd,.bar-num{
   margin:0;
   font:var(--type-value);
   font-variant-numeric:tabular-nums;
@@ -814,7 +841,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .reel-line b:empty,.reel-cell.is-rolling .reel-line{display:none}
 .roller-say{color:var(--ink)}                           /* as it rolls: that it does, and how lucky this one is */
 .roller-say:empty{display:none}
-/* how many of it there are now, on the corner of its picture (NEW the first time): here, in the bag and in the garage */
+/* on the corner of its picture: in the bag and the garage how many of it there are; on a reel only NEW, the first time */
 .count-badge{
   position:absolute;top:0;right:0;translate:25% -25%;
   min-width:calc(var(--u) * 5);height:calc(var(--u) * 5);padding:0 var(--u);
@@ -878,17 +905,32 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .roll-odds{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums;color:var(--mute)}
 .roll.is-landed .roll-name{animation:count-in var(--slow) var(--ease-out)}
 .roll .die-btn{flex:none}
-.stats.is-dice{grid-template-columns:repeat(2, minmax(0, 1fr));padding-bottom:calc(var(--u) * 3)}   /* as the shop's, and the rarest's long odds wrap */
+.stats.is-dice{grid-template-columns:repeat(3, minmax(0, 1fr));gap:calc(var(--u) * 3);margin-top:0;padding-top:0;border-top:0;padding-bottom:calc(var(--u) * 3)}   /* luck, rolls so far, the rarest: three figures side by side, as the shop's two */
 .stats.is-dice div{min-width:0}
 .stats.is-dice dd small{overflow:hidden;text-overflow:ellipsis}
 .dice-sub{margin:calc(var(--u) * 4) 0 calc(var(--u) * 2)}
+.dice-sub.is-first{margin-top:calc(var(--u) * 2)}
+/* the Dice window in four parts, each under its name with a line on what it is for */
+.dice-how{margin:calc(var(--u) * -1) 0 calc(var(--u) * 3)}
+#dicePanel .dice-sub:not(.is-first){padding-top:calc(var(--u) * 3);border-top:var(--hair)}
+/* the collection: a bar of how much of it you have, then each tier under its dot, its name, its chances and how many of it
+   you have, its cars and parts as the bag's tiles (not to tap): picture, name, what it is and its chance */
+.dex-bar{height:var(--hair-w);margin:0 0 calc(var(--u) * 3);background:var(--line);border-radius:var(--pill);overflow:hidden}
+.dex-bar i{display:block;height:100%;background:var(--ink);border-radius:inherit;transition:width var(--slow) var(--ease-out)}
+.dex-tier + .dex-tier{margin-top:calc(var(--u) * 4)}
+.dex-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--u) calc(var(--u) * 2);margin:0 0 calc(var(--u) * 2)}
+.dex-head .dex-range{flex-basis:100%;padding-left:calc(var(--u) * 4);color:var(--mute);letter-spacing:var(--ls-mono);font-variant-numeric:tabular-nums}   /* its chances, under its name */
+.dex-head b{margin-left:auto;font-weight:inherit;font-variant-numeric:tabular-nums}
+.dex-cell .cell-name{max-width:100%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.dex-cell .cell-sub{letter-spacing:var(--ls-mono);font-variant-numeric:tabular-nums}
+.dex-cell.is-unfound .pic{filter:contrast(0);opacity:var(--dim)}   /* not rolled yet: only its shadow */
+.dex-cell.is-unfound .cell-name{color:var(--mute)}
 .rows.is-dice li{grid-template-columns:auto 1fr auto}
 .rows.is-dice .who{min-width:0}
 .rows.is-dice .is-unfound strong{color:var(--mute)}
 .rows.is-dice .part{width:var(--tap);height:var(--tap)}
 .rows.is-dice .time .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}   /* how rare, by its odds */
 .rows.is-dice .is-unfound .pic{filter:contrast(0);opacity:var(--dim)}   /* not rolled yet: only its shadow */
-.dice-all{margin-top:calc(var(--u) * 3)}
 /* ---------- the bag and the garage ---------- */
 /* a thing you have, as a tile to tap: its picture, how many (the corner), its name; the one chosen has an ink edge, the
    one in use (the car you drive, a part fitted to it) a tick in its other corner. Tiles stand in a grid that fills
@@ -903,7 +945,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   text-align:center;
 }
 .cell .pic{width:100%;max-width:calc(var(--u) * 14);height:auto;aspect-ratio:1}
-.cell-name{font:var(--type-chip);line-height:var(--lh-two);overflow-wrap:anywhere}
+.cell-name,.slot-name{font:var(--type-chip);line-height:var(--lh-two);overflow-wrap:anywhere}
 .cell-name .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}   /* its tier, as everywhere else: a dot in its colour */
 .cell-sub{font:var(--type-label);letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--mute)}
 .cell[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 0 0 0 var(--hair-w) var(--ink)}
@@ -925,13 +967,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .rows.is-pick .who span:empty{display:none}
 /* ---------- the garage: a white room on the planet's left ----------
    It comes in from the left as the main screen goes off to the right (--left, 0 to 1, the share of the way it is in).
-   Nothing in it but the car you drive, big, in 3D, to turn any way; over it its name, as big as the planet's (smaller on a short screen, so the car keeps its room); under it
-   what it does, its four slots, and a row to slide: the parts for the slot that is open, or your cars. Always by day:
-   white paper, dark ink, whatever the hour on the planet */
+   Nothing in it but the car you drive, big, in 3D, to turn any way, with an arrow to either side of it for your next
+   or last car; over it its name, as big as fits on one line, and under the name what kind of car it is. Under the car
+   how it drives (three thin bars), its four slots as words on hairlines, no boxes, and with one open a row to slide:
+   the parts for it. Always by day: white paper, dark ink, whatever the hour on the planet */
 .garage{
   position:absolute;inset:0;z-index:3;
-  display:grid;grid-template-rows:auto auto minmax(0, 1fr) auto;
+  display:grid;grid-template-rows:auto auto minmax(0, 1fr) auto;grid-template-columns:minmax(0, 1fr);
   --paper:var(--paper-day);--ink:var(--ink-day);--mute:var(--mute-day);--line:var(--line-day);--hair:var(--hair-w) solid var(--line);
+  --glass:color-mix(in oklab, var(--paper) 74%, transparent);
   --focus:2px solid var(--ink);
   color-scheme:light;
   background:var(--paper);color:var(--ink);
@@ -944,9 +988,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   display:flex;align-items:center;justify-content:space-between;
   padding:max(calc(var(--u) * 4), env(safe-area-inset-top)) var(--gutter) 0;
 }
-.garage-car{padding:calc(var(--u) * 4) var(--gutter) 0;display:grid;gap:calc(var(--u) * 2)}
+.garage-car{padding:calc(var(--u) * 4) var(--gutter) 0;display:grid;grid-template-columns:minmax(0, 1fr);gap:calc(var(--u) * 2);--name-size:min(var(--t-name), 11cqw)}
 .bay-tier{display:flex;align-items:center;gap:calc(var(--u) * 2)}
-.bay-name{margin:0;font:var(--type-name);font-size:min(var(--t-name), 11cqw);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;text-wrap:balance}
+.bay-count{font-variant-numeric:tabular-nums}           /* which of your cars: 3 / 12 */
+/* its name on one line, as big as the name type, smaller only where a long one needs it (fitName: --fit); the line
+   keeps its height, so the car under it stays put from one car to the next */
+.bay-name{
+  margin:0;min-width:0;height:1lh;display:flex;align-items:flex-end;white-space:nowrap;
+  font:var(--type-name);font-size:var(--name-size);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;
+}
+.bay-name span{font-size:calc(var(--name-size) * var(--fit, 1))}
+.bay-type{margin:0;font:var(--type-note);color:var(--mute)}   /* what kind of car, and what a lap pays */
 /* the car: the canvas fills what the rest leaves */
 .bay{position:relative;min-height:0}
 .bay-view{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
@@ -954,21 +1006,60 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .bay-view:focus-visible{outline-offset:calc(var(--u) * -2)}
 .bay-pic{position:absolute;inset:0;margin:auto;width:min(80%, calc(var(--u) * 60));height:auto;aspect-ratio:1}
 .bay-note{position:absolute;left:0;right:0;bottom:calc(var(--u) * 2);text-align:center;pointer-events:none;transition:opacity var(--slow) ease}
-.bay.is-turned .bay-note{opacity:0}                    /* it has been turned: no need to say how */
+.bay.is-turned .bay-note,.bay.is-open .bay-note{opacity:0}   /* it has been turned: no need to say how; opened up, it fills the view */
+/* your last car and your next, to either side of it: glass, as the cards over the planet, so the car shows through
+   them as it turns by */
+.bay-step{position:absolute;z-index:1;top:50%;translate:0 -50%;background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.bay-step.is-prev{left:var(--edge)}
+.bay-step.is-next{right:var(--edge)}
 /* under the car */
 .garage-deck{padding:0 var(--gutter) max(calc(var(--u) * 4), env(safe-area-inset-bottom));container-type:inline-size}
-.stats.is-garage{grid-template-columns:repeat(3, minmax(0, 1fr));margin-top:0;padding-bottom:calc(var(--u) * 3)}
-.stats.is-garage div{min-width:0}
+/* how it drives, out of 100: a thin bar each on a hairline, its figure by it. A part pointed at in the row shows,
+   lighter, what it would add (is-up), or what it would take away (is-down: the bar drawn back), and the difference */
+.bars{
+  display:grid;grid-template-columns:auto minmax(0, 1fr) auto;align-items:center;gap:calc(var(--u) * 3) calc(var(--u) * 4);
+  padding:calc(var(--u) * 3) 0;border-top:var(--hair);
+}
+.bar-row{display:contents}
+.bar{position:relative;height:var(--u);background:linear-gradient(var(--line), var(--line)) 0 50% / 100% var(--hair-w) no-repeat}
+.bar i{position:absolute;top:0;bottom:0;border-radius:var(--pill);transition:left var(--slow) var(--ease-out),width var(--slow) var(--ease-out)}
+.bar-fill{left:0;width:calc(var(--lo, 0) * 1%);background:var(--ink)}
+.bar-peek{left:calc(var(--lo, 0) * 1%);width:calc((var(--hi, 0) - var(--lo, 0)) * 1%);background:var(--ink);opacity:var(--dim)}
+.is-down .bar-peek{background:repeating-linear-gradient(90deg, var(--ink) 0 var(--hair-w), transparent var(--hair-w) calc(var(--hair-w) * 3))}   /* what it would lose: dotted */
+.bar-num{min-width:calc(var(--u) * 12);display:flex;align-items:baseline;justify-content:flex-end;gap:var(--u)}   /* its type: the stats' figures (.stats dd) */
+.bar-num b{font-weight:inherit}
+.bar-num small{font:var(--type-tag);letter-spacing:var(--ls-mono);color:var(--mute)}
+.is-up .bar-num small{color:var(--ink)}
 .deck-head{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 2);padding-top:calc(var(--u) * 3);border-top:var(--hair)}
 .sheet-note.deck-note{margin:var(--u) 0 0}
 .deck-note:empty{display:none}
-/* what is fitted, slot by slot (tap one: the car opens up there, and the row under it is the parts you have for it) */
-.slots{display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:calc(var(--u) * 2);margin-top:calc(var(--u) * 3)}
-.slots .cell{padding:calc(var(--u) * 2) var(--u)}
-.slots .cell .pic{max-width:calc(var(--u) * 12)}
-.slots .cell-name{font-size:var(--t-micro)}
+/* what is fitted, slot by slot: two columns of words on hairlines, no boxes; its picture small beside it, the slot's
+   name over it; the one open has its rule in ink (tap one: the car opens up there, and the row under is the parts you
+   have for it) */
+.slots{display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));column-gap:calc(var(--u) * 4);margin-top:calc(var(--u) * 2)}
+.slot-btn{
+  position:relative;min-height:calc(var(--u) * 13);
+  display:grid;grid-template-columns:auto minmax(0, 1fr);align-items:center;gap:calc(var(--u) * 3);
+  padding:calc(var(--u) * 2) 0;
+  border-top:var(--hair);
+  text-align:left;
+  transition:border-color var(--quick) ease;
+}
+.slot-btn:nth-last-child(-n + 2){border-bottom:var(--hair)}
+.slot-btn[aria-pressed="true"]{border-top-color:var(--ink);box-shadow:inset 0 var(--hair-w) 0 var(--ink)}
+.slot-btn:focus-visible{outline-offset:0}
+.slot-pic{width:calc(var(--u) * 9);height:calc(var(--u) * 9)}
+.slot-pic.is-shiny{animation:none;filter:drop-shadow(0 0 var(--u) var(--tier))}   /* the aura stands still, as in the lists */
+.slot-pic.is-shiny.is-mythic{filter:drop-shadow(0 0 var(--u) var(--glow-3))}
+.slot-words{display:grid;gap:var(--u);min-width:0}
+.slot-label{transition:color var(--quick) ease}   /* its type: the stats' labels (.stats dt) */
+.slot-btn:hover .slot-label,.slot-btn[aria-pressed="true"] .slot-label{color:var(--ink)}
+.slot-name .tier-dot{margin-right:calc(var(--u) * 2);vertical-align:middle}   /* its tier, as everywhere else: a dot in its colour */
+.slot-btn.is-none .slot-pic{opacity:var(--dim)}         /* nothing in the slot */
+.slot-btn.is-none .slot-name{color:var(--mute)}
 .deck-row{margin-top:calc(var(--u) * 3)}
-/* a row to slide sideways: tiles of one width, the next one showing at the edge */
+/* a row to slide sideways: tiles of one width, the next one showing at the edge; here as the bag's, with no box (the
+   one fitted has its ink edge) */
 .strip{
   list-style:none;margin:calc(var(--u) * 2) calc(var(--gutter) * -1) 0;padding:0 var(--gutter);
   display:flex;gap:calc(var(--u) * 2);
@@ -977,21 +1068,21 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 }
 .strip::-webkit-scrollbar{display:none}
 .strip li{flex:0 0 calc(var(--u) * 21);scroll-snap-align:start}
+.strip .cell{border-color:transparent;background:none}
+.strip .cell[aria-pressed="true"]{border-color:var(--ink)}
 .strip .cell:focus-visible{outline-offset:calc(var(--u) * -1)}   /* the strip would cut a ring outside it */
 .strip .cell .pic{max-width:calc(var(--u) * 13)}
-/* a short screen: the car keeps most of it. The name smaller, what it does closer together, smaller tiles; the shortest
-   phones show the slots by their names alone */
+/* a short screen: the car keeps most of it. The name smaller, what it does closer together, smaller pictures; the
+   shortest phones show the slots by their words alone */
 @container (max-height:780px){
-  .garage-car{padding-top:calc(var(--u) * 2);gap:var(--u)}
-  .bay-name{font-size:min(var(--t-name), 7.5cqw)}
-  .stats.is-garage{padding:calc(var(--u) * 2) 0}
-  .stats.is-garage div{gap:var(--u)}
-  .stats.is-garage dt{white-space:nowrap}
-  .stats.is-garage dd small{display:none}
+  .garage-car{padding-top:calc(var(--u) * 2);gap:var(--u);--name-size:min(var(--t-name), 9cqw)}
+  .bars{padding:calc(var(--u) * 2) 0;row-gap:calc(var(--u) * 2)}
+  .bar-num{font:var(--type-eyebrow)}
   .deck-head{padding-top:calc(var(--u) * 2)}
-  .slots,.deck-row{margin-top:calc(var(--u) * 2)}
-  .slots .cell{gap:var(--u)}
-  .slots .cell .pic{max-width:calc(var(--u) * 8)}
+  .slots{margin-top:var(--u)}
+  .deck-row{margin-top:calc(var(--u) * 2)}
+  .slot-btn{min-height:var(--tap);padding:var(--u) 0;gap:calc(var(--u) * 2)}
+  .slot-pic{width:calc(var(--u) * 7);height:calc(var(--u) * 7)}
   .strip{margin-top:var(--u)}
   .strip li{flex-basis:calc(var(--u) * 18)}
   .strip .cell{gap:var(--u);padding:var(--u) var(--u) calc(var(--u) * 2)}
@@ -999,7 +1090,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .garage-deck{padding-bottom:max(calc(var(--u) * 3), env(safe-area-inset-bottom))}
 }
 @container (max-height:600px){
-  .slots .cell .pic{display:none}
+  .slot-pic{display:none}
+  .slot-btn{grid-template-columns:minmax(0, 1fr)}
 }
 /* a rare roll, big over everything with no box: its tier's light round it, a flash as it lands; it goes by itself */
 .reveal{
@@ -1049,6 +1141,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .reveal.is-mythic .glint-ring.is-late{display:block;animation-delay:calc(var(--slow) * .75)}
 .reveal-name{margin:0;font:var(--type-name);font-size:min(var(--t-name), 9cqw);font-stretch:var(--wide);letter-spacing:var(--ls-tight);text-transform:uppercase;text-wrap:balance}
 .reveal-odds{margin:0;font:var(--type-value);font-variant-numeric:tabular-nums}
+.reveal-odds small{font:var(--type-label);letter-spacing:var(--ls-mono)}   /* the same chance as 1 in n, smaller: as a figure's second line (.stats dd small), in ink over the planet */
 @keyframes roll-fill{from{--roll-k:0}to{--roll-k:1}}
 @keyframes pic-flick{from{translate:0 -30%;scale:.9;opacity:.4}}
 @keyframes glint-in{from{scale:.3;opacity:0}}
@@ -1076,7 +1169,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .rows.is-shop li > button{grid-column:1 / -1;justify-content:center}
   .rows.is-dice li{grid-template-columns:auto 1fr;row-gap:calc(var(--u) * 2)}
   .rows.is-dice .time{grid-column:2;text-align:left}
-  .stats.is-dice{grid-template-columns:minmax(0, 1fr)}  /* the luck, and under it the rarest */
+  .stats.is-dice{grid-template-columns:repeat(2, minmax(0, 1fr));gap:calc(var(--u) * 3) calc(var(--u) * 2)}   /* luck and rolls side by side, the rarest under them; a note wraps under its figure */
+  .stats.is-dice > div:last-child{grid-column:1 / -1}
+  .stats.is-dice dd small{white-space:normal}
   /* the die beside the line over the name; the name across the window, sized so its longest word fits */
   .roll{display:grid;grid-template-columns:minmax(0, 1fr) auto;column-gap:calc(var(--u) * 3);row-gap:calc(var(--u) * 2)}
   .roll-what{display:contents}
@@ -1253,8 +1348,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       <p class="count" id="count" aria-hidden="true" hidden></p>
       <!-- the roller, under the top bar, with nothing behind it: one reel for each thing a roll gives (the shop's more
            rolls), side by side, all one size and small. As it rolls by itself the pictures of everything run by on each,
-           then each lands, one after another, on what it rolled: its picture (a new one in its tier's light), how many
-           of it you have now (or NEW), and small under it its name, what it is and its odds. They stay till the next
+           then each lands, one after another, on what it rolled: its picture (a new one in its tier's light, with NEW
+           on it), and small under it its name, what it is and its chance in per cent. They stay till the next
            roll. Tap it for the dice -->
       <button class="roller" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
         <span class="reels" id="reels" aria-hidden="true"></span>
@@ -1274,16 +1369,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
       </template>
     </div>
 
-    <!-- The planet's card at the foot of the screen, kept small so the planet shows: its name and number, the way to a
-         new planet; under them your money (every lap your car drives pays; the line over it is your car's lap, filling
+    <!-- The planet's card at the foot of the screen, a slim pill so the planet shows: its name and number (a name too
+         long for the line gets one of its own), the way to a new planet; beside them your money (every lap your car drives pays; the line over it is your car's lap, filling
          as it goes round) and the ways beside the planet: the shop and your bag (to the right), the garage (to the left) -->
-    <section class="info glass" aria-labelledby="planetName">
+    <section class="info glass" id="info" aria-labelledby="planetName">
       <div class="eyebrow-row is-name">
         <h2 class="planet-name" id="planetName">Planet</h2>
         <p class="eyebrow planet-no"><span class="sr-only" id="planetKind">AI-made planet</span> <b><span class="no-word">No. </span><span id="planetNo">0000</span></b></p>
-        <button class="chip-btn" id="newPlanet" type="button">
+        <button class="chip-btn is-round" id="newPlanet" type="button" aria-label="New planet">
           <svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M7 .8l1.5 4.1 4.1 1.5-4.1 1.5L7 12l-1.5-4.1L1.4 6.4l4.1-1.5z"/></svg>
-          New planet
         </button>
       </div>
       <div class="eyebrow-row is-purse" id="purse">
@@ -1394,35 +1488,43 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
           <p class="sum"><span class="sr-only">Your money: </span><span id="diceSum">$0</span></p>
           <button class="icon-btn is-plain" id="diceHide" type="button" aria-label="Close the dice"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
         </div>
-        <!-- the last roll: its picture, how rare and what it is for, its name and its odds; beside it the die, to tap for a roll -->
-        <div class="roll" id="roll">
+        <!-- in four parts, each under its name: the last roll and the die (tap it to roll now); your luck, the rolls so
+             far, the rarest you have, and the auto roll; lucky rolls to buy; and the collection, every car and part
+             by its rarity, with its chance (not rolled yet: its shadow) -->
+        <p class="eyebrow dice-sub is-first" id="rollTitle">Last roll</p>
+        <p class="sheet-note dice-how" id="diceHow">The ring round the die fills up to the next roll. Tap the die to roll now.</p>
+        <div class="roll" id="roll" role="group" aria-labelledby="rollTitle">
           <img class="pic roll-pic" id="rollPic" alt="" width="64" height="64" decoding="async" hidden>
           <div class="roll-what">
-            <p class="eyebrow"><i class="tier-dot" id="rollDot"></i><span id="rollTier">The die rolls by itself</span></p>
+            <p class="eyebrow"><i class="tier-dot" id="rollDot"></i><span id="rollTier">Nothing yet</span></p>
             <p class="roll-name" id="rollName">Cars and parts</p>
-            <p class="roll-odds" id="rollOdds">Each with its odds</p>
+            <p class="roll-odds" id="rollOdds">Each with its chance</p>
           </div>
-          <button class="icon-btn die-btn" id="rollNow" type="button" aria-label="Roll">
+          <button class="icon-btn die-btn" id="rollNow" type="button" aria-label="Roll" aria-describedby="diceHow">
             <svg class="die" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="3.4"/><g fill="currentColor" stroke="none"><circle cx="7.1" cy="7.1" r="1.25"/><circle cx="12.9" cy="7.1" r="1.25"/><circle cx="7.1" cy="10" r="1.25"/><circle cx="10" cy="10" r="1.25"/><circle cx="12.9" cy="10" r="1.25"/><circle cx="7.1" cy="12.9" r="1.25"/><circle cx="12.9" cy="12.9" r="1.25"/></g></svg>
             <i class="ring" aria-hidden="true"></i>
           </button>
         </div>
-        <dl class="stats is-dice" id="diceStats">
+        <p class="eyebrow dice-sub" id="luckTitle">Your rolls</p>
+        <p class="sheet-note dice-how" id="luckHow">Every 10th roll is lucky: rarer cars and parts come up more often.</p>
+        <dl class="stats is-dice" id="diceStats" aria-labelledby="luckTitle" aria-describedby="luckHow">
           <div><dt>Luck</dt><dd id="diceLuck">×1</dd></div>
+          <div><dt>Rolls</dt><dd id="diceRolls">0</dd></div>
           <div><dt>Rarest</dt><dd id="diceBest">-</dd></div>
         </dl>
         <ul class="rows is-settings" id="diceAutoRow">
           <li>
-            <div class="who"><strong>Auto roll</strong><span id="diceAutoNote">A roll every 3 s. Every 10th is lucky.</span></div>
+            <div class="who"><strong>Auto roll</strong><span id="diceAutoNote">A roll every 3 s.</span></div>
             <button class="chip-btn is-text" id="diceAuto" type="button" aria-pressed="true" aria-describedby="diceAutoNote">On</button>
           </li>
         </ul>
-        <p class="eyebrow dice-sub" id="wornTitle">On your car</p>
-        <ul class="rows is-dice" id="wornRows" aria-labelledby="wornTitle"></ul>
-        <p class="eyebrow dice-sub" id="packsTitle">Lucky rolls</p>
-        <ul class="rows is-shop" id="packRows" aria-labelledby="packsTitle"></ul>
-        <button class="chip-btn is-text dice-all" id="allBtn" type="button" aria-expanded="false" aria-controls="allRows">All rolls</button>
-        <ul class="rows is-dice" id="allRows" aria-label="All rolls" hidden></ul>
+        <p class="eyebrow dice-sub" id="packsTitle">Buy lucky rolls</p>
+        <p class="sheet-note dice-how" id="packsHow">A few rolls with more luck: rarer cars and parts come up more often.</p>
+        <ul class="rows is-shop" id="packRows" aria-labelledby="packsTitle" aria-describedby="packsHow"></ul>
+        <p class="eyebrow dice-sub" id="dexTitle">Collection <b id="dexN"></b></p>
+        <p class="sheet-note dice-how" id="dexHow">Every car and part the dice can give, by how rare it is. Not found yet: its shadow.</p>
+        <div class="dex-bar" aria-hidden="true"><i id="dexBar"></i></div>
+        <div class="dex" id="dex" role="group" aria-labelledby="dexTitle" aria-describedby="dexHow"></div>
       </div>
     </div>
     <div class="window-pane" id="bagPane" tabindex="-1" role="region" aria-labelledby="bagTitle" aria-describedby="windowMoveNote" hidden>
@@ -1470,7 +1572,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
             <button class="chip-btn is-text" id="setQuality" type="button" aria-describedby="setQualityNote">Auto</button>
           </li>
           <li>
-            <div class="who"><strong>Your car</strong><span id="setPaintNote">Rotary coupe.</span></div>
+            <div class="who"><strong>Your car</strong><span id="setPaintNote">Opical Rota.</span></div>
             <button class="chip-btn" id="setPaint" type="button" aria-describedby="setPaintNote">
               <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="currentColor"/></svg>
               <span id="setPaintName">Vermilion</span>
@@ -1502,31 +1604,38 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   </div></div>
 </section>
 <!-- Swiped the other way, the garage comes in on the planet's left: a white room, nothing in it but the car you drive,
-     big, to turn any way with a finger. Over it its name; under it what it does, then its four slots: tap one (or that
-     part of the car) and the car opens up there, with the parts you have for it in a row to tap. With none open, the
-     row is your cars. Back: the arrow, Escape, or swipe it away -->
+     big, to turn any way with a finger. Over it its name, what kind of car it is, and which of your cars it is; to
+     either side of it an arrow to drive your next or last car (or the arrow keys). Under it how it drives (speed, grip,
+     acceleration, out of 100), then its four slots: tap one (or that part of the car) and the car opens up there, with
+     the parts you have for it in a row to tap. Back: the arrow, Escape, or swipe it away -->
 <section class="garage" id="garage" aria-labelledby="garageTitle" inert>
   <header class="garage-top">
     <h2 class="sheet-title garage-title" id="garageTitle">Garage</h2>
     <button class="icon-btn" id="garageBack" type="button" aria-label="Back to the planet"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
   </header>
   <div class="garage-car">
-    <p class="eyebrow bay-tier"><i class="tier-dot" id="bayDot"></i><span id="bayTier"></span></p>
-    <p class="bay-name" id="bayName"></p>
+    <div class="eyebrow-row">
+      <p class="eyebrow bay-tier"><i class="tier-dot" id="bayDot" aria-hidden="true"></i><span id="bayTier"></span></p>
+      <p class="eyebrow bay-count" id="bayCount"></p>
+    </div>
+    <p class="bay-name" id="bayNameBox"><span id="bayName"></span></p>
+    <p class="bay-type" id="bayType"></p>
   </div>
   <div class="bay" id="bay">
+    <button class="icon-btn bay-step is-prev" id="carPrev" type="button" aria-label="Previous car"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button>
     <canvas class="bay-view" id="bayView" role="img" aria-label="Your car. Drag to turn it, tap a part to open it up." tabindex="0"></canvas>
     <img class="pic bay-pic" id="bayPic" alt="" width="200" height="200" decoding="async" hidden>
+    <button class="icon-btn bay-step is-next" id="carNext" type="button" aria-label="Next car"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
     <p class="eyebrow bay-note" id="bayNote" aria-hidden="true">Drag to turn it · Tap a part</p>
   </div>
   <div class="garage-deck">
-    <dl class="stats is-garage" id="bayStats">
-      <div><dt>Pace</dt><dd id="bayPace">×1</dd></div>
-      <div><dt>A lap pays</dt><dd id="bayPay">×1</dd></div>
-      <div><dt>Nitro</dt><dd id="bayNitro">-</dd></div>
-    </dl>
+    <div class="bars" id="bayBars" role="group" aria-label="How it drives, out of 100">
+      <div class="bar-row" data-stat="speed"><span class="bar-name" id="statSpeed">Speed</span><span class="bar" role="meter" aria-labelledby="statSpeed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="bar-fill"></i><i class="bar-peek"></i></span><span class="bar-num" aria-hidden="true"><b>0</b><small></small></span></div>
+      <div class="bar-row" data-stat="grip"><span class="bar-name" id="statGrip">Grip</span><span class="bar" role="meter" aria-labelledby="statGrip" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="bar-fill"></i><i class="bar-peek"></i></span><span class="bar-num" aria-hidden="true"><b>0</b><small></small></span></div>
+      <div class="bar-row" data-stat="accel"><span class="bar-name" id="statAccel">Acceleration</span><span class="bar" role="meter" aria-labelledby="statAccel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="bar-fill"></i><i class="bar-peek"></i></span><span class="bar-num" aria-hidden="true"><b>0</b><small></small></span></div>
+    </div>
     <div class="deck-head">
-      <p class="eyebrow" id="slotsTitle">On your car</p>
+      <p class="eyebrow deck-sub" id="slotsTitle">On your car</p>
       <button class="chip-btn is-text" id="fitBest" type="button" aria-describedby="fitBestNote">Fit the best</button>
     </div>
     <p class="sheet-note deck-note" id="fitBestNote"></p>
@@ -1534,10 +1643,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     <div class="deck-row" id="tray" hidden>
       <p class="eyebrow deck-sub" id="trayTitle"></p>
       <ul class="strip" id="trayList" aria-labelledby="trayTitle"></ul>
-    </div>
-    <div class="deck-row" id="carsBox">
-      <p class="eyebrow deck-sub" id="carsTitle">Cars</p>
-      <ul class="strip" id="carList" aria-labelledby="carsTitle"></ul>
     </div>
   </div>
 </section>
@@ -1867,29 +1972,29 @@ const DICE = {
   every: 3, spin: 1.3, lucky: 10, luckyGain: 2, show: 100, cap: 3.2, burst: 4.5,
   tiers: [{ n: 1, name: 'Common' }, { n: 10, name: 'Uncommon' }, { n: 100, name: 'Rare' }, { n: 1000, name: 'Epic' }, { n: 10000, name: 'Legendary' }, { n: 100000, name: 'Mythic' }],
   slots: { car: 'Car', engine: 'Engine', turbo: 'Turbo', tyres: 'Tyres', nitro: 'Nitro' },
-  starter: { id: 'rotary', slot: 'car', name: 'Rotary coupe', n: 1, pay: 1 },   // the car you start in: yours from the first, never rolled
+  starter: { id: 'rotary', slot: 'car', name: 'Opical Rota', type: 'Rotary coupe', n: 1, pay: 1 },   // the car you start in: yours from the first, never rolled
   finish: [{ rough: 0.5, metal: 0 }, { rough: 0.4, metal: 0 }, { rough: 0.3, metal: 0.1 }, { rough: 0.2, metal: 0.25 }, { rough: 0.15, metal: 0.4, glow: 0.08 }, { rough: 0.1, metal: 0.5, glow: 0.2 }],
   items: [
-    { id: 'roadster', slot: 'car', name: 'Roadster', n: 2, pay: 1.1, hex: '#f27aa0' },
-    { id: 'coupe', slot: 'car', name: 'Sports coupe', n: 4, pay: 1.15, hex: '#ff7a2a' },
-    { id: 'drift', slot: 'car', name: 'Drift car', n: 7, pay: 1.2, hex: '#f2c230' },
-    { id: 'gt', slot: 'car', name: 'Grand tourer', n: 12, pay: 1.3, hex: '#24356b' },
-    { id: 'track', slot: 'car', name: 'Track car', n: 20, pay: 1.4, hex: '#5cc8d6' },
-    { id: 'spider', slot: 'car', name: 'Spider', n: 35, pay: 1.5, hex: '#9a6ad6' },
-    { id: 'supercar', slot: 'car', name: 'Supercar', n: 60, pay: 1.65, hex: '#9be22a' },
-    { id: 'v12', slot: 'car', name: 'V12 supercar', n: 100, pay: 1.8, hex: '#1f5e3c' },
-    { id: 'gtracer', slot: 'car', name: 'GT racer', n: 180, pay: 2, hex: '#2a5fc0' },
-    { id: 'aero', slot: 'car', name: 'Track supercar', n: 300, pay: 2.3, hex: '#a3195b' },
-    { id: 'electric', slot: 'car', name: 'Electric supercar', n: 500, pay: 2.6, hex: '#2fa395' },
-    { id: 'lemans', slot: 'car', name: 'Endurance racer', n: 900, pay: 3, hex: '#f2f3f5' },
-    { id: 'hypercar', slot: 'car', name: 'Hypercar', n: 1500, pay: 4, hex: '#24262c' },
-    { id: 'hybrid', slot: 'car', name: 'Hybrid hypercar', n: 3000, pay: 5, hex: '#c46a32' },
-    { id: 'longtail', slot: 'car', name: 'Speed hypercar', n: 6000, pay: 6.5, hex: '#cdb47a' },
-    { id: 'junior', slot: 'car', name: 'Junior formula', n: 12000, pay: 8, hex: '#7fdcae' },
-    { id: 'classicf1', slot: 'car', name: 'Classic F1', n: 25000, pay: 10, hex: '#efe8c8' },
-    { id: 'retrof1', slot: 'car', name: 'Retro F1', n: 60000, pay: 13, hex: '#7a1630' },
-    { id: 'concept', slot: 'car', name: 'Concept racer', n: 250000, pay: 18, hex: '#c9ced6' },
-    { id: 'formula', slot: 'car', name: 'F1 car', n: 1000000, pay: 25, hex: '#e0301e' },
+    { id: 'roadster', slot: 'car', name: 'Mireva Sola', type: 'Roadster', n: 2, pay: 1.1, hex: '#f27aa0' },
+    { id: 'coupe', slot: 'car', name: 'Calder Ondra', type: 'Sports coupe', n: 4, pay: 1.15, hex: '#ff7a2a' },
+    { id: 'drift', slot: 'car', name: 'Tarsis Kaido', type: 'Drift car', n: 7, pay: 1.2, hex: '#f2c230' },
+    { id: 'gt', slot: 'car', name: 'Opical GTL', type: 'Grand tourer', n: 12, pay: 1.3, hex: '#24356b' },
+    { id: 'track', slot: 'car', name: 'Arkada Apex', type: 'Track car', n: 20, pay: 1.4, hex: '#5cc8d6' },
+    { id: 'spider', slot: 'car', name: 'Mireva Ventra', type: 'Spider', n: 35, pay: 1.5, hex: '#9a6ad6' },
+    { id: 'supercar', slot: 'car', name: 'Zephra S', type: 'Supercar', n: 60, pay: 1.65, hex: '#9be22a' },
+    { id: 'v12', slot: 'car', name: 'Varenne Dodici', type: 'V12 supercar', n: 100, pay: 1.8, hex: '#1f5e3c' },
+    { id: 'gtracer', slot: 'car', name: 'Opical GTL-R', type: 'GT racer', n: 180, pay: 2, hex: '#2a5fc0' },
+    { id: 'aero', slot: 'car', name: 'Zephra Vortice', type: 'Track supercar', n: 300, pay: 2.3, hex: '#a3195b' },
+    { id: 'electric', slot: 'car', name: 'Nordhaus Kelvin', type: 'Electric supercar', n: 500, pay: 2.6, hex: '#2fa395' },
+    { id: 'lemans', slot: 'car', name: 'Halvar 24', type: 'Endurance racer', n: 900, pay: 3, hex: '#f2f3f5' },
+    { id: 'hypercar', slot: 'car', name: 'Solano Nox', type: 'Hypercar', n: 1500, pay: 4, hex: '#24262c' },
+    { id: 'hybrid', slot: 'car', name: 'Solano Flux', type: 'Hybrid hypercar', n: 3000, pay: 5, hex: '#c46a32' },
+    { id: 'longtail', slot: 'car', name: 'Varenne Lunga', type: 'Speed hypercar', n: 6000, pay: 6.5, hex: '#cdb47a' },
+    { id: 'junior', slot: 'car', name: 'Arkada Formula J', type: 'Junior formula', n: 12000, pay: 8, hex: '#7fdcae' },
+    { id: 'classicf1', slot: 'car', name: 'Calder 67', type: 'Classic F1', n: 25000, pay: 10, hex: '#efe8c8' },
+    { id: 'retrof1', slot: 'car', name: 'Tarsis 84', type: 'Retro F1', n: 60000, pay: 13, hex: '#7a1630' },
+    { id: 'concept', slot: 'car', name: 'Zephra Lumen', type: 'Concept racer', n: 250000, pay: 18, hex: '#c9ced6' },
+    { id: 'formula', slot: 'car', name: 'Halvar Zero', type: 'F1 car', n: 1000000, pay: 25, hex: '#e0301e' },
     { id: 'eng_i6', slot: 'engine', name: 'Straight-six', model: 'i6', n: 3, speed: 0.01 },
     { id: 'eng_v6', slot: 'engine', name: 'V6', model: 'v6', n: 14, speed: 0.02 },
     { id: 'eng_flat6', slot: 'engine', name: 'Flat-six', model: 'flat6', n: 70, speed: 0.035 },
@@ -1939,12 +2044,14 @@ const RUN = {
 // The farms, the tractors, the boats and the planes stand at their true size against the car (the coupe is 4.3 m long, the road
 // 5 m wide). A metre in scene units (heights, the models), and over the planet's face in planet radii:
 const METRE = 1 / 36, METRE_PR = METRE / R;
-// How much bigger than its model a farm's buildings are drawn: the model's height and the true one, in metres.
-// Everything else is drawn at its model's size (times its own `s`).
+// How much bigger than its model a farm's buildings are drawn. Everything else is drawn at its model's size (times its
+// own `s`). The bale is drawn at its true size, with the fields and the tractor it lies among; the buildings are not:
+// they stand with the village houses, a barn about twice the biggest house, a silo a little taller than the barn, a
+// greenhouse the size of a house (at their true size they stood over the villages like giant houses).
 const TRUE = {
-  barn: 5.2,            // 1.7 to 9
-  silo: 6,              // 2.1 to 13
-  greenhouse: 3.8,      // 0.9 to 3.5
+  barn: 2.1,            // 0.07 by 0.1 across, 0.085 high (the biggest house: 0.048 by 0.044, 0.086 to its ridge)
+  silo: 2.4,            // 0.14 high
+  greenhouse: 1.8,      // 0.08 by 0.05
   hay: 4.3              // a bale 0.33 to 1.4
 };
 const sizeOf = (d) => (d.s || 1) * (TRUE[d.type] || 1);   // how big a thing is drawn, against its model
@@ -1962,14 +2069,16 @@ const LIFE = {
   // keeps (`out`) from the road; a gate over the road needs a stretch no bendier than `bend`, `clear` samples from a
   // checkpoint, and `room` round it. Bamboo grows where the woods are `deep` past their edge. The farmhouse's size.
   japan: {
-    volcano: { n: [1, 1], rad: 0.035, s: [0.85, 1.15], out: 0.1 },
+    volcano: { n: [1, 1], rad: 0.035, s: [0.85, 1.15], out: 0.1, ring: 0.06, alone: 0.6 },   // (the land round its foot kept clear, `ring` wide; no other within `alone`)
     pagoda: { n: [1, 2], rad: 0.01, s: [0.9, 1.15], square: 0.55, out: 0.03 },
     koi: { n: [2, 4], rad: 0.007, out: 0.025 },
     gate: { n: [2, 3], rad: 0.01, room: 0.025, bend: 5, clear: 24 },
     sakura: { rad: 0.009, s: [0.5, 0.8] },
     bamboo: { rad: 0.006, s: [0.38, 0.52], deep: 0.12 },
     deer: [2, 3],
-    farmhouse: { w: 9 * METRE, h: 3.2 * METRE, d: 7.5 * METRE }   // in scene units: 9 by 7.5 m, its walls 3.2 m high
+    // a farm's farmhouse and its storehouse, in scene units: the farmhouse a little bigger than the biggest village house
+    // (at 9 by 7.5 m it stood over the villages like a giant machiya)
+    farmhouse: { w: 0.058, h: 0.054, d: 0.05 }, store: { w: 0.036, h: 0.042, d: 0.03 }
   },
   // a street: half its width, each pavement, the spacing of its points, how far it stands off the ground, the kerb's step;
   // the round paved square where streets cross (its radius, how far it stands over the pavements, its border of kerbstones),
@@ -1979,6 +2088,17 @@ const LIFE = {
     // outside the kerb), how far off square it may meet the road, how many road samples round the join must be plain,
     // how far the road may move from its end before the village is made again, and the highest ground it crosses
     lane: { most: 26, turn: 0.3, join: 0.009, slant: 0.5, calm: 5, miss: 0.003, high: 0.045 } },
+  // The plan the land is built to: nothing stands on its own. Every building is one of a group laid out by rules (a
+  // village's streets and plots, a farm's yard, a landmark with its own few buildings), and every group is joined to the
+  // rest by a street, a lane or a footpath: on to the race road, into a lane already laid, or at the free end of a
+  // village street (a gate, `gate` beyond its end). A lane: half its width, a footpath's, an apron's (a filling
+  // station's, on to the road); the most steps it takes (of a street's step), the most it turns in one (radians), the
+  // steepest it climbs (height over distance, scene units; `steep` up to a landmark on a hill, `hill` steps), what a
+  // turn and a climb cost it against going straight on; how far off the race road's kerb it lines up to meet it square.
+  // A group stands at least reach[0] and at most reach[1] from the network it joins (planet radii). A farm's yard: its
+  // radius; a factory's forecourt.
+  plan: { lane: 0.0046, path: 0.0026, apron: 0.011, most: 46, turn: 0.5, grade: 0.34, steep: 0.5, hill: 80, bend: 0.0012, climb: 0.0025, approach: 0.02, gate: 0.024,
+    reach: [0.035, 0.26], yard: 0.022, court: 0.016 },
   // villages: how many on a planet; the main street's length (and the least worth building); cross streets' lengths,
   // the least, and how often one is left out
   village: { n: [3, 5], main: [0.07, 0.12], least: 0.065, side: [0.045, 0.08], sideLeast: 0.04, skip: 0.15 },
@@ -3629,7 +3749,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const n = pts.length, out = [], room = 2 * (ST.w + ST.walk), edge = HW + ST.lane.join;
       let p = pts[n - 1], h = turnTo(p, sub(p, pts[n - 2])), gp = ground(p);
       for (let k = 0; k < ST.lane.most; k++) {
-        const aim = turnTo(p, sub(st.P[gp.i], p));
+        const to = roadTo(p, gp), aim = turnTo(p, sub(to ? to.q : st.P[gp.i], p));   // (toward where it may join, squarely)
         const a = Math.atan2(dot(cross(h, aim), p), dot(h, aim)), turn = clamp(a, -ST.lane.turn, ST.lane.turn);
         h = norm(add(scale(h, Math.cos(turn)), scale(cross(p, h), Math.sin(turn))));
         const q = along(p, h, ST.step), g = ground(q);
@@ -3645,19 +3765,181 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       }
       return null;
     };
-    const villages = [], stages = [];
-    /* Japan's own landmarks, first while there is room: a snow-capped volcano standing alone, five-storey pagodas, koi
-       ponds, and shrine gates over the race road on its straighter stretches */
+    const villages = [], stages = [], farms = [];
     const jpAt = (p) => areaOf(st.sectors, p) > AREA.japan, JP = LIFE.japan;
+
+    /* The plan (LIFE.plan): nothing is built on its own. Each building is one of a group laid out by rules (a village's
+       streets and plots, a farm's yard, a landmark with its own few buildings), and each group is joined to the rest by a
+       street, a lane or a footpath: on to the race road, into a lane already laid, or at a gate, the free end of a
+       village street, which then runs on into the lane. A group that cannot be joined so is not built. */
+    const PL = LIFE.plan, EDGE = HW + ST.lane.join, gates = [], LANES = ['lane'], PATHS = ['lane', 'path'];
+    const apart = (a, b) => Math.acos(clamp(dot(a, b), -1, 1));
+    const gateOf = (w, e) => {
+      const n = w.pts.length, end = w.pts[e ? n - 1 : 0], out = turnTo(end, sub(end, w.pts[e ? n - 2 : 1]));
+      return { p: end, out, aim: along(end, out, PL.gate), w, e, g: w.g, used: false };
+    };
+    const addGates = (ways) => { for (const w of ways) if (!w.kind && w.ends && w.pts.length > 2) for (const e of [0, 1]) if (w.ends[e] === 'cap') gates.push(gateOf(w, e)); };
+    addGates(st.ways);                                   // the streets already laid (a far side remade keeps the rest)
+    // Where a lane may meet the race road (see joinable), and the nearest such place to p (its ground gp): the lane
+    // makes for a point just off the kerb there (`a`), then turns in square to the road.
+    const joinOK = Uint8Array.from({ length: M }, (_, i) => (joinable(i) ? 1 : 0));
+    const roadTo = (p, gp) => {
+      let i = -1, bc = -2;
+      for (let j = -90; j <= 90; j += 3) { const k = wrap(gp.i + j); if (!joinOK[k]) continue; const c = dot(p, st.P[k]); if (c > bc) { bc = c; i = k; } }
+      if (i < 0) return null;
+      const side = dot(sub(p, st.P[i]), st.B[i]) < 0 ? -1 : 1, a = norm(add(st.P[i], scale(st.B[i], side * (EDGE + PL.approach))));
+      const d = apart(p, a);
+      return d < PL.approach * 1.5 ? { kind: 'road', gap: gp.d - EDGE, q: st.P[i], i } : { kind: 'road', gap: d + PL.approach, q: a, i };
+    };
+    // The nearest of the network from p (its ground gp), but for the group's own: the race road, a lane (`into`: the
+    // kinds of way it may run into), or a gate with nothing standing in it.
+    const targetOf = (p, gp, own, into = LANES) => {
+      let best = roadTo(p, gp) || { kind: 'none', gap: Infinity, q: st.P[gp.i] };
+      for (const w of st.ways) {
+        if (w.g === own || !into.includes(w.kind)) continue;
+        for (const q of w.pts) { const d = apart(p, q) - w.w; if (d < best.gap) best = { kind: 'lane', gap: d, q, w }; }
+      }
+      for (const gt of gates) {
+        if (gt.used || gt.g === own) continue;
+        const d = apart(p, gt.aim);
+        if (d < best.gap && clear(gt.aim, PL.lane)) best = { kind: 'gate', gap: d, q: gt.aim, gt };
+      }
+      return best;
+    };
+    // within reach of the network, and not right on it
+    const reach = (p, g, into) => { const t = targetOf(p, g, null, into); return t.gap > PL.reach[0] && t.gap < PL.reach[1]; };
+    const TURNS = [0, -1 / 3, 1 / 3, -2 / 3, 2 / 3, -1, 1], SHARP = [-1.6, 1.6, -2.3, 2.3, -3, 3];   // (SHARP: only where none of the rest will do)
+    // A lane from p0 (setting off along h0; `from`: points it carries on from) into the network: its points and what it
+    // reaches, or null. Step by step it heads for the nearest of the network, turning no more than PL.turn (more only
+    // where nothing else will do) and climbing no steeper than PL.grade (`grade`; so up a hill it winds), over dry land,
+    // clear of all that stands and of `avoid` (the group's own, not built yet), never back over itself; it meets the
+    // race road square on, just outside the kerb, on a plain stretch, and a street only at its end, coming in along it.
+    const laneTo = (p0, h0, o = {}) => {
+      const half = o.w || PL.lane, avoid = o.avoid || [], into = o.into || LANES, rise = (o.grade || PL.grade) * ST.step * R, near = Math.cos(ST.step * 0.75);
+      const g0 = ground(p0);
+      if (g0.water || !inside(p0)) return null;
+      const pts = o.from ? o.from.slice() : [p0];
+      const free = (q, g) => !g.water && inside(q) && !(st.hill[g.i] > 0 && g.d < HW + 0.11) && clear(q, half)
+        && avoid.every((a) => dot(q, a.p) < Math.cos(a.rad + half)) && pts.every((x, k) => k === pts.length - 1 || dot(q, x) < near);
+      let p = p0, gp = g0, h = h0 ? turnTo(p0, h0) : null;
+      for (let k = 0; k < (o.most || PL.most); k++) {
+        const t = targetOf(p, gp, o.g, into);
+        if (t.kind === 'none') return null;
+        if (t.kind !== 'road' && t.gap < half + ST.step * 1.2) {           // at a lane (on to its edge) or a gate (on to the street's end)
+          if (t.kind === 'gate' && dot(turnTo(t.gt.p, sub(p, t.gt.p)), t.gt.out) < 0.3) return null;
+          const ends = t.kind === 'gate' ? [t.q, t.gt.p] : [norm(lerp(p, t.q, clamp(1 - t.w.w / Math.max(1e-6, apart(p, t.q)), 0, 1)))];
+          let last = gp, from = p;
+          for (const e of ends) {
+            const ge = ground(e), d = apart(from, e);
+            if (ge.water || Math.abs(ge.h - last.h) > rise * Math.max(1, d / ST.step)) return null;
+            if (d > ST.step * 0.3) { pts.push(e); last = ge; from = e; }
+          }
+          return { pts, t };
+        }
+        if (!h) h = turnTo(p, sub(t.q, p));
+        let best = null;
+        for (const s of TURNS.concat(SHARP)) {
+          if (best && Math.abs(s) > 1) break;
+          const a = s * (o.turn || PL.turn), hh = norm(add(scale(h, Math.cos(a)), scale(cross(p, h), Math.sin(a))));
+          const q = along(p, hh, ST.step), g = ground(q), climb = Math.abs(g.h - gp.h);
+          if (g.d <= EDGE) {                                              // the race road: the lane ends at its kerb, where it may
+            if (!joinable(g.i) || Math.abs(dot(hh, st.T[g.i])) > ST.lane.slant || climb > rise) continue;
+            const end = norm(lerp(p, q, clamp((gp.d - EDGE) / Math.max(1e-6, gp.d - g.d), 0, 1)));
+            if (!inside(end)) continue;
+            best = { q: end, g, done: true };
+            break;
+          }
+          if (climb > rise || !free(q, g)) continue;
+          const score = apart(q, t.q) + PL.bend * Math.abs(s) + PL.climb * climb / rise;
+          if (!best || score < best.score) best = { q, g, hh, score };
+        }
+        if (!best) return null;
+        pts.push(best.q);
+        if (best.done) return { pts, t: { kind: 'road', i: best.g.i } };
+        p = best.q; gp = best.g; h = turnTo(p, best.hh);
+      }
+      return null;
+    };
+    // A lane laid: held, and noted where it joins (the group it runs into, `to`; at a gate the street's end opens on to
+    // it, a street kept from before copied rather than changed). `start`: what its first end is (a farm's yard, ...).
+    const layLane = (got, g, o = {}) => {
+      const t = got.t, w = { pts: got.pts, w: o.w || PL.lane, walk: 0, g, at: got.pts[0], o: r(), people: [], ends: [o.start || 'cap', t.kind === 'road' ? 'road' : 'join'],
+        square: null, kind: o.kind || 'lane', to: t.kind === 'lane' ? t.w.g : t.kind === 'gate' ? t.gt.g : null };
+      if (o.yard) w.yard = o.yard;
+      if (t.kind === 'gate') {
+        const gt = t.gt, i = st.ways.indexOf(gt.w), sw = Object.assign({}, gt.w, { ends: gt.w.ends.slice() });
+        sw.ends[gt.e] = 'join';
+        if (i >= 0) st.ways[i] = sw;
+        for (const x of gates) if (x.w === gt.w) x.w = sw;
+        gt.used = true;
+        w.gate = { g: gt.g, e: gt.e, p: gt.p };
+      }
+      for (const p of w.pts) hold(p, w.w);
+      st.ways.push(w);
+      return w;
+    };
+    // A building planned: may it stand at p (room, dry ground off the road, not too steep)? Its footing, or null.
+    const lot = (p, rad, steep = 0.016) => {
+      if (!inside(p) || !clear(p, rad)) return null;
+      const g = ground(p);
+      if (g.water || !offRoad(g, rad)) return null;
+      const b = baseOf(p, rad);
+      return b && b.steep <= steep ? b : null;
+    };
+    const build = (list, g) => { for (const d of list) { decor.push(Object.assign({ o: r(), s: 1, g }, d)); hold(d.p, d.rad); } };
+    // How far a building reaches across its face and from front to back (planet radii): a house by its size, the rest by
+    // their models (half of each, scene units) at the size they are drawn
+    const FOOT = { barn: [0.017, 0.024], silo: [0.0094, 0.0094], greenhouse: [0.022, 0.015], shed: [0.017, 0.021], factory: [0.032, 0.022] };
+    const footOf = (type, x) => (type === 'house' || type === 'jhouse' ? [x.w, x.d].map((v) => v * (type === 'jhouse' ? 0.67 : 0.53) / R)
+      : FOOT[type].map((v) => v * (x.s || 1) * (TRUE[type] || 1) / R));
+    // A yard round O (radius PL.yard, its way in toward -f): its buildings round it, each facing in, the way in left
+    // open. Each at its angle from f (left positive), stepped out till it is clear of the others; one that must be there
+    // (`need`) and cannot, and there is no yard.
+    const yardOf = (O, f, items) => {
+      const made = [];
+      for (const it of items) {
+        const [, hd] = footOf(it.type, it.x), rad = Math.max(...footOf(it.type, it.x)) * 0.92;
+        let p = null;
+        for (let dist = PL.yard + hd, n = 0; n < 5 && !p; n++, dist += 0.006) {
+          const q = offset(O, f, Math.cos(it.at) * dist, Math.sin(it.at) * dist);
+          if (made.every((m) => apart(q, m.p) > m.rad + rad + 0.003)) p = q;
+        }
+        const b = p && lot(p, rad, 0.02);
+        if (!b) { if (it.need) return null; continue; }
+        made.push(Object.assign({ type: it.type, p, e: b.e, rad, yaw: yawOf(p, turnTo(p, sub(O, p))) }, it.x));
+      }
+      return made;
+    };
+    // the way from p to the nearest of the network
+    const toward = (p, g, into) => turnTo(p, sub(targetOf(p, g, null, into).q, p));
+
+    /* Japan's own, first while there is room: a snow-capped volcano, and shrine gates over the race road on its straighter
+       stretches. The volcano is a mountain of its own, so it stands where nothing is built: on open land well inland and
+       far from the road, the land round its foot kept clear (no village or farm comes up against it). */
     stages.push(() => {
-      for (let n = many(...JP.volcano.n); n > 0; n--) raise('volcano', JP.volcano.rad, (g, p) => jpAt(p) && g.v > 0.1 && g.h < 0.03, () => ({ s: between(JP.volcano.s) }), null, 0, JP.volcano.out);
-      for (let n = many(...JP.pagoda.n); n > 0; n--) raise('pagoda', JP.pagoda.rad, (g, p) => jpAt(p) && flat(g), () => ({ s: between(JP.pagoda.s) }), null, 0, JP.pagoda.out);
-      for (let n = many(...JP.koi.n); n > 0; n--) raise('koi', JP.koi.rad, (g, p) => jpAt(p) && plain(g), {}, null, 0, JP.koi.out);
-      const gates = gatesOf(st);
+      const V = JP.volcano, cones = decor.filter((d) => d.type === 'volcano').map((d) => d.p);
+      for (let n = many(...V.n); n > 0; n--) {
+        let best = null;
+        for (let k = 0; k < 60; k++) {
+          const p = somewhere();
+          if (!p || !jpAt(p)) continue;
+          const g = ground(p);
+          if (g.water || g.v < 0.1 || g.h > 0.03 || g.d < HW + V.rad + V.out || !clear(p, V.rad + V.ring) || cones.some((c) => apart(p, c) < V.alone)) continue;
+          const b = baseOf(p, V.rad);
+          if (!b || b.steep > 0.018) continue;
+          const score = g.v + Math.min(g.d, 0.4);
+          if (!best || score > best.score) best = { p, b, score };
+        }
+        if (!best) break;
+        decor.push({ type: 'volcano', p: best.p, e: best.b.e, rad: V.rad, yaw: r() * TAU, o: r(), s: between(V.s) });
+        cones.push(best.p);
+        hold(best.p, V.rad + V.ring);
+      }
+      const checks = gatesOf(st);
       for (let n = byRoad(...JP.gate.n), tries = 0; n > 0 && tries < 80 * R; tries++) {
         const i = Math.floor(r() * M), p = st.P[i];
         if (nearStart(i, 20) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || st.bank[i] !== 1 || Math.abs(st.K[i]) > JP.gate.bend) continue;
-        if (!inside(p) || !jpAt(p) || !clear(p, JP.gate.room) || gates.some((gi) => Math.abs(wrap(i - gi + M / 2) - M / 2) < JP.gate.clear)) continue;
+        if (!inside(p) || !jpAt(p) || !clear(p, JP.gate.room) || checks.some((gi) => Math.abs(wrap(i - gi + M / 2) - M / 2) < JP.gate.clear)) continue;
         decor.push({ type: 'roadTorii', p, e: 0, rad: JP.gate.rad, yaw: yawOf(p, st.T[i]), o: r(), s: 1 });
         hold(p, JP.gate.room);
         n--;
@@ -3665,7 +3947,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     });
     /* cities: a grid of tall buildings in blocks of two by two, with streets between the blocks and a pavement round
        each, on wide dry ground clear of the road; the tallest stand in the middle. A lane runs from the end of one of
-       its streets to the race road where it can. A size that finds no room gives way to the next smaller. */
+       its streets to the race road: where none can, no city. A size that finds no room gives way to the next smaller. */
     const CT = LIFE.city, CITY_COVER = 0.019;
     const cityAt = ([nx, ny]) => {
       if (r() < 0.5) [nx, ny] = [ny, nx];
@@ -3697,11 +3979,16 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         // a lane on to the race road, from the end of a street: worked out before the city holds its ground
         const others = blocks.map(([x, y]) => at(x, y));
         let lane = null;
-        const tryLane = (a, b) => { const got = laneFrom([a, b], others); if (got && (!lane || got.length < lane.length - 1)) lane = [b, ...got]; };
+        const tryLane = (a, b) => {
+          if (ground(b).d - HW - ST.lane.join > ST.lane.most * ST.step) return;   // too far from the road for a lane to reach it
+          const got = laneFrom([a, b], others);
+          if (got && (!lane || got.length < lane.length - 1)) lane = [b, ...got];
+        };
         for (const sd of [1, -1]) {
           for (let j = 0; j <= by; j++) { const y = (j - by / 2) * P; tryLane(at(sd * (X / 2 - step), y), at(sd * X / 2, y)); }
           for (let i = 0; i <= bx; i++) { const x = (i - bx / 2) * P; tryLane(at(x, sd * (Y / 2 - step)), at(x, sd * Y / 2)); }
         }
+        if (!lane) continue;                       // a city that cannot be driven to is not built
         for (const p of cover) hold(p, CITY_COVER);
         // the buildings, four to a block, the tallest in the middle; now and then a little park toward the edge
         blocks.forEach(([x, y]) => {
@@ -3739,8 +4026,21 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         while (k >= 0 && !cityAt(CT.sizes[k])) k--;
       }
     });
-    stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0; t > 0 && tries < 40 * R * R; tries++) {
-      const c = site(0.03, plain, null, 0, 0.08);
+    /* villages: a main street, sometimes cross streets that meet it at a paved square (a fountain in the first), houses
+       on plots in a row along both sides, facing the street, pavements and lamps. A street's pavements run on round its
+       dead ends, so they never stop short. One end of a street runs on as a street to the race road where it can, else a
+       country lane runs from a free end of a street into the network (the road, a lane, another village); a village that
+       cannot be reached is not built. A chapel closes the main street's other end; the water tower has a plot of its
+       own along the main street; the free ends left are gates, where farms and landmarks may join. People stroll along
+       the pavements. */
+    // the street's point and heading this far along it
+    const frameOn = (w, sArc) => {
+      const n = w.pts.length, x = clamp(sArc / ST.step, 0, n - 1.001), k = Math.floor(x), q = norm(lerp(w.pts[k], w.pts[k + 1], x - k));
+      return { q, fw: turnTo(q, norm(sub(w.pts[k + 1], w.pts[k]))) };
+    };
+    const reachable = LIFE.village.main[1] / 2 + ST.lane.most * ST.step;   // how far from the network a village's middle may be
+    stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0, links = 0; t > 0 && tries < 40 * R * R; tries++) {
+      const c = site(0.03, (g, p) => plain(g) && (links < 8 ? targetOf(p, g) : roadTo(p, g) || { gap: Infinity }).gap < reachable, null, 0, 0.08);   // (no country lanes left: by the road)
       if (!c) continue;
       const f0 = turnTo(c.p, unit(r)), J = jpAt(c.p);           // a Japanese village: machiya, stone lanterns, a shrine
       let main = layStreet(c.p, f0, between(LIFE.village.main));
@@ -3759,41 +4059,65 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       let lane = null, from = -1;
       lines.forEach((pts, j) => {
         for (const back of [false, true]) {
-          const own = back ? pts.slice().reverse() : pts, others = lines.flatMap((o, k) => (k === j ? own.slice(0, own.length - 3) : o));
-          const got = laneFrom(own, others);
+          const own = back ? pts.slice().reverse() : pts;
+          if (ground(own[own.length - 1]).d - HW - ST.lane.join > ST.lane.most * ST.step) continue;   // too far from the road for a lane to reach it
+          const others = lines.flatMap((o, k) => (k === j ? own.slice(0, own.length - 3) : o)), got = laneFrom(own, others);
           if (got && (!lane || got.length < lane.length)) { lane = got; from = j; if (back) lines[j] = own; }
         }
       });
+      // none: a country lane from a free end of a street into the network
+      let link = null, linkAt = null;
+      if (!lane && links < 8) {
+        const all = lines.flat().map((p) => ({ p, rad: ST.w + ST.walk }));
+        for (let j = 0; j < lines.length && !link; j++) for (const e of [1, 0]) {
+          const pts = lines[j], n = pts.length, end = e ? pts[n - 1] : pts[0], out = turnTo(end, sub(end, e ? pts[n - 2] : pts[1]));
+          links++;
+          const got = laneTo(along(end, out, PL.gate), out, { g, avoid: all });
+          if (got) { link = got; linkAt = [j, e]; break; }
+        }
+      }
+      if (!lane && !link) continue;                         // a village that cannot be reached is not built
+      const homes = lines.map((pts) => (pts.length - 1) * ST.step + 0.015);   // the houses keep to the village; the way out runs on bare
       if (lane) lines[from] = lines[from].concat(lane);
       const ends = (pts, last) => [0, pts.length - 1].map((k) => (squares.some((q) => dot(pts[k], q) > Math.cos(ST.plaza)) ? 'square' : k && last ? last : 'cap'));
       const street = (pts, at, last, square) => ({ pts, w: ST.w, walk: ST.walk, g, at, o: r(), people: [], ends: ends(pts, last), square });
       const ways = lines.map((pts, j) => street(pts, j ? sides[j - 1].at : mid, j === from ? 'road' : null, j ? sides[j - 1].at : null));
+      if (link) ways[linkAt[0]].ends[linkAt[1]] = 'join';
       for (const w of ways) { for (const p of w.pts) hold(p, ST.w + ST.walk); st.ways.push(w); }
+      if (link) { const [j, e] = linkAt, pts = ways[j].pts; layLane({ pts: [pts[e ? pts.length - 1 : 0], ...link.pts], t: link.t }, g); }
       squares.forEach((q, k) => {                           // the first square has a fountain, the next a shade tree, standing on its paving
         const e = ground(q).h + ST.lift + ST.curb + ST.plazaLift;
         if (k === 0) decor.push(J ? { type: 'pagoda', p: q, e, rad: 0.008, yaw: r() * TAU, o: r(), s: JP.pagoda.square, g } : { type: 'fountain', p: q, e, rad: 0.008, yaw: r() * TAU, o: r(), s: 1, g });
         else decor.push({ type: J ? 'sakura' : 'round', p: q, e, rad: 0.006, yaw: r() * TAU, o: r(), s: ST.shade, c: rint(0, 2, r), g });
         hold(q, ST.plaza);
       });
+      // the water tower: a plot of its own along the main street, set back as the houses are, before they are built
+      if (!J && r() < 0.6) {
+        const w = ways[0], len = (w.pts.length - 1) * ST.step;
+        for (const f of [0.62, 0.38, 0.8, 0.2]) {
+          const { q, fw } = frameOn(w, f * len), left = across(q, fw), side = r() < 0.5 ? 1 : -1;
+          const p = norm(add(q, scale(left, side * (w.w + w.walk + 0.004 + 0.011)))), b = lot(p, 0.011);
+          if (!b) continue;
+          build([{ type: 'waterTower', p, e: b.e, rad: 0.011, yaw: yawOf(p, scale(left, -side)), s: 0.9 + r() * 0.2 }], g);
+          break;
+        }
+      }
       // houses in a row on both sides, facing the street, now and then a garden between; lamps on the pavements
-      for (const w of ways) {
-        const n = w.pts.length, len = (n - 1) * ST.step;
-        const frame = (sArc) => {                            // the street's point and heading this far along it
-          const x = clamp(sArc / ST.step, 0, n - 1.001), k = Math.floor(x), q = norm(lerp(w.pts[k], w.pts[k + 1], x - k));
-          return { q, fw: turnTo(q, norm(sub(w.pts[k + 1], w.pts[k]))) };
-        };
+      ways.forEach((w, j) => {
+        const n = w.pts.length, len = (n - 1) * ST.step, room = Math.min(len, homes[j]);
+        const frame = (sArc) => frameOn(w, sArc);
         const onSquare = (q) => squares.some((sq) => dot(q, sq) > Math.cos(ST.plaza + 0.002));
         for (let sArc = ST.step, side = 1; sArc < len - ST.step; sArc += LIFE.lampGap, side = -side) {
           const { q, fw } = frame(sArc), left = across(q, fw), p = norm(add(q, scale(left, side * (w.w + w.walk * 0.62)))), lg = ground(p);
           if (!lg.water && inside(p) && !onSquare(p) && lg.d > HW + ST.lane.join + 0.005) decor.push({ type: J ? 'lantern' : 'lamp', p, e: lg.h, rad: 0.002, yaw: yawOf(p, scale(left, -side)), o: r(), s: 1, g });
         }
         for (const side of [1, -1]) {
-          for (let sArc = between(LIFE.house.first); sArc < len - LIFE.house.first[0];) {
+          for (let sArc = between(LIFE.house.first); sArc < room - LIFE.house.first[0];) {
             const hw = between(LIFE.house.w), hd = between(LIFE.house.d), hh = between(LIFE.house.h);
             const at = frame(sArc + hw / 2), left = across(at.q, at.fw), off = w.w + w.walk + 0.0025 + hd / 2 + r() * 0.002;
             const p = norm(add(at.q, scale(left, side * off))), rad = Math.min(hw, hd) * 0.5;
             sArc += hw + between(LIFE.house.gap) + (r() < LIFE.house.gardens ? LIFE.house.garden : 0);   // the next house, or a garden first
-            if (sArc > len + 0.005 || !inside(p) || !clear(p, rad)) continue;
+            if (sArc > room + 0.005 || !inside(p) || !clear(p, rad)) continue;
             const hg = ground(p);
             if (hg.water || !offRoad(hg, rad) || hg.v < 0.05) continue;
             const b = baseOf(p, rad * 1.3);
@@ -3804,7 +4128,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         }
         // a few people out for a walk
         for (let n2 = rint(1, 4, r); n2 > 0; n2--) w.people.push({ side: r() < 0.5 ? 1 : -1, speed: LIFE.walker.speed * (0.7 + r() * 0.6), phase: r() * 100, c: rint(0, SCENE.cloth.length - 1, r), k: rint(0, SCENE.skin.length - 1, r) });
-      }
+      });
       // a chapel closing the main street's capped end, beyond its pavement, facing down it
       const mw = ways[0], mp = mw.pts, end = mw.ends[0] === 'cap' ? 0 : mw.ends[1] === 'cap' ? mp.length - 1 : -1;
       if (end >= 0 && mp.length > 2) {
@@ -3820,60 +4144,99 @@ function genPlanet(seed, drawing = null, look = 'drift') {
           }
         }
       }
-      if (r() < 0.6 && !J) { const wt = raise('waterTower', 0.009, flat, { g }, mid, 0.07); if (wt) wt.s = 0.9 + r() * 0.2; }
+      addGates(ways);
       villages.push({ at: mid, size: main.length, g, J });
       t--;
     }
-    if (villages.length && r() < 0.85 * Math.min(1, part * 1.6)) {   // a fair by the biggest village: the Ferris wheel
+    // a fair at the biggest village: the Ferris wheel on a plot of its own beyond the free end of one of its streets
+    if (villages.length && r() < 0.85 * Math.min(1, part * 1.6)) {
       const big = villages.reduce((a, b) => (b.size > a.size ? b : a));
-      if (!big.J) raise('ferris', 0.019, plain, { g: big.g }, big.at, 0.085);
+      if (!big.J) for (const gt of gates) {
+        if (gt.used || gt.g !== big.g) continue;
+        const p = along(gt.p, gt.out, ST.w + ST.walk + 0.019 + 0.004), b = lot(p, 0.019, 0.014);
+        if (!b) continue;
+        build([{ type: 'ferris', p, e: b.e, rad: 0.019, yaw: yawOf(p, scale(gt.out, -1)) }], big.g);   // its wheel facing down the street
+        gt.used = true;
+        break;
+      }
     }
     });
 
-    /* farms: a patchwork of fields with crops in rows, a barn and a silo, hay bales on the wheat, sometimes a tractor */
+    /* farms: a farmstead round a yard (a farmhouse, a barn, a silo or two, maybe a greenhouse; in Japan a farmhouse, its
+       storehouse and a greenhouse), a lane from the yard to the nearest of the network, and behind the yard the fields,
+       a patchwork of crops in rows lined up with the lane; hay bales on the wheat, sometimes a tractor working a field */
     const crops = biome.crops.length;
-    stages.push(() => { for (let t = few(0.5, 0.9), tries = 0; t > 0 && tries < 60 * R * R; tries++) {   // (fewer: each is real size)
-      const c = site(0.1, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 25 * R * R), null, 0, 0.08);
+    stages.push(() => { for (let t = few(0.5, 0.9), tries = 0, lanes = 0; t > 0 && tries < 40 * R * R && lanes < 16; tries++) {   // (fewer: each field is real size)
+      const c = site(PL.yard + 0.03, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 8 * R * R) && reach(p, g), null, 0, 0.08);
       if (!c) continue;
-      const J = jpAt(c.p);                                     // in Japan: rice paddies and a farmhouse
-      const F = LIFE.field, f0 = turnTo(c.p, unit(r)), ni = rint(2, 3, r), nj = 2, a = between(F.a), b = between(F.b), gap = F.gap;
-      const g = group(c.p, Math.hypot(ni * (a + gap), nj * (b + gap)) + 0.1, 'farm'), made = [];
-      for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) {
-        const x = (i - (ni - 1) / 2) * (2 * a + gap), y = (j - (nj - 1) / 2) * (2 * b + gap), p = offset(c.p, f0, x, y);
-        const fa = a * (0.85 + r() * 0.15), fb = b * (0.85 + r() * 0.15), fwd = turnTo(p, f0);
-        // the field's corners and edges: dry, fairly flat, off the road, clear of everything
-        const cover = [], cr = Math.hypot(fa, fb) / 2;
-        for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) cover.push(offset(p, fwd, u * fa, v * fb));
-        let ok = inside(p);
-        for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]]) {
-          if (!ok) break;
-          const q = offset(p, fwd, u * fa, v * fb), qg = ground(q);
-          if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.015)) ok = false;
+      const J = jpAt(c.p), O = c.p, F = LIFE.field, fIn = turnTo(O, sub(O, targetOf(O, c.g).q));   // the fields lie away from the way in
+      const items = J ? [
+        { type: 'jhouse', at: 0, need: true, x: { w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true } },
+        { type: 'jhouse', at: 1.75, x: { w: JP.store.w, hh: JP.store.h, d: JP.store.d, c: rint(0, 2, r), wc: 0, lit: false } },
+        { type: 'greenhouse', at: -1.9, x: {} }
+      ] : [
+        { type: 'barn', at: 0, need: true, x: {} },
+        { type: 'house', at: 1.8, need: true, x: { w: LIFE.house.w[1] * R, hh: LIFE.house.h[1] * 0.9, d: LIFE.house.d[1] * R, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true } },
+        { type: 'silo', at: -1.05, x: { s: 0.9 + r() * 0.2 } },
+        r() < 0.5 ? { type: 'greenhouse', at: -2.05, x: {} } : { type: 'silo', at: -1.6, x: { s: 0.8 + r() * 0.15 } }
+      ];
+      // the fields, in a block behind the yard: two rows either side of the yard's line, two or three deep. Where the
+      // land behind will not take the first of them, the whole farmstead is turned a little, then more.
+      const ni = rint(2, 3, r), nj = 2, a = between(F.a), b = between(F.b), gap = F.gap;
+      let yard = null, fields = [], f0 = fIn, g = null;
+      const landFor = (p, fwd) => [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].every(([u, v]) => {   // (a first look: the land under a field)
+        const q = offset(p, fwd, u * a, v * b), qg = ground(q);
+        return inside(q) && !qg.water && qg.v >= 0.06 && qg.h <= 0.034 && offRoad(qg, 0.015);
+      });
+      for (const turn of [0, 0.45, -0.45, 0.9, -0.9]) {
+        f0 = turnTo(O, add(scale(fIn, Math.cos(turn)), scale(cross(O, fIn), Math.sin(turn))));
+        yard = null;
+        if (![-1, 1].some((j) => { const p = offset(O, f0, PL.yard + 0.035 + a, j * (b + gap / 2)); return landFor(p, turnTo(p, f0)); })) continue;
+        yard = yardOf(O, f0, items);
+        if (!yard) continue;
+        const x0 = Math.max(...yard.map((d) => dot(sub(d.p, O), f0) + d.rad)) + 0.012;
+        g = group(O, x0 + ni * (2 * a + gap) + 0.05, 'farm');
+        fields = [];
+        for (let i = 0; i < ni && (!i || fields.length); i++) for (let j = 0; j < nj; j++) {
+          const x = x0 + a + i * (2 * a + gap), y = (j - (nj - 1) / 2) * (2 * b + gap), p = offset(O, f0, x, y);
+          const fa = a * (0.85 + r() * 0.15), fb = b * (0.85 + r() * 0.15), fwd = turnTo(p, f0);
+          // the field's corners and edges: dry, fairly flat, off the road, clear of everything
+          const cover = [], cr = Math.hypot(fa, fb) / 2;
+          for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) cover.push(offset(p, fwd, u * fa, v * fb));
+          let ok = inside(p);
+          for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]]) {
+            if (!ok) break;
+            const q = offset(p, fwd, u * fa, v * fb), qg = ground(q);
+            if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.015)) ok = false;
+          }
+          if (ok) for (const q of cover) if (!clear(q, cr * 0.85)) { ok = false; break; }
+          if (!ok) continue;
+          fields.push({ p, f: fwd, a: fa, b: fb, crop: rint(0, (J ? biome.japan.paddy.length : crops) - 1, r), paddy: J, cover, cr, g, o: r(), tractor: null, i });
         }
-        if (ok) for (const q of cover) if (!clear(q, cr * 0.85)) { ok = false; break; }
-        if (!ok) continue;
-        const field = { p, f: fwd, a: fa, b: fb, crop: rint(0, (J ? biome.japan.paddy.length : crops) - 1, r), paddy: J, cover, cr, g, o: r(), tractor: null };
-        st.fields.push(field); made.push(field);
-        for (const q of cover) hold(q, cr);
+        if (fields.some((fl) => fl.i === 0)) break;         // the first fields come right up to the yard
       }
-      if (!made.length) continue;
+      if (!yard || !fields.some((fl) => fl.i === 0)) continue;
+      lanes++;
+      const got = laneTo(O, scale(f0, -1), { g, avoid: yard.concat(fields.flatMap((fl) => fl.cover.map((q) => ({ p: q, rad: fl.cr * 0.85 })))) });
+      if (!got) continue;
+      build(yard, g);
+      for (const fl of fields) { delete fl.i; st.fields.push(fl); for (const q of fl.cover) hold(q, fl.cr); }
+      layLane(got, g, { start: 'yard', yard: PL.yard + 0.006 });
+      hold(O, PL.yard);
+      farms.push({ O, f: f0, g });
       t--;
       // hay bales on a field of wheat, a tractor working another
-      for (const fl of made) {
+      for (const fl of fields) {
         if (fl.crop === 0 && !fl.paddy && r() < 0.7) for (let n = rint(2, 5, r); n > 0; n--) {
           const p = offset(fl.p, fl.f, (r() - 0.5) * fl.a * 1.6, (r() - 0.5) * fl.b * 1.6), hg = ground(p);
           decor.push({ type: 'hay', p, e: hg.h, rad: 0.013, yaw: r() * TAU, o: r(), s: 0.85 + r() * 0.3, g });
         }
       }
-      const worked = made.filter((fl) => fl.crop !== 0 && !fl.paddy);
+      const worked = fields.filter((fl) => fl.crop !== 0 && !fl.paddy);
       if (worked.length && r() < 0.75) worked[0].tractor = { speed: (2 + r()) * METRE_PR, phase: r() * 100 };   // 2 to 3 m/s
-      if (J) { raise('jhouse', 0.065, flat, () => ({ g, w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true }), c.p, 0.35); continue; }
-      raise('barn', 0.075, flat, { g }, c.p, 0.35);
-      raise('silo', 0.035, flat, (p) => ({ g, s: 0.9 + r() * 0.25 }), c.p, 0.35);
-      if (r() < 0.5) raise('greenhouse', 0.045, flat, { g }, c.p, 0.38);
     } });
 
-    /* landmarks, each where it belongs */
+    /* landmarks, each where it belongs, each with its own few buildings and its lane into the network */
     const nearSea = (p, reach) => {                          // the way to the sea from here, if the sea is that close
       const [t, s] = frameAt(p);
       let dir = [0, 0, 0], wet = 0;
@@ -3884,101 +4247,217 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       return wet >= 2 && wet <= 5 ? turnTo(p, norm(dir)) : null;
     };
     const coast = (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && nearSea(p, 0.035);
+    const jetty = (g, p) => {                                // a jetty runs out over the water from here
+      const sea = coast(g, p);
+      if (!sea) return false;
+      for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.011 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.04) return false; }
+      return sea;
+    };
+    // Houses along the first stretch of a lane, either side, facing it (a harbour's cottages)
+    const alongLane = (w, n, J) => {
+      for (let k = 2, side = r() < 0.5 ? 1 : -1, made = 0; k < w.pts.length - 2 && made < n; k += 2, side = -side) {
+        const q = w.pts[k], fw = turnTo(q, sub(w.pts[k + 1], w.pts[k - 1])), left = across(q, fw);
+        const hw = between(LIFE.house.w), hd = between(LIFE.house.d), hh = between(LIFE.house.h), rad = Math.min(hw, hd) * 0.5;
+        const p = norm(add(q, scale(left, side * (w.w + 0.004 + hd / 2)))), b = lot(p, rad);
+        if (!b) continue;
+        build([{ type: J ? 'jhouse' : 'house', p, e: b.e, rad, yaw: yawOf(p, scale(left, -side)), w: hw * R, hh, d: hd * R, c: rint(0, 2, r), wc: rint(0, 2, r), lit: r() < 0.8 }], w.g);
+        made++;
+      }
+    };
     stages.push(() => {
-    for (let n = many(1, 2); n > 0; n--) raise('lighthouse', 0.008, coast, (p) => ({ yaw: yawOf(p, nearSea(p, 0.035)), s: 0.95 + r() * 0.2 }), null, 0, 0.06);
-    for (let n = many(1, 2); n > 0; n--) {                   // a jetty out over the water, with a crane at its end
-      raise('dock', 0.01, (g, p) => {
-        const sea = coast(g, p);
-        if (!sea) return false;
-        for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.011 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.04) return false; }
-        return true;
-      }, (p) => ({ yaw: yawOf(p, nearSea(p, 0.035)) }), null, 0, 0.06);
-    }
-    {                                                         // the highest ground: a radio mast, an observatory, a castle
-      let best = [];
+      // a harbour: a lighthouse on the coast, a jetty out into the water beside it (a crane at its end), and a lane in
+      // with two or three fishermen's cottages along it
+      for (let n = many(1, 2), tries = 0; n > 0 && tries < 12; tries++) {
+        const c = site(0.008, (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && reach(p, g) && coast(g, p), null, 0, 0.06);
+        if (!c) continue;
+        const sea = nearSea(c.p, 0.035), lb = lot(c.p, 0.008, 0.018);
+        if (!sea || !lb) continue;
+        const list = [{ type: 'lighthouse', p: c.p, e: lb.e, rad: 0.008, yaw: yawOf(c.p, sea), s: 0.95 + r() * 0.2 }];
+        for (const side of [1, -1]) for (const s of [0.032, 0.046]) {
+          if (list.length > 1) break;
+          const p = offset(c.p, sea, 0, side * s), g = ground(p), sd = !g.water && jetty(g, p), b = sd && lot(p, 0.01, 0.02);
+          if (b) list.push({ type: 'dock', p, e: b.e, rad: 0.01, yaw: yawOf(p, sd) });
+        }
+        const mid = list.length > 1 ? norm(lerp(list[0].p, list[1].p, 0.5)) : c.p, inland = turnTo(mid, scale(sea, -1));
+        const g = group(mid, 0.08, 'harbour'), got = laneTo(along(mid, inland, 0.02), inland, { g, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        alongLane(layLane(got, g), rint(2, 3, r), jpAt(mid));
+        n--;
+      }
+    });
+    stages.push(() => {
+      // the highest ground: a radio mast, an observatory, castles; each faces the lane that winds up to it
+      const best = [];
       for (let k = 0; k < 160 * R * R; k++) {
         const p = somewhere();
         if (!p) continue;
         const g = ground(p);
-        if (!g.water && offRoad(g, 0.025) && g.d > HW + 0.06) best.push({ p, h: g.h });
+        if (!g.water && offRoad(g, 0.025) && g.d > HW + 0.06) best.push({ p, g, h: g.h });
       }
       best.sort((x, y) => y.h - x.h);
       const top = (type, rad, extra, here = (p) => !jpAt(p)) => {
-        for (const c of best) {
-          if (!here(c.p) || !clear(c.p, rad + 0.025)) continue;
+        for (let k = 0, tries = 0; k < best.length && tries < 5; k++) {
+          const c = best[k];
+          if (!here(c.p) || !clear(c.p, rad + 0.025) || targetOf(c.p, c.g).gap > PL.hill * ST.step * 0.6) continue;
           const b = baseOf(c.p, rad);
           if (!b || b.steep > (type === 'castle' || type === 'jcastle' ? 0.03 : 0.02)) continue;
-          const d = Object.assign({ type, p: c.p, e: b.e, rad, yaw: r() * TAU, o: r(), s: 1 }, extra);
-          decor.push(d); hold(c.p, rad);
-          return d;
+          tries++;
+          const dir = toward(c.p, c.g), g = group(c.p, 0.1, 'landmark');
+          const got = laneTo(along(c.p, dir, rad + 0.008), dir, { g, avoid: [{ p: c.p, rad }], most: PL.hill, grade: PL.steep });
+          if (!got) continue;
+          build([Object.assign({ type, p: c.p, e: b.e, rad, yaw: yawOf(c.p, dir) }, extra)], g);
+          layLane(got, g);
+          return true;
         }
-        return null;
+        return false;
       };
       if (r() < 0.9) top('radioMast', 0.007, {});
       if (r() < 0.7 * part + 0.3) top('observatory', 0.013, {});
       if (r() < 0.8) top('castle', 0.025, {});
       if (r() < 0.8) top('jcastle', 0.025, {}, jpAt);
-    }
-    for (let n = many(1, 2); n > 0; n--) {                   // wind turbines along a ridge
-      const c = site(0.008, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p), null, 0, 0.05);
-      if (!c) continue;
-      const g = group(c.p, 0.08, 'turbines'), f0 = turnTo(c.p, unit(r));
-      for (let k = 0, made = 0; k < 5 && made < 4; k++) {
-        const p = offset(c.p, f0, (k - 2) * 0.025, (r() - 0.5) * 0.01);
-        if (!inside(p) || !clear(p, 0.008)) continue;
-        const tg = ground(p), b = baseOf(p, 0.006);
-        if (tg.water || !offRoad(tg, 0.015) || !b) continue;
-        decor.push({ type: 'turbine', p, e: b.e, rad: 0.008, yaw: yawOf(p, f0) + Math.PI / 2, o: r(), s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5, g });
-        hold(p, 0.008); made++;
+    });
+    stages.push(() => {
+      // wind turbines in a line along a ridge, a service track along their feet, and on from its end as a lane
+      for (let n = many(1, 2), tries = 0; n > 0 && tries < 10; tries++) {
+        const c = site(0.008, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p) && reach(p, g), null, 0, 0.05);
+        if (!c) continue;
+        const [t1, s1] = frameAt(c.p);
+        let f0 = null, least = Infinity;                     // along the ridge: the way the ground changes least
+        for (let k = 0; k < 6; k++) {
+          const a = k * Math.PI / 6, f = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
+          const dh = Math.abs(ground(along(c.p, f, 0.05)).h - c.g.h) + Math.abs(ground(along(c.p, f, -0.05)).h - c.g.h);
+          if (dh < least) { least = dh; f0 = f; }
+        }
+        f0 = turnTo(c.p, f0);
+        const towers = [];
+        for (let k = -2; k <= 2 && towers.length < 4; k++) {
+          const p = offset(c.p, f0, k * 0.025, 0), tg = ground(p), b = baseOf(p, 0.006);
+          if (!inside(p) || !clear(p, 0.008) || tg.water || !offRoad(tg, 0.015) || !b || b.steep > 0.03) { if (towers.length >= 3) break; towers.length = 0; continue; }
+          towers.push({ type: 'turbine', p, e: b.e, rad: 0.008, yaw: yawOf(p, f0) + Math.PI / 2, s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5 });
+        }
+        if (towers.length < 3) continue;
+        // the track: beside their feet from the first to the last, starting from the end farther from the network
+        const ta = towers[0].p, tb = towers[towers.length - 1].p, len = apart(ta, tb), fa = turnTo(ta, sub(tb, ta)), rise = PL.grade * ST.step * R;
+        let track = [];
+        for (let s = -0.012; s <= len + 0.0121; s += ST.step) track.push(offset(ta, fa, s, 0.009));
+        let last = null, ok = true;
+        for (const q of track) { const g = ground(q); if (g.water || !inside(q) || !clear(q, PL.lane) || (last && Math.abs(g.h - last.h) > rise)) { ok = false; break; } last = g; }
+        if (!ok) continue;
+        if (targetOf(track[0], ground(track[0])).gap < targetOf(track[track.length - 1], ground(track[track.length - 1])).gap) track = track.reverse();
+        const e = track[track.length - 1], g = group(c.p, 0.08, 'turbines');
+        const got = laneTo(e, turnTo(e, sub(e, track[track.length - 2])), { g, avoid: towers.map((d) => ({ p: d.p, rad: 0.004 })), from: track });
+        if (!got) continue;
+        build(towers, g);
+        layLane(got, g);
+        n--;
       }
-    }
-    for (let n = byRoad(1, 2); n > 0; n--) {                  // a filling station by the road, facing it
-      for (let t = 0; t < 40; t++) {
-        const i = Math.floor(r() * M);
-        if (nearStart(i, 10) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || Math.abs(st.K[i]) > 6) continue;
-        const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.031)))), g = ground(p);
-        if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.025 || !clear(p, 0.017)) continue;
-        const b = baseOf(p, 0.015);
-        if (!b || b.steep > 0.014) continue;
-        decor.push({ type: 'station', p, e: b.e, rad: 0.017, yaw: yawOf(p, scale(st.B[i], -side)), o: r(), s: 1 });
-        hold(p, 0.017);
-        break;
+      // filling stations by the road, facing it, a forecourt on to it: near where a lane meets the road if one can
+      const joins = st.ways.filter((w) => w.ends && w.ends[1] === 'road').map((w) => ground(w.pts[w.pts.length - 1]).i);
+      for (let n = byRoad(1, 2); n > 0; n--) {
+        for (let k = 0; k < 40; k++) {
+          const i = k < 16 && joins.length ? wrap(joins[Math.floor(r() * joins.length)] + (r() < 0.5 ? -1 : 1) * rint(14, 34, r)) : Math.floor(r() * M);
+          if (nearStart(i, 10) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || Math.abs(st.K[i]) > 6 || !joinable(i)) continue;
+          const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.031)))), g = ground(p);
+          if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.025 || !clear(p, 0.017)) continue;
+          const b = baseOf(p, 0.015);
+          if (!b || b.steep > 0.014) continue;
+          const gs = group(p, 0.03, 'station'), toRoad = scale(st.B[i], -side);
+          build([{ type: 'station', p, e: b.e, rad: 0.017, yaw: yawOf(p, toRoad) }], gs);
+          layLane({ pts: [norm(add(p, scale(toRoad, 0.012))), norm(add(st.P[i], scale(st.B[i], side * EDGE)))], t: { kind: 'road', i } }, gs, { w: PL.apron, kind: 'apron', start: 'apron' });
+          break;
+        }
       }
-    }
-    if (r() < 0.8) raise('factory', 0.02, (g, p) => plain(g) && !jpAt(p), {}, null, 0, 0.04);
-    for (let n = many(1, 2); n > 0; n--) {                   // a campsite: tents round a fire, at the edge of a wood
-      const c = site(0.015, (g, p) => plain(g) && zoneOf(p).woods > LIFE.woods - 0.12 && zoneOf(p).woods < LIFE.woods, null, 0, 0.04) || site(0.015, plain, null, 0, 0.04);
-      if (!c) continue;
-      const g = group(c.p, 0.03, 'camp');
-      decor.push({ type: 'campfire', p: c.p, e: c.g.h, rad: 0.004, yaw: r() * TAU, o: r(), s: 1, g });
-      hold(c.p, 0.006);
-      const tents = rint(2, 3, r), a0 = r() * TAU;
-      for (let k = 0; k < tents; k++) {
-        const a = a0 + k * TAU / tents + (r() - 0.5) * 0.6, [t1, s1] = frameAt(c.p), dir = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
-        const p = norm(add(c.p, scale(dir, 0.015 + r() * 0.004))), tg = ground(p);
-        if (!inside(p) || tg.water || !offRoad(tg, 0.006) || !clear(p, 0.0055)) continue;
-        decor.push({ type: 'tent', p, e: tg.h, rad: 0.0055, yaw: yawOf(p, scale(dir, -1)), o: r(), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r), g });
-        hold(p, 0.0055);
+      // a factory on an industrial plot near a town or the road: its two sheds beside it, a forecourt and a lane in
+      for (let n = r() < 0.8 ? 1 : 0, tries = 0; n > 0 && tries < 10; tries++) {
+        const c = site(0.035, (g, p) => plain(g) && !jpAt(p) && reach(p, g), null, 0, 0.06);
+        if (!c) continue;
+        const O = c.p, f0 = toward(O, c.g), [fw, fd] = footOf('factory', {}), [sw, sd] = footOf('shed', {}), fb = lot(O, Math.max(fw, fd) * 0.95);
+        if (!fb) continue;
+        const list = [{ type: 'factory', p: O, e: fb.e, rad: Math.max(fw, fd) * 0.95, yaw: yawOf(O, f0) }];
+        for (const side of [1, -1]) {
+          const p = offset(O, f0, fd - sd, side * (fw + 0.006 + sw)), b = lot(p, Math.max(sw, sd) * 0.95);
+          if (b && apart(p, O) > list[0].rad) list.push({ type: 'shed', p, e: b.e, rad: Math.max(sw, sd) * 0.95, yaw: yawOf(p, f0), c: rint(0, 2, r) });
+        }
+        const court = offset(O, f0, fd + PL.court + 0.003, 0), g = group(O, 0.07, 'works');
+        const got = laneTo(court, f0, { g, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        layLane(got, g, { start: 'yard', yard: PL.court });
+        hold(court, PL.court);
+        n--;
       }
-    }
-    if (r() < 0.75) raise('stones', 0.015, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p), {}, null, 0, 0.05);
-    for (let n = many(2, 4); n > 0; n--) {                   // sunshades on a beach
-      const c = site(0.004, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004, null, 0, 0.025);
-      if (!c) continue;
-      for (let k = rint(2, 4, r); k > 0; k--) {
-        const p = norm(add(c.p, scale(unit(r), 0.0125))), tg = ground(p);
-        if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.005) || !clear(p, 0.004)) continue;
-        decor.push({ type: 'parasol', p, e: tg.h, rad: 0.004, yaw: r() * TAU, o: r(), s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
-        hold(p, 0.004);
+    });
+    stages.push(() => {
+      // a campsite: tents round a fire at the edge of a wood or by the water, the footpath to it left open between them
+      const edge = (p) => { const w = zoneOf(p).woods; return w > LIFE.woods - 0.12 && w < LIFE.woods; };
+      for (let n = many(1, 2), tries = 0; n > 0 && tries < 12; tries++) {
+        const c = site(0.03, (g, p) => plain(g) && reach(p, g, PATHS) && (edge(p) || nearSea(p, 0.05)), null, 0, 0.04);
+        if (!c) continue;
+        const dir = toward(c.p, c.g, PATHS), [t1, s1] = frameAt(c.p), a0 = Math.atan2(dot(dir, s1), dot(dir, t1));
+        const list = [{ type: 'campfire', p: c.p, e: c.g.h, rad: 0.006, yaw: r() * TAU }];
+        for (let k = 0, tents = rint(2, 3, r); k < tents; k++) {
+          const a = a0 + (k + 0.5) * TAU / tents + (r() - 0.5) * 0.4, v = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
+          const p = norm(add(c.p, scale(v, 0.015 + r() * 0.004))), tg = ground(p);
+          if (!inside(p) || tg.water || !offRoad(tg, 0.006) || !clear(p, 0.0055)) continue;
+          list.push({ type: 'tent', p, e: tg.h, rad: 0.0055, yaw: yawOf(p, scale(v, -1)), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r) });
+        }
+        if (list.length < 3) continue;
+        const g = group(c.p, 0.03, 'camp'), got = laneTo(along(c.p, dir, 0.008), dir, { g, w: PL.path, into: PATHS, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        layLane(got, g, { w: PL.path, kind: 'path' });
+        n--;
       }
-    }
+      // standing stones, a footpath out to them
+      for (let n = r() < 0.75 ? 1 : 0, tries = 0; n > 0 && tries < 8; tries++) {
+        const c = site(0.015, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p) && reach(p, g, PATHS), null, 0, 0.05), b = c && lot(c.p, 0.015, 0.018);
+        if (!b) continue;
+        const dir = toward(c.p, c.g, PATHS), g = group(c.p, 0.03, 'stones'), list = [{ type: 'stones', p: c.p, e: b.e, rad: 0.015, yaw: r() * TAU }];
+        const got = laneTo(along(c.p, dir, 0.018), dir, { g, w: PL.path, into: PATHS, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        layLane(got, g, { w: PL.path, kind: 'path' });
+        n--;
+      }
+      // sunshades on a beach, a footpath down to them
+      for (let n = many(2, 4), tries = 0; n > 0 && tries < 16; tries++) {
+        const c = site(0.004, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004 && reach(p, g, PATHS), null, 0, 0.025);
+        if (!c) continue;
+        const list = [];
+        for (let k = rint(2, 4, r); k > 0; k--) {
+          const p = norm(add(c.p, scale(unit(r), 0.0125))), tg = ground(p);
+          if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.005) || !clear(p, 0.004) || list.some((d) => apart(d.p, p) < 0.009)) continue;
+          list.push({ type: 'parasol', p, e: tg.h, rad: 0.004, yaw: r() * TAU, s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
+        }
+        if (list.length < 2) continue;
+        const g = group(c.p, 0.025, 'beach'), got = laneTo(c.p, toward(c.p, c.g, PATHS), { g, w: PL.path, into: PATHS, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        layLane(got, g, { w: PL.path, kind: 'path' });
+        n--;
+      }
+      // in Japan, temples: a five-storey pagoda, a koi pond beside it, stone lanterns either side of the way in, a lane
+      for (let n = many(...JP.pagoda.n), tries = 0; n > 0 && tries < 12; tries++) {
+        const c = site(0.03, (g, p) => jpAt(p) && flat(g) && reach(p, g), null, 0, JP.pagoda.out), b = c && lot(c.p, JP.pagoda.rad, 0.016);
+        if (!b) continue;
+        const dir = toward(c.p, c.g), list = [{ type: 'pagoda', p: c.p, e: b.e, rad: JP.pagoda.rad, yaw: yawOf(c.p, dir), s: between(JP.pagoda.s) }];
+        const kp = offset(c.p, dir, 0.004, (r() < 0.5 ? 1 : -1) * 0.025), kb = lot(kp, JP.koi.rad);
+        if (kb) list.push({ type: 'koi', p: kp, e: kb.e, rad: JP.koi.rad, yaw: r() * TAU });
+        for (const side of [1, -1]) { const lp = offset(c.p, dir, 0.022, side * 0.0095), lg = ground(lp); if (!lg.water && clear(lp, 0.002)) list.push({ type: 'lantern', p: lp, e: lg.h, rad: 0.002, yaw: yawOf(lp, dir) }); }
+        const g = group(c.p, 0.05, 'temple'), got = laneTo(along(c.p, dir, 0.016), dir, { g, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        layLane(got, g);
+        n--;
+      }
     });
 
     /* herds: a few places each herd likes to stand, out in the open; the animals walk between them, and run from cars */
     const herds = st.herds;
     const grazing = (g) => g.v > 0.04;
-    const herdAt = (kind, where, land = grazing) => {
-      const H = LIFE.herd[kind], c = site(0.01, where, null, 0, 0.03);
+    const herdAt = (kind, where, land = grazing, around = null, spread = 0) => {
+      const H = LIFE.herd[kind], c = site(0.01, where, around, spread, 0.03);
       if (!c) return false;
       const spots = [c.p];
       for (let k = 0; k < 40 && spots.length < 10; k++) {
@@ -3995,8 +4474,9 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const open = (g, p) => g.v > 0.08 && g.h < 0.03 && zoneOf(p).woods < LIFE.woods;
     stages.push(() => {
     const west = (g, p) => open(g, p) && !jpAt(p);              // sheep, cows and rabbits are the forest's; Japan has its tame deer
-    for (let n = many(2, 4); n > 0; n--) herdAt('sheep', west);
-    for (let n = many(2, 3); n > 0; n--) herdAt('cow', (g, p) => plain(g) && zoneOf(p).woods < LIFE.woods && !jpAt(p));
+    const pasture = () => (farms.length && r() < 0.7 ? farms[Math.floor(r() * farms.length)].O : null);   // sheep and cows graze by a farm, where there is one
+    for (let n = many(2, 4); n > 0; n--) { const by = pasture(); herdAt('sheep', west, grazing, by, 0.14); }
+    for (let n = many(2, 3); n > 0; n--) { const by = pasture(); herdAt('cow', (g, p) => plain(g) && zoneOf(p).woods < LIFE.woods && !jpAt(p), grazing, by, 0.14); }
     for (let n = many(1, 3); n > 0; n--) herdAt('deer', (g, p) => g.v > 0.08 && g.h < 0.05 && Math.abs(zoneOf(p).woods - LIFE.woods) < 0.1);
     for (let n = many(...JP.deer); n > 0; n--) herdAt('deer', (g, p) => open(g, p) && jpAt(p));
     for (let n = many(2, 4); n > 0; n--) herdAt('rabbit', west);
@@ -4083,7 +4563,17 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         }
       }
     };
-    for (let k = 0; k < FILLS; k++) stages.push(() => { if (!k) verge(); fill(Math.floor(N * k / FILLS), Math.floor(N * (k + 1) / FILLS)); });
+    // Lanes, paths and yards are kept a little clearer than they are wide, so no tree's crown hangs over them.
+    const margin = () => {
+      for (const w of st.ways) if (w.kind) {
+        for (let k = 0; k < w.pts.length; k++) {
+          hold(w.pts[k], w.w + 0.004);
+          if (k) hold(norm(lerp(w.pts[k - 1], w.pts[k], 0.5)), w.w + 0.004);
+        }
+        if (w.yard) hold(w.pts[0], w.yard + 0.006);
+      }
+    };
+    for (let k = 0; k < FILLS; k++) stages.push(() => { if (!k) { margin(); verge(); } fill(Math.floor(N * k / FILLS), Math.floor(N * (k + 1) / FILLS)); });
 
     /* boats: each sails or motors round a course of its own, in open water, clear of the road and of the other courses */
     const boats = st.boats, roundAt = (b, a) => {
@@ -4137,7 +4627,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     return stages;
   };
   const growAll = (...args) => grow(...args).forEach((stage) => stage());
-  const GROW_STAGES = 32;                                    // how many stages grow() has (Japan, cities, villages, farms, landmarks, herds, 24 fills, boats, dolphins)
+  const GROW_STAGES = 35;                                    // how many stages grow() has (Japan, cities, villages, farms, four of landmarks, herds, 24 fills, boats, dolphins)
 
   /* the planet as first made */
   // Each quarter is drawn again until it fits on its own without its big corners softened; one of them has an O.
@@ -4306,8 +4796,15 @@ function genPlanet(seed, drawing = null, look = 'drift') {
             for (const f of cur.fields) if (f.cover.some(inside) || inside(f.p)) gone.add(f.g);
             for (const h of cur.herds) if (h.spots.some(inside)) gone.add(h.g);
             for (const cy of cur.cities || []) if (cy.cover.some(inside)) gone.add(cy.g);
+            // and a group whose lane runs into one that goes goes with it: its lane would lead nowhere
+            for (let more = true; more;) { more = false; for (const w of cur.ways) if (w.to && gone.has(w.to) && !gone.has(w.g)) { gone.add(w.g); more = true; } }
             const keep = (x) => (x.g ? !gone.has(x.g) : !inside(x.p));
             made.decor = cur.decor.filter(keep); made.ways = cur.ways.filter(keep); made.fields = cur.fields.filter(keep); made.herds = cur.herds.filter(keep);
+            // a street a lane ran on from, kept when the lane goes: its end a dead end again (copied, not changed)
+            for (const w of cur.ways) if (w.gate && gone.has(w.g) && !gone.has(w.gate.g)) {
+              const i = made.ways.findIndex((x) => x.g === w.gate.g && !x.kind && x.pts[w.gate.e ? x.pts.length - 1 : 0] === w.gate.p);
+              if (i >= 0) { const sw = Object.assign({}, made.ways[i], { ends: made.ways[i].ends.slice() }); sw.ends[w.gate.e] = 'cap'; made.ways[i] = sw; }
+            }
             made.cities = (cur.cities || []).filter(keep);
             made.boats = cur.boats.filter((b) => !b.edge.some(inside) && !inside(b.p));
             made.pods = cur.pods.filter((d) => !d.edge.some(inside) && !inside(d.p));
@@ -4339,7 +4836,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       } : {
         jhouse: () => ({ type: 'house' }),
         shrine: () => ({ type: 'chapel' }),
-        pagoda: (d) => (d.g ? { type: 'fountain', s: 1 } : { type: 'factory', s: 1 }),
+        pagoda: (d) => (!d.g || d.g.kind === 'works' ? { type: 'factory', s: 1 } : d.g.kind === 'temple' ? { type: 'chapel', s: 1 } : { type: 'fountain', s: 1 }),
         lantern: () => ({ type: 'lamp' }),
         jcastle: () => ({ type: 'castle' }),
         sakura: () => ({ type: 'round' }),
@@ -4378,10 +4875,16 @@ function genPlanet(seed, drawing = null, look = 'drift') {
           () => features(made, made.cells.map((_, c) => c), mulberry32(mixSeed(97, data.seed))),
           () => {
             // what stood up on the mountains stays on the islands they make: a thing on its own, or a group (a farm, a
-            // herd's pasture) all of it there, but no village with streets (they go under with the rest)
-            const streets = new Set(was.ways.map((w) => w.g).concat((was.cities || []).map((cy) => cy.g))), whole = new Map();
+            // landmark) all of it there, with its lane as far as it keeps to the island; but no village or city with
+            // streets (they go under with the rest)
+            const streets = new Set(was.ways.filter((w) => !w.kind).map((w) => w.g).concat((was.cities || []).map((cy) => cy.g))), whole = new Map();
             for (const d of was.decor) if (d.g) whole.set(d.g, (whole.has(d.g) ? whole.get(d.g) : true) && isleOf(made, d.p));
             made.decor = was.decor.filter((d) => (d.g ? whole.get(d.g) && !streets.has(d.g) : isleOf(made, d.p)));
+            made.ways = was.ways.filter((w) => w.kind && whole.get(w.g) && !streets.has(w.g)).map((w) => {
+              let n = 0;
+              while (n < w.pts.length && isleOf(made, w.pts[n])) n++;
+              return n >= 2 ? Object.assign({}, w, { pts: w.pts.slice(0, n), ends: [w.ends[0], n === w.pts.length ? w.ends[1] : 'cap'], to: null, gate: null }) : null;
+            }).filter(Boolean);
           },
           () => { growing = grow(made, () => true, 1, mulberry32(mixSeed(98, data.seed))); },
           ...Array.from({ length: GROW_STAGES }, (_, k) => () => { if (growing && growing[k]) growing[k](); })
@@ -4734,7 +5237,7 @@ function scrambleName(target) {
     let s = target.slice(0, fixed);
     for (let i = fixed; i < target.length; i++) s += letters[Math.floor(Math.random() * letters.length)];
     nameEl.textContent = step >= total ? target : s;
-    if (step >= total) clearInterval(scrambleTimer);
+    if (step >= total) { clearInterval(scrambleTimer); scrambleTimer = 0; }
   }, 45);
 }
 
@@ -4827,15 +5330,16 @@ function closeSheet(quiet) {     // quiet: a button of the sheet closed it, and 
    runs (with Auto roll off, at a tap on the die in the window, as often). It spins for DICE.spin s (less, if rolls come
    sooner: rollSpin), then lands on as many things as the shop's more rolls give (rollsAtOnce): each goes into your bag,
    counted. It all shows on the roller under the top bar, a reel for each thing, side by side and all one size: as they
-   spin, the pictures of everything there is run through with their odds, slower and slower; then they land one after
-   another, the commonest first and the rarest last, each on the picture of what it rolled, how many of it you have now
-   on its corner (NEW the first time), and under it, small, its name, what it is and its odds: a compact row that keeps
-   out of the planet's way. A new one from Rare up lands in its tier's light; one you had already lands plainly. The
+   spin, the pictures of everything there is run through with their chances, slower and slower; then they land one
+   after another, the commonest first and the rarest last, each on the picture of what it rolled (NEW on its corner the
+   first time; how many you have is the bag's to say), and under it, small, its name, what it is and its chance in per
+   cent (pctText): a compact row that keeps out of the planet's way. A new one from Rare up lands in its tier's light; one you had already lands plainly. The
    first time a thing from 1 in DICE.show comes, it is shown big over everything, in 3D, to turn with a finger (a
    repeat never is); the next roll waits till that has gone. Nothing goes on your car by itself: that is the garage's.
-   The window shows the last roll, your luck, what your car has fitted, the lucky rolls to buy, and every roll there is. */
+   The window, in four parts each under its name: the last roll (and the die), your rolls (luck, how many, the rarest;
+   Auto roll), the lucky rolls to buy, and the collection: every roll there is by its tier, found or still a shadow. */
 const diceOpen = $('#diceOpen'), rollNowBtn = $('#rollNow'), reels = $('#reels'), rollerSayEl = $('#rollerSay'), reelTpl = $('#reelTpl');
-const reveal = $('#reveal'), revealView = $('#revealView'), allBtn = $('#allBtn'), allRowsEl = $('#allRows'), diceAutoBtn = $('#diceAuto');
+const reveal = $('#reveal'), revealView = $('#revealView'), dexEl = $('#dex'), diceAutoBtn = $('#diceAuto');
 const dieBtns = [rollNowBtn];        // the die in the window, to tap for a roll
 // reel: ms the first picture stays as it spins, each next one `grow` times longer, none after `stop` ms before it
 // lands; gap: seconds from one reel landing to the next, at most; reveal: seconds a roll shown big stays, from Rare up
@@ -4845,11 +5349,13 @@ const ROLL = {
   reel: 45, grow: 1.16, stop: 90, gap: 0.16, reveal: [3.4, 4, 5, 6], hold: 1.6, notes: [523, 659, 784, 988, 1175, 1568],
   pips: [[3], [0, 6], [0, 3, 6], [0, 1, 5, 6], [0, 1, 3, 5, 6], [0, 1, 2, 4, 5, 6]]
 };
-const packRows = [], wornRows = {}, allRows = {};
+const packRows = [], dexCells = {}, dexTiers = [];
 let rollState = 'idle', rollReady = 0, revealUntil = 0, lastRoll = null, flickTimer = 0, revealTimer = 0, packShortTimer = 0, packShortI = -1;
 let reelCells = [], landTimers = [];
 
 const oddsText = (n) => '1 in ' + n.toLocaleString('en-US');
+const pctText = (n) => (100 / n).toLocaleString('en-US', { maximumSignificantDigits: 2 }) + '%';   // the same odds as a chance: 1 in 12 is 8.3%, 1 in 1,000,000 is 0.0001%
+const chanceSay = (n) => pctText(n) + ' chance (' + oddsText(n) + ')';   // said aloud: the per cent first, 1 in n after it
 const tierName = (it) => DICE.tiers[tierOf(it.n)].name;
 const numText = (x) => String(+x.toFixed(1));
 function effectText(it) {
@@ -4905,12 +5411,8 @@ function rowPic() {                // a row's picture, the size of the shop's
   pic.alt = ''; pic.width = pic.height = 44; pic.decoding = 'async';
   return pic;
 }
-function rowOdds(odds, it) {       // a row's odds, after a dot in the colour of its tier
-  const dot = make('i', 'tier-dot');
-  tierOn(dot, it);
-  odds.replaceChildren(dot, oddsText(it.n));
-}
 function makeDice() {
+  $('#luckHow').textContent = 'Every ' + DICE.lucky + 'th roll is lucky: rarer cars and parts come up more often.';
   DICE.packs.forEach((p, i) => {   // the lucky rolls to buy: a die's picture, how lucky and how many, the price
     const li = make('li'), art = make('img', 'part'), who = make('div', 'who'), name = make('strong', null, '×' + p.luck + ' luck');
     const left = make('span', 'badge'), note = make('span', null, packNote(p)), btn = make('button', 'chip-btn is-text');
@@ -4925,26 +5427,27 @@ function makeDice() {
     $('#packRows').append(li);
     packRows.push({ left, note, btn });
   });
-  for (const slot in DICE.slots) {  // on your car: the car you drive, and what it has fitted in each slot
-    const li = make('li'), pic = rowPic(), who = make('div', 'who'), name = make('strong'), what = make('span'), odds = make('span', 'time');
-    who.append(name, what);
-    li.append(pic, who, odds);
-    $('#wornRows').append(li);
-    wornRows[slot] = { li, pic, name, what, odds };
-  }
-  DICE.items.slice().sort((a, b) => a.n - b.n).forEach((it) => {   // every roll there is, the commonest first
-    const li = make('li'), pic = rowPic(), who = make('div', 'who'), name = make('strong'), count = make('span', 'badge'), what = make('span'), odds = make('span', 'time');
-    rowOdds(odds, it);
-    who.append(name, what);
-    li.append(pic, who, odds);
-    allRowsEl.append(li);
-    allRows[it.id] = { li, pic, name, count, what };
-  });
-  allBtn.addEventListener('click', () => {
-    const open = allRowsEl.hidden;
-    allRowsEl.hidden = !open;
-    allBtn.setAttribute('aria-expanded', String(open));
-    blip(open ? 620 : 480, 0.05);
+  // the collection: every car and part there is, by its tier (the commonest first), each with its chance
+  DICE.tiers.forEach((tier, t) => {
+    const items = DICE.items.filter((it) => tierOf(it.n) === t).sort((a, b) => a.n - b.n);
+    if (!items.length) return;
+    const sec = make('section', 'dex-tier'), head = make('p', 'eyebrow dex-head'), dot = make('i', 'tier-dot'), count = make('b');
+    head.id = 'dexT-' + t;
+    dot.setAttribute('aria-hidden', 'true');
+    tierOn(dot, items[0]);
+    head.append(dot, make('span', null, tier.name), count, make('span', 'dex-range', pctText(items[0].n) + (items.length > 1 ? ' to ' + pctText(items[items.length - 1].n) : '')));
+    const grid = make('ul', 'bag-grid');
+    grid.setAttribute('aria-labelledby', head.id);
+    for (const it of items) {
+      const li = make('li', 'cell is-bare dex-cell'), pic = make('img', 'pic'), name = make('span', 'cell-name'), sub = make('span', 'cell-sub', pctText(it.n));
+      pic.alt = ''; pic.width = pic.height = 48; pic.decoding = 'async';
+      li.append(pic, name, sub);
+      grid.append(li);
+      dexCells[it.id] = { li, pic, name };
+    }
+    sec.append(head, grid);
+    dexEl.append(sec);
+    dexTiers.push({ items, count });
   });
   diceAutoBtn.addEventListener('click', () => {
     dice.auto = !dice.auto;
@@ -4958,9 +5461,8 @@ function makeDice() {
   });
   revealTurn();
   showDice();
-  showWorn();
   const best = RAREST.find((it) => dice.found[it.id]), c = setReels(1)[0];   // till the first roll: your rarest, or the die and what it does
-  if (best) { reelSay(c, 'Your rarest', oddsText(best.n), best.name, best); diceOpen.setAttribute('aria-label', 'Dice. Your rarest: ' + best.name + ', ' + oddsText(best.n) + '.'); }
+  if (best) { reelSay(c, 'Your rarest', pctText(best.n), best.name, best); diceOpen.setAttribute('aria-label', 'Dice. Your rarest: ' + best.name + ', ' + chanceSay(best.n) + '.'); }
   else reelSay(c, 'Rolls by itself', '', 'Dice', null);
   dieFace(rollNowBtn, 0);
   rollReady = performance.now() + rollEvery() * 1000;   // the first roll, once the ring has filled
@@ -4974,17 +5476,19 @@ function showDice() {
   $('#diceSum').textContent = formatCash(money);
   const b = packNow(), luck = luckNow(), left = dice.packs.reduce((s, n) => s + n, 0), best = RAREST.find((it) => dice.found[it.id]);
   const toLucky = DICE.lucky - (dice.rolls % DICE.lucky);
-  const luckEl = $('#diceLuck');
+  const luckEl = $('#diceLuck'), many = rollsAtOnce();
   luckEl.textContent = '×' + numText(luck);
-  luckEl.append(make('small', null, left ? left + (left === 1 ? ' lucky roll left' : ' lucky rolls left') : toLucky === 1 ? 'Lucky roll next' : 'Lucky in ' + toLucky));
+  luckEl.append(make('small', null, left ? left + (left === 1 ? ' lucky roll left' : ' lucky rolls left') : toLucky === 1 ? 'Lucky next' : 'Lucky in ' + toLucky));
+  const rollsEl = $('#diceRolls');
+  rollsEl.textContent = dice.rolls.toLocaleString('en-US');
+  rollsEl.append(make('small', null, dice.auto ? 'Every ' + numText(rollEvery()) + ' s' : 'Auto off'));
   const bestEl = $('#diceBest');
-  bestEl.textContent = best ? oddsText(best.n) : '-';
+  bestEl.textContent = best ? pctText(best.n) : '-';
   if (best) bestEl.append(make('small', null, best.name));
   diceAutoBtn.textContent = dice.auto ? 'On' : 'Off';
   diceAutoBtn.setAttribute('aria-pressed', String(dice.auto));
   diceAutoBtn.setAttribute('aria-label', 'Auto roll is ' + (dice.auto ? 'on' : 'off') + '. Turn it ' + (dice.auto ? 'off' : 'on'));
-  const many = rollsAtOnce();
-  $('#diceAutoNote').textContent = (dice.auto ? 'A roll every ' + numText(rollEvery()) + ' s' : 'Tap the die to roll') + (many > 1 ? ', ' + many + ' at once.' : '.') + ' Every ' + DICE.lucky + 'th is lucky. ' + dice.rolls.toLocaleString('en-US') + (dice.rolls === 1 ? ' roll' : ' rolls') + ' so far.';
+  $('#diceAutoNote').textContent = (dice.auto ? 'A roll every ' + numText(rollEvery()) + ' s' : 'Off: tap the die to roll') + (many > 1 ? ', ' + many + ' at once.' : '.');
   DICE.packs.forEach((p, i) => {
     const row = packRows[i], short = money < p.cost;
     row.left.textContent = dice.packs[i] ? dice.packs[i] + ' left' : '';
@@ -4995,29 +5499,19 @@ function showDice() {
   });
   let found = 0;
   for (const it of DICE.items) {
-    const row = allRows[it.id], n = dice.found[it.id] || 0;
+    const cell = dexCells[it.id], n = dice.found[it.id] || 0;
     if (n) found++;
-    row.li.classList.toggle('is-unfound', !n);
-    picOn(row.pic, it, !!n);           // not rolled yet: only its shadow
-    row.name.textContent = n ? it.name : '?????';
-    row.count.textContent = '×' + n;
-    if (n) row.name.append(row.count);
-    row.what.textContent = DICE.slots[it.slot] + (n ? ' · ' + effectText(it) : '');
+    cell.li.classList.toggle('is-unfound', !n);
+    picOn(cell.pic, it, !!n);          // not rolled yet: only its shadow
+    cell.name.textContent = n ? it.name : 'Not found yet';
+    cell.li.setAttribute('aria-label', (n ? it.name : 'Not found yet') + ', ' + DICE.slots[it.slot].toLowerCase() + ', ' + tierName(it) + ', ' + pctText(it.n) + ' chance.');
   }
-  allBtn.textContent = 'All rolls ' + found + '/' + DICE.items.length;
+  for (const g of dexTiers) g.count.textContent = g.items.filter((it) => dice.found[it.id]).length + '/' + g.items.length;
+  $('#dexN').textContent = found + '/' + DICE.items.length;
+  $('#dexBar').style.width = (found / DICE.items.length * 100).toFixed(1) + '%';
 }
 // A slot with nothing rolled in it: its stock part's picture (the engine, the tyres), else the commonest part's, to dim.
 const slotPic = (slot) => DICE_PIC['stock_' + slot] || DICE_PIC[RAREST.findLast((x) => x.slot === slot).id];
-function showWorn() {              // the car you drive and what it has fitted, slot by slot (nothing fitted: its stock part, or none)
-  for (const slot in DICE.slots) {
-    const it = slot === 'car' ? carNow() : fitOf(slot), row = wornRows[slot], stock = DICE.stock[slot], rolled = !!it && it !== DICE.starter;
-    if (it) picOn(row.pic, it); else { row.pic.src = slotPic(slot); row.pic.classList.remove('is-shiny', 'is-mythic'); }
-    row.li.classList.toggle('is-unfound', !it && !stock);   // nothing there: only a shadow
-    row.name.textContent = it ? it.name : stock ? stock.name : 'None';
-    row.what.textContent = DICE.slots[slot] + (rolled ? ' · ' + effectText(it) : it || stock ? ' · Stock' : '');
-    if (rolled) rowOdds(row.odds, it); else row.odds.replaceChildren();
-  }
-}
 // Your car on the planet as the garage has it: the car you drive, in its colour (unless you have picked a paint since)
 // and its tier's finish, with the pace and nitro of what is fitted, and what a lap pays.
 function wearDice() {
@@ -5025,10 +5519,9 @@ function wearDice() {
     const c = carNow(), stock = c === DICE.starter, own = !stock && store.get('paintOn', null) === c.id;
     view.setFinish(stock ? null : Object.assign({ kind: c.id, hex: own ? null : c.hex }, DICE.finish[tierOf(c.n)]));   // its own model
     view.tune(tuneOf());
-    $('#setPaintNote').textContent = stock ? 'Rotary coupe.' : c.name + (own ? ', in your paint.' : ', in its own colour.');   // the settings say which car, and whose colour
+    $('#setPaintNote').textContent = stock ? DICE.starter.name + '.' : c.name + (own ? ', in your paint.' : ', in its own colour.');   // the settings say which car, and whose colour
   }
   showMoney();
-  showWorn();
   showBag();
   showGarage();
 }
@@ -5061,7 +5554,7 @@ function startRoll(tapped) {
   // with reduced motion no pictures run by: the die stands there, over the odds there are, from the commonest to the rarest
   rollerSayEl.textContent = (lucky || b >= 0 ? 'Lucky roll' : 'Rolling') + (luck > 1 ? ' · Luck ×' + numText(luck) : '');
   for (const c of cells) {
-    reelSay(c, '', '', calm ? oddsText(RAREST[RAREST.length - 1].n) + ' to ' + RAREST[0].n.toLocaleString('en-US') : '', null);
+    reelSay(c, '', '', calm ? pctText(RAREST[RAREST.length - 1].n) + ' to ' + pctText(RAREST[0].n) : '', null);
     c.name.firstChild.classList.add('is-odds');
     c.el.classList.add('is-rolling');
     c.was = -1;
@@ -5079,7 +5572,7 @@ function startRoll(tapped) {
       c.was = i;
       const x = DICE.items[i];
       c.pic.src = DICE_PIC[x.id];
-      c.name.firstChild.textContent = oddsText(x.n);   // its odds where the name will be
+      c.name.firstChild.textContent = pctText(x.n);   // its chance where the name will be
       c.pic.style.animation = 'none'; void c.pic.offsetWidth; c.pic.style.animation = '';   // it drops in again
     }
     diceOpen.style.setProperty('--reel', Math.round(Math.min(gap, 160)) + 'ms');
@@ -5106,10 +5599,10 @@ function land(got, luck, lucky, tapped, step = 0, pack = -1) {
   for (const c of cells) c.el.classList.add('is-rolling');
   landTimers.forEach(clearTimeout);
   const alone = got.length === 1;
-  const landOne = (i) => {         // a reel: its picture pops in (from Epic up with its aura), how many, its name, what it is and its odds
+  const landOne = (i) => {         // a reel: its picture pops in (from Epic up with its aura), NEW if it is, its name, what it is and its chance
     const c = cells[i], x = shown[i].it, fresh = shown[i].n === 1, tx = fresh ? tierOf(x.n) : 0;   // one you had already lands plainly
-    reelSay(c, reelWhat(x), oddsText(x.n), x.name, x, fresh);
-    c.badge.textContent = shown[i].n === 1 ? 'NEW' : '×' + shown[i].n;
+    reelSay(c, reelWhat(x), pctText(x.n), x.name, x, fresh);
+    c.badge.textContent = fresh ? 'NEW' : '';   // how many you have is the bag's to say: here, only that it is new
     c.el.classList.remove('is-rolling');
     c.el.classList.toggle('is-rare', tx >= 2);     // its light: a ring for any, rays and stars from Rare up, glitter from Epic up
     c.el.classList.toggle('is-epic', tx >= 3);
@@ -5127,13 +5620,13 @@ function land(got, luck, lucky, tapped, step = 0, pack = -1) {
     ringFill();
   };
   landTimers = got.map((_, i) => (step > 0 && i > 0 ? setTimeout(() => landOne(i), step * i * 1000) : (landOne(i), 0)));
-  diceOpen.setAttribute('aria-label', 'Dice. Last roll: ' + it.name + ', ' + oddsText(it.n) + (alone ? '' : ', and ' + (got.length - 1) + ' more') + '.');
+  diceOpen.setAttribute('aria-label', 'Dice. Last roll: ' + it.name + ', ' + chanceSay(it.n) + (alone ? '' : ', and ' + (got.length - 1) + ' more') + '.');
   // in the window
   const roll = $('#roll');
   $('#rollName').textContent = it.name;
   picOn($('#rollPic'), it);
   $('#rollPic').hidden = false;
-  $('#rollOdds').textContent = oddsText(it.n) + (luck > 1 ? ' · luck ×' + numText(luck) : '') + (got.length > 1 ? ' · best of ' + got.length : '');
+  $('#rollOdds').textContent = pctText(it.n) + ' chance' + (luck > 1 ? ' · luck ×' + numText(luck) : '') + (got.length > 1 ? ' · best of ' + got.length : '');
   $('#rollTier').textContent = tierName(it) + ' · ' + DICE.slots[it.slot] + (isNew ? ' · New' : '');
   tierOn($('#rollDot'), it);
   roll.classList.remove('is-landed'); void roll.offsetWidth; roll.classList.add('is-landed');
@@ -5142,7 +5635,7 @@ function land(got, luck, lucky, tapped, step = 0, pack = -1) {
   showGarage();
   // said aloud for a roll you tapped, and for Rare and up; the rolls that come by themselves every 3 s stay quiet
   const fitted = it.slot === 'car' ? carNow() : fitOf(it.slot), better = !fitted || it.n > fitted.n;
-  if (tapped || t >= 2) live.textContent = 'Rolled ' + it.name + ', ' + oddsText(it.n) + ', ' + tierName(it).toLowerCase() + (got.length > 1 ? ', the best of ' + got.length : '') + '. It is in your bag.'
+  if (tapped || t >= 2) live.textContent = 'Rolled ' + it.name + ', ' + chanceSay(it.n) + ', ' + tierName(it).toLowerCase() + (got.length > 1 ? ', the best of ' + got.length : '') + '. It is in your bag.'
     + (better ? (it.slot === 'car' ? ' Drive it from the garage.' : ' Fit it in the garage: ' + effectText(it).toLowerCase() + '.') : '');
 }
 // A rare roll, big over everything with no box: a flash, the thing itself slamming down into its tier's light, in 3D,
@@ -5153,7 +5646,9 @@ function bigShow(it) {
   $('#revealTier').textContent = tierName(it) + ' · ' + DICE.slots[it.slot];
   $('#revealName').textContent = it.name;
   picOn($('#revealPic'), it);
-  $('#revealOdds').textContent = oddsText(it.n);
+  const ro = $('#revealOdds'), ro2 = document.createElement('small');
+  ro2.textContent = oddsText(it.n);
+  ro.replaceChildren(pctText(it.n) + ' · ', ro2);
   tierOn(reveal, it);
   reveal.style.setProperty('--reveal', secs + 's');
   reveal.classList.remove('is-held', 'is-leaving');
@@ -5235,22 +5730,66 @@ addEventListener('storage', (e) => {
    the car you drive (a part; a fitted one comes off again). The Bag button on the planet's
    card shows how many things there are, and jumps as a roll lands in it.
    The garage is a screen of its own, on the planet's left: a white room with the car you drive in it, in 3D (the
-   view's showroom), to drag round and look at from any side. Under it, what it does (its pace, what a lap pays, its
-   nitro), then its four slots: tap one (or that part of the car) and the car opens up there (the shell lifts off and
-   turns to glass for the engine, the turbo and the nitro; the car goes up on the lift and the wheels come out for the
-   tyres), and the row under shows the parts you have for it: tap one and it is swapped in, in front of you. A part is
-   on one car at a time: one with no spare in the bag comes off the car that has it. Fit the best does every slot at
-   once. With no slot open the row is your cars: tap one to put it in the room, and to drive it. A dot on the Garage
-   button: the bag has something rarer than what is fitted. */
+   view's showroom), big, to drag round and look at from any side. Over it its name, what kind of car it is, how rare
+   (its tier and its chance, in per cent) and what a lap pays, and which of your cars it is (3 / 12); the arrows to
+   either side of it (and the arrow keys) drive your next or last car, the commonest first, round and round: it rolls
+   onto the lift, and onto the planet. Under it how it drives: speed, grip and acceleration, out of 100 (statsOf),
+   then its four slots, words on hairlines: tap one (or that part of the car) and the car opens up there (the shell
+   lifts off and turns to glass for the engine, the turbo and the nitro; the car goes up on the lift and the wheels
+   come out for the tyres), and the row under shows the parts you have for it: point at one and the bars show what it
+   would do, tap it and it is swapped in, in front of you. A part is on one car at a time: one with no spare in the
+   bag comes off the car that has it. Fit the best does every slot at once. A dot on the Garage button: the bag has
+   something rarer than what is fitted. */
 const bagNum = $('#bagNum'), bagOpen = $('#bagOpen'), garageOpen = $('#garageOpen'), bagPick = $('#bagPick'), bagPickGo = $('#bagPickGo');
 const bayView = $('#bayView'), tray = $('#tray'), trayList = $('#trayList'), slotRow = $('#slotRow'), fitBestBtn = $('#fitBest');
-const slotBtns = {};
+const carPrev = $('#carPrev'), carNext = $('#carNext'), bayNameBox = $('#bayNameBox');
+const slotBtns = {}, statBars = {};
 let bagPicked = null, baySlot = null, bagMade = false, bayOn = false, bagOn = false;   // bagOn: its window is open; bayOn: the garage is in view
+let statPeek = null, nameW = 0;     // statPeek: a part pointed at in the row ({ slot, id }; id null: the stock one), its difference shown on the bars
+// How a car drives, each out of 100: the car's own, by how rare it is (its odds, 1 in n, on a log scale up to the rarest
+// car's) and what a lap pays (likewise), from `base` up to base + `range`, leaning its kind's way (CAR_FEEL: points of
+// speed, grip and acceleration); then what is fitted, each part by how far it goes in its slot (the square root of its
+// share of the best one's push: `speed` for the engine, the turbo and the tyres, the nitro's gain), times its points in
+// `parts`, as the game uses them (tuneOf): the engine for speed and acceleration, the turbo for acceleration, the tyres
+// for grip, the nitro's burst for both. At least `least`, at most 100.
+const STAT = { base: 14, range: 62, least: 4, odds: 0.6,   // odds: the share of the car's own that is its rarity (the rest: its pay)
+  parts: { engine: { speed: 10, accel: 5 }, turbo: { accel: 10 }, tyres: { grip: 14 }, nitro: { speed: 6, accel: 5 } } };
+const STAT_KEYS = ['speed', 'grip', 'accel'], STAT_NAMES = { speed: 'speed', grip: 'grip', accel: 'acceleration' };
+const CAR_FEEL = {                  // [speed, grip, acceleration]: what each kind of car is good at, and not
+  rotary: [0, -2, 3], roadster: [-4, 5, 0], coupe: [0, 1, 3], drift: [-2, -8, 5], gt: [6, -3, -3], track: [-3, 8, 2],
+  spider: [0, 2, 2], supercar: [3, 0, 4], v12: [7, -4, 0], gtracer: [2, 6, 0], aero: [0, 9, 2], electric: [-3, 0, 10],
+  lemans: [6, 4, -2], hypercar: [6, 0, 4], hybrid: [3, 0, 8], longtail: [10, -4, 0], junior: [-8, 10, -3],
+  classicf1: [-4, -3, -2], retrof1: [3, 0, 6], concept: [4, 4, 4], formula: [4, 10, 6]
+};
+const partPush = (it) => (it.slot === 'nitro' ? it.gain - 1 : it.speed);
+const PART_TOP = {}, CAR_TOP = { n: 1, pay: 1 };
+for (const it of DICE.items) {
+  if (it.slot === 'car') { CAR_TOP.n = Math.max(CAR_TOP.n, it.n); CAR_TOP.pay = Math.max(CAR_TOP.pay, it.pay); }
+  else PART_TOP[it.slot] = Math.max(PART_TOP[it.slot] || 0, partPush(it));
+}
+function statsOf(id, swap) {        // a car's (its id), with what it has fitted; swap: { slot, id } in place of what is fitted there (id null: its stock)
+  const c = DICE_ITEM[id] || DICE.starter, feel = CAR_FEEL[c.id] || [0, 0, 0];
+  const own = STAT.odds * Math.log(c.n) / Math.log(CAR_TOP.n) + (1 - STAT.odds) * Math.log(c.pay) / Math.log(CAR_TOP.pay);
+  const o = {};
+  STAT_KEYS.forEach((k, i) => { o[k] = STAT.base + STAT.range * own + feel[i]; });
+  for (const slot of PART_SLOTS) {
+    const it = swap && swap.slot === slot ? swap.id && DICE_ITEM[swap.id] : fitOf(slot, c.id);
+    if (!it) continue;
+    const k = Math.sqrt(partPush(it) / PART_TOP[slot]);
+    for (const s in STAT.parts[slot]) o[s] += STAT.parts[slot][s] * k;
+  }
+  for (const k of STAT_KEYS) o[k] = clamp(o[k], STAT.least, 100);
+  return o;
+}
+const statDiff = (a, b) => STAT_KEYS.map((k) => [k, Math.round(b[k]) - Math.round(a[k])]).filter((x) => x[1]);
+const signed = (d) => (d > 0 ? '+' : '\u2212') + Math.abs(d);
+const diffText = (dd) => dd.map(([k, d]) => STAT_NAMES[k] + ' ' + signed(d)).join(', ');   // speed +4, grip −2
 const TICK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.4l2.3 2.3 4.7-5.2"/></svg>';
 const cashTimes = (x) => '×' + numText(x);
 const listText = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);   // engine, turbo and tyres
 // A tile: a thing's picture, how many (none: no corner), its name, and a line under it; ticked when it is in use. Bare
 // (the bag's): the picture alone, no box, its tier's dot at its foot; its name is said, and shown in the bag's foot row.
+// more: said after the rest (the garage's: what it would do to how the car drives).
 function tileOf(it, o = {}) {
   const li = make('li'), btn = make('button', 'cell' + (o.none ? ' is-none' : '') + (o.bare ? ' is-bare' : '')), pic = make('img', 'pic'), name = make('span', 'cell-name', o.name || it.name);
   btn.type = 'button';
@@ -5267,7 +5806,7 @@ function tileOf(it, o = {}) {
   if (o.count > 1) btn.append(make('b', 'count-badge', '×' + o.count));
   if (o.used) { const t = make('i', 'tick'); t.innerHTML = TICK; btn.append(t); }
   if (o.pressed != null) btn.setAttribute('aria-pressed', String(o.pressed));
-  btn.setAttribute('aria-label', (o.name || it.name) + (it ? ', ' + tierName(it) : '') + (o.sub ? ', ' + o.sub.toLowerCase() : '') + (o.count > 1 ? ', ' + o.count + ' of them' : '') + (o.used ? ', ' + o.used : '') + '.');
+  btn.setAttribute('aria-label', (o.name || it.name) + (it ? ', ' + tierName(it) : '') + (o.sub ? ', ' + o.sub.toLowerCase() : '') + (o.count > 1 ? ', ' + o.count + ' of them' : '') + (o.used ? ', ' + o.used : '') + (o.more ? ', ' + o.more : '') + '.');
   if (o.tap) btn.addEventListener('click', o.tap);
   li.append(btn);
   return li;
@@ -5307,7 +5846,7 @@ function showPick() {
   const car = it.slot === 'car', on = car ? dice.car === it.id : fittedOn(it.id).includes(dice.car), others = car ? [] : fittedOn(it.id).filter((c) => c !== dice.car);
   picOn($('#bagPickPic'), it);
   $('#bagPickName').textContent = it.name;
-  $('#bagPickWhat').textContent = tierName(it) + ' ' + DICE.slots[it.slot].toLowerCase() + ' · ' + oddsText(it.n) + ' · ' + effectText(it);
+  $('#bagPickWhat').textContent = tierName(it) + ' ' + DICE.slots[it.slot].toLowerCase() + ' · ' + pctText(it.n) + ' · ' + effectText(it);
   $('#bagPickNote').textContent = car ? (on ? 'You drive it.' : '') : on ? 'Fitted to your ' + carNow().name + '.' : spareOf(it.id) < 1 && others.length ? 'On your ' + DICE_ITEM[others[0]].name + ': fitting it here takes it off.' : '';
   bagPickGo.textContent = car ? (on ? 'Driving' : 'Drive it') : on ? 'Take it off' : 'Fit it';
   if (car && on) bagPickGo.setAttribute('aria-disabled', 'true'); else bagPickGo.removeAttribute('aria-disabled');
@@ -5321,19 +5860,32 @@ function makeBag() {
     else swapPart(it.slot, fittedOn(it.id).includes(dice.car) ? null : it.id);
   });
   winShown.bag = (on) => { bagOn = on; if (on) showBag(); };
-  // the garage's slots, each a tile to tap: what is fitted there
+  // the garage's slots, words on hairlines to tap: what is fitted there, its picture small beside it
   for (const slot of PART_SLOTS) {
-    const btn = make('button', 'cell'), pic = make('img', 'pic'), sub = make('span', 'cell-sub', DICE.slots[slot]), name = make('span', 'cell-name');
+    const btn = make('button', 'slot-btn'), pic = make('img', 'pic slot-pic'), words = make('span', 'slot-words'), sub = make('span', 'slot-label', DICE.slots[slot]), name = make('span', 'slot-name');
     btn.type = 'button';
+    btn.dataset.slot = slot;
     btn.setAttribute('aria-pressed', 'false');
     btn.setAttribute('aria-controls', 'tray');
     pic.alt = ''; pic.width = pic.height = 56; pic.decoding = 'async';
-    btn.append(pic, sub, name);
+    words.append(sub, name);
+    btn.append(pic, words);
     btn.addEventListener('click', () => openSlot(baySlot === slot ? null : slot, true));
     slotRow.append(btn);
     slotBtns[slot] = { btn, pic, name };
   }
   fitBestBtn.addEventListener('click', fitBest);
+  // the arrows beside the car: your next car, or your last
+  carPrev.addEventListener('click', () => stepCar(-1));
+  carNext.addEventListener('click', () => stepCar(1));
+  // how it drives, a bar each
+  for (const row of document.querySelectorAll('#bayBars .bar-row')) statBars[row.dataset.stat] = { row, bar: $('.bar', row), num: $('.bar-num b', row), diff: $('.bar-num small', row) };
+  // a part pointed at (or focused) in the row: the bars show what it would do
+  const peekAt = (e) => { const b = e.target instanceof Element && e.target.closest('.cell'); if (b && baySlot) peekPart({ slot: baySlot, id: b.dataset.id || null }); };
+  trayList.addEventListener('pointerover', peekAt);
+  trayList.addEventListener('focusin', peekAt);
+  trayList.addEventListener('pointerleave', () => { const f = trayList.contains(document.activeElement) && document.activeElement.closest('.cell'); peekPart(f && baySlot ? { slot: baySlot, id: f.dataset.id || null } : null); });   // back to the one focused, if any
+  trayList.addEventListener('focusout', (e) => { if (!trayList.contains(e.relatedTarget)) peekPart(null); });
   if (!(view && view.showroom)) { bayView.hidden = true; $('#bayPic').hidden = false; $('#bayNote').hidden = true; }   // no 3D: the car's picture stands there
   else view.showroom.onPick = (slot) => openSlot(slot, true);   // a tap on the car's engine cover, a wheel or its tail
   bayView.addEventListener('pointerdown', () => $('#bay').classList.add('is-turned'));
@@ -5343,6 +5895,19 @@ function makeBag() {
     e.preventDefault();
     view.showroom.turn(d[0] * 0.3, d[1] * 0.2);
   });
+  // Left and right, anywhere else in the garage: your last or next car. In the slots and in the row of parts they go
+  // from one to the next; on the car they turn it (above); typing, they are the caret's
+  $('#garage').addEventListener('keydown', (e) => {
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key], t = e.target instanceof Element ? e.target : null;
+    if (!d || !bayOn || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (t && t.closest('input, textarea, .bay-view'))) return;
+    e.preventDefault();
+    const group = t && t.closest('#slotRow, #trayList'), here = group && t.closest('button');
+    if (here) { const all = [...group.querySelectorAll('button')]; all[(all.indexOf(here) + d + all.length) % all.length].focus(); return; }
+    if (!e.repeat) stepCar(d);
+  });
+  // the name as big as fits on one line: again when the garage changes width (and once the fonts are in)
+  if (window.ResizeObserver) new ResizeObserver(() => { if (bayNameBox.clientWidth !== nameW) fitName(); }).observe(bayNameBox);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitName);
   showBag();
   showGarage();
 }
@@ -5361,15 +5926,17 @@ function bayState() {
 }
 function showGarage() {
   if (!bagMade) return;
-  const c = carNow(), n = fitOf('nitro'), pace = diceSpeed();
+  const c = carNow();
   $('#bayName').textContent = c.name;
-  $('#bayTier').textContent = c === DICE.starter ? 'Your first car' : tierName(c) + ' · ' + oddsText(c.n);
+  $('#bayTier').textContent = c === DICE.starter ? 'Your first car' : tierName(c) + ' · ' + pctText(c.n);
+  $('#bayType').textContent = c.type + ' · ' + cashTimes(c.pay) + ' a lap';
   tierOn($('#bayDot'), c);
   picOn($('#bayPic'), c);
-  $('#bayPace').textContent = cashTimes(Math.round(pace * 100) / 100);
-  $('#bayPay').textContent = cashTimes(c.pay);
-  $('#bayNitro').textContent = n ? '+' + Math.round((n.gain - 1) * 100) + '%' : '-';
-  if (n) $('#bayNitro').append(make('small', null, n.secs + ' s every ' + n.every + ' s'));
+  $('#bayPic').alt = c.name;
+  bayView.setAttribute('aria-label', 'Your ' + c.name + ', in 3D. Drag to turn it, tap a part to open it up.');
+  fitName();
+  showSteps();
+  showStats();
   for (const slot of PART_SLOTS) {
     const it = fitOf(slot), st = DICE.stock[slot], row = slotBtns[slot];
     if (it) picOn(row.pic, it); else { row.pic.src = slotPic(slot); row.pic.classList.remove('is-shiny', 'is-mythic'); tierOn(row.pic, null); }
@@ -5384,32 +5951,82 @@ function showGarage() {
   if (best.length) fitBestBtn.removeAttribute('aria-disabled'); else fitBestBtn.setAttribute('aria-disabled', 'true');
   if (!bayOn) return;
   showTray();
-  const cars = ownedCars();
-  $('#carList').replaceChildren(...cars.slice().reverse().map((it) => tileOf(it, { count: dice.found[it.id] || 0, sub: cashTimes(it.pay) + ' a lap', used: dice.car === it.id ? 'the car you drive' : '', pressed: dice.car === it.id, tap: () => { if (dice.car === it.id) blip(300, 0.05); else takeCar(it.id); } })));
 }
-function showTray() {               // the parts you have for the slot that is open: tap one to swap it in; first, the slot's stock (or nothing). None open: your cars
+// Which of your cars this is, and the arrows to the next and the last (the commonest first, round and round). With one
+// car they stay, but do nothing, and say why.
+function showSteps() {
+  const cars = ownedCars(), n = cars.length, i = Math.max(0, cars.indexOf(carNow())), count = $('#bayCount');
+  count.replaceChildren(make('span', null, (i + 1) + ' / ' + n), make('span', 'sr-only', ' (car ' + (i + 1) + ' of your ' + n + ')'));
+  count.firstChild.setAttribute('aria-hidden', 'true');
+  for (const [btn, d, word] of [[carPrev, -1, 'Previous'], [carNext, 1, 'Next']]) {
+    if (n < 2) { btn.setAttribute('aria-disabled', 'true'); btn.setAttribute('aria-label', word + ' car: none yet. The ' + carNow().name + ' is your only car; the dice roll more.'); }
+    else { btn.removeAttribute('aria-disabled'); btn.setAttribute('aria-label', word + ' car: ' + cars[(i + d + n) % n].name); }
+  }
+}
+function stepCar(d) {               // drive your next car (d 1) or your last (-1)
+  const cars = ownedCars();
+  if (cars.length < 2) { blip(300, 0.05); live.textContent = 'The ' + carNow().name + ' is your only car for now. The dice roll more.'; return; }
+  takeCar(cars[(cars.indexOf(carNow()) + d + cars.length) % cars.length].id);
+}
+// The name, as big as its type size, smaller if that is what keeps it on one line (its line keeps its height: the car
+// under it stays where it is from one car to the next).
+function fitName() {
+  const box = bayNameBox, name = box.firstElementChild;
+  nameW = box.clientWidth;
+  if (!nameW) return;
+  box.style.setProperty('--fit', '1');
+  box.style.setProperty('--fit', Math.min(1, nameW / Math.max(1, name.getBoundingClientRect().width)).toFixed(3));
+}
+// How it drives, on its bars: the car you drive with what is fitted; a part pointed at in the row shows, lighter, what
+// it would add (or, the bar drawn back to it, take away), and its difference by the figure. Swapped, the bars move.
+function showStats() {
+  const now = statsOf(dice.car), peek = statPeek ? statsOf(dice.car, statPeek) : now, it = statPeek && statPeek.id && DICE_ITEM[statPeek.id];
+  const with_ = statPeek ? ' with ' + (it ? 'the ' + it.name : DICE.stock[statPeek.slot] ? 'the ' + DICE.stock[statPeek.slot].name.toLowerCase() : 'none') : '';
+  for (const k of STAT_KEYS) {
+    const b = statBars[k], a = now[k], p = peek[k], d = Math.round(p) - Math.round(a);
+    b.bar.style.setProperty('--lo', Math.min(a, p).toFixed(2));
+    b.bar.style.setProperty('--hi', Math.max(a, p).toFixed(2));
+    b.row.classList.toggle('is-up', d > 0);
+    b.row.classList.toggle('is-down', d < 0);
+    b.num.textContent = Math.round(a);
+    b.diff.textContent = d ? signed(d) : '';
+    b.bar.setAttribute('aria-valuenow', String(Math.round(a)));
+    b.bar.setAttribute('aria-valuetext', Math.round(a) + ' of 100' + (d ? ', ' + signed(d) + with_ : ''));
+  }
+}
+function peekPart(p) {
+  if (JSON.stringify(p) === JSON.stringify(statPeek)) return;
+  statPeek = p;
+  showStats();
+}
+function showTray() {               // the parts you have for the slot that is open: tap one to swap it in; first, the slot's stock (or nothing)
   tray.hidden = !baySlot;
-  $('#carsBox').hidden = !!baySlot;
-  if (!baySlot) return;
-  const slot = baySlot, now = fitOf(slot), st = DICE.stock[slot], list = ownedParts(slot);
+  if (!baySlot) { if (statPeek) peekPart(null); return; }
+  const slot = baySlot, now = fitOf(slot), st = DICE.stock[slot], list = ownedParts(slot), base = statsOf(dice.car);
+  const had = trayList.contains(document.activeElement) ? document.activeElement.dataset.id || '' : null;   // focus stays on the tile it was on, made again
+  const more = (id) => { const dd = statDiff(base, statsOf(dice.car, { slot, id })); return dd.length ? diffText(dd) : ''; };
   $('#trayTitle').textContent = list.length ? DICE.slots[slot] + ': tap one to fit it' : DICE.slots[slot] + ': none in your bag yet';
   trayList.replaceChildren(
-    tileOf(null, { name: st ? st.name : 'None', sub: st ? 'Stock' : 'Take it off', pic: slotPic(slot), none: !st, pressed: !now, used: now ? '' : 'fitted to your car', tap: () => swapPart(slot, null) }),
+    tileOf(null, { name: st ? st.name : 'None', sub: st ? 'Stock' : 'Take it off', pic: slotPic(slot), none: !st, pressed: !now, used: now ? '' : 'fitted to your car', more: more(null), tap: () => swapPart(slot, null) }),
     ...list.map((it) => {
       const here = now === it, away = !here && spareOf(it.id) < 1 ? fittedOn(it.id)[0] : null;
-      return tileOf(it, { count: dice.found[it.id], sub: away ? 'On ' + DICE_ITEM[away].name : 'Laps +' + numText((it.speed || it.gain - 1) * 100) + '%', pressed: here, used: here ? 'fitted to your car' : '', tap: () => swapPart(slot, here ? null : it.id) });
+      return tileOf(it, { count: dice.found[it.id], sub: away ? 'On ' + DICE_ITEM[away].name : 'Laps +' + numText((it.speed || it.gain - 1) * 100) + '%', pressed: here, used: here ? 'fitted to your car' : '', more: more(it.id), tap: () => swapPart(slot, here ? null : it.id) });
     }));
+  if (had !== null) { const t = [...trayList.querySelectorAll('.cell')].find((b) => (b.dataset.id || '') === had); if (t) t.focus({ preventScroll: true }); }
+  if (statPeek && statPeek.slot !== slot) peekPart(null);
 }
 function openSlot(slot, tell) {     // the car opens up at a slot (none: it closes again)
   if (baySlot === slot) return;
   baySlot = slot;
+  if (!slot) statPeek = null;       // (no row of parts: nothing pointed at)
+  $('#bay').classList.toggle('is-open', !!slot);
   if (view && view.showroom && bayOn) view.showroom.service(slot);
   showGarage();
   if (tell) { blip(slot ? 620 : 480, 0.05); live.textContent = slot ? DICE.slots[slot] + ': ' + (ownedParts(slot).length ? 'tap a part to fit it.' : 'none in your bag yet.') : 'The car is closed up again.'; }
 }
 // Fit a part to the car you drive (none: back to stock), in front of you where the garage is open, and everywhere it shows.
 function swapPart(slot, id) {
-  const was = fitOf(slot);
+  const was = fitOf(slot), before = statsOf(dice.car);
   if ((was ? was.id : null) === id) return;
   fitPart(slot, id);
   const it = id && DICE_ITEM[id];
@@ -5417,7 +6034,8 @@ function swapPart(slot, id) {
   wearDice();
   tone(it ? 700 : 420, 0.06, 0.04);
   setTimeout(() => tone(it ? 1050 : 320, 0.1, 0.035), 110);
-  live.textContent = it ? it.name + ' fitted to your ' + carNow().name + ': ' + effectText(it).toLowerCase() + '.' : was.name + ' is off your ' + carNow().name + ', back in the bag.';
+  const dd = statDiff(before, statsOf(dice.car));
+  live.textContent = (it ? it.name + ' fitted to your ' + carNow().name + ': ' + effectText(it).toLowerCase() : was.name + ' is off your ' + carNow().name + ', back in the bag') + (dd.length ? '; ' + diffText(dd) : '') + '.';
 }
 function fitBest() {                 // the rarest you have in every slot, one after another
   const best = betterParts();
@@ -5433,7 +6051,8 @@ function takeCar(id) {               // drive another car: it goes on the lift, 
   wearDice();
   blip(660, 0.07);
   setTimeout(() => tone(990, 0.12, 0.05), 90);
-  live.textContent = 'You drive the ' + carNow().name + ' now: a lap pays ' + cashTimes(carNow().pay) + '.';
+  const st = statsOf(dice.car), how = STAT_KEYS.map((k) => STAT_NAMES[k] + ' ' + Math.round(st[k])).join(', ');
+  live.textContent = 'You drive the ' + carNow().name + ' now, ' + carNow().type.toLowerCase() + ': a lap pays ' + cashTimes(carNow().pay) + '. ' + how[0].toUpperCase() + how.slice(1) + ' out of 100.';
 }
 /* ---------- the idea box: what you type, read as the weather, the hour and the place to set on the planet ----------
    It runs on the phone, with no connection: each thing it can set has its words, strong and weak ones (a few in
@@ -6787,20 +7406,23 @@ function initView() {
   ].join('\n');
   const BURNT_TEX = 'vec3 burntTex(vec3 p, vec3 n) { vec3 w = abs(n); w /= w.x + w.y + w.z; vec3 q = p * 3.2;' +
     ' return sRGBToLinear(texture2D(uBurnt, q.yz) * w.x + texture2D(uBurnt, q.xz) * w.y + texture2D(uBurnt, q.xy) * w.z).rgb; }';
-  // where: 'land' (each corner its own place and scar), 'copies' (each copy at its foot), 'baked' (each thing at its aFoot)
+  // where: 'land' (each corner its own place and scar), 'ground' (the same, laid on the land in the planet's frame
+  // without scars of its own: the hill over a tunnel, canyon walls, fields), 'copies' (each copy at its foot), 'baked'
+  // (each thing at its aFoot)
   function burning(material, where) {
+    const ground = where === 'land' || where === 'ground';   // charred as the land is, by where each corner is
     return chain(material, 'burn-' + where, (sh) => {
       Object.assign(sh.uniforms, fireU, weatherU);
-      const foot = where === 'land' ? 'position' : where === 'baked' ? 'aFoot' : '(instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz';
+      const foot = ground ? 'position' : where === 'baked' ? 'aFoot' : '(instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz';
       // how much a face looks up, for the snow: the land and what was baked into it are in the planet's frame; a copy's
       // own up is its model's
-      const up = where === 'land' ? 'dot(normalize(objectNormal), normalize(position))' : where === 'baked' ? 'dot(normalize(objectNormal), normalize(aFoot))' : 'normalize(objectNormal).y';
+      const up = ground ? 'dot(normalize(objectNormal), normalize(position))' : where === 'baked' ? 'dot(normalize(objectNormal), normalize(aFoot))' : 'normalize(objectNormal).y';
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\nvarying float vSnowUp;' + (where === 'land' ? '\nattribute float aScar;\nvarying float vScar;' : ''))
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (where === 'copies' ? '#ifdef USE_INSTANCING\nvHzAt = ' + foot + ';\n#else\nvHzAt = position;\n#endif' : 'vHzAt = ' + foot + ';') + (where === 'land' ? '\nvScar = aScar;' : '') + '\nvSnowUp = ' + up + ';');
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\nvarying float vSnowUp;' + (where === 'land' ? '\nattribute float aScar;\nvarying float vScar;' : ground ? '\nvarying float vScar;' : ''))
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (where === 'copies' ? '#ifdef USE_INSTANCING\nvHzAt = ' + foot + ';\n#else\nvHzAt = position;\n#endif' : 'vHzAt = ' + foot + ';') + (where === 'land' ? '\nvScar = aScar;' : ground ? '\nvScar = 0.0;' : '') + '\nvSnowUp = ' + up + ';');
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\n' + FIRE_K + '\n' + SNOW_K + (where === 'land' ? '\nuniform sampler2D uBurnt;\nvarying float vScar;\n' + BURNT_TEX : ''))
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (where === 'land'
+        .replace('#include <common>', '#include <common>\nvarying vec3 vHzAt;\n' + FIRE_K + '\n' + SNOW_K + (ground ? '\nuniform sampler2D uBurnt;\nvarying float vScar;\n' + BURNT_TEX : ''))
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (ground
           ? ['vec2 fh = fireHere(vHzAt);',
             'float charK = max(fh.x * 0.94, vScar);',
             'if (charK > 0.002 || fh.y > 0.002) {',
@@ -6812,7 +7434,7 @@ function initView() {
           : 'vec2 fh = fireHere(vHzAt);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), fh.x * 0.9);\ntotalEmissiveRadiance += vec3(1.0, 0.4, 0.1) * fh.y * 1.3;')
           // snow: it settles first in drifts, then over all that faces up (the land above the sea only)
           + '\nif (uSnowCover > 0.001) {\n  float drift = fireRag(normalize(vHzAt) * 1.4) * 0.45 + uSnowCover * 1.25 - 0.5;'
-          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(' + (where === 'copies' ? '0.12, 0.32' : '0.2, 0.6') + ', vSnowUp) * smoothstep(-0.12, 0.12, drift)' + (where === 'land' ? ' * smoothstep(' + (R + SEA + 0.001).toFixed(4) + ', ' + (R + SEA + 0.006).toFixed(4) + ', length(vHzAt))' : '') + ';'
+          + '\n  float sn = smoothstep(0.05, 0.3, uSnowCover) * smoothstep(' + (where === 'copies' ? '0.12, 0.32' : '0.2, 0.6') + ', vSnowUp) * smoothstep(-0.12, 0.12, drift)' + (ground ? ' * smoothstep(' + (R + SEA + 0.001).toFixed(4) + ', ' + (R + SEA + 0.006).toFixed(4) + ', length(vHzAt))' : '') + ';'
           + '\n  diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_ON, sn * ' + (where === 'copies' ? '1.0' : '0.94') + ');\n}'
           + '\nif (uCloudShadow > 0.001) {\n  vec3 cd = normalize(vHzAt);\n  float ct = cos(uCloudTime), st = sin(uCloudTime);'
           + '\n  vec3 cq = vec3(cd.x * ct - cd.z * st, cd.y, cd.x * st + cd.z * ct);'
@@ -6822,7 +7444,7 @@ function initView() {
   }
   burning(mat.land, 'land'); burning(mat.sway, 'copies'); burning(mat.rock, 'copies'); burning(mat.built, 'baked');
   // The same weather (snow settling on what faces up, the clouds' shadows) on the rest of what is laid in the planet's
-  // own frame: the roofs over tunnels, canyon walls, fields and paving.
+  // own frame: the paving (stone: a fire goes over it). The hills over tunnels, canyon walls and fields burn as the land does.
   const RAG = 'float wxRag(vec3 d) { return sin(d.x * 41.0 + 2.0 * sin(d.y * 29.0)) * sin(d.y * 37.0 + 2.0 * sin(d.z * 23.0)) * sin(d.z * 43.0 + 2.0 * sin(d.x * 31.0)) + 0.35 * sin(dot(d, vec3(91.0, 57.0, 73.0))); }';
   function weathered(material) {
     return chain(material, 'weather', (sh) => {
@@ -6842,7 +7464,7 @@ function initView() {
           + '\n  diffuseColor.rgb *= 1.0 - 0.3 * shadeK * min(uCloudShadow, 1.0);\n}');
     });
   }
-  weathered(mat.canyon);
+  burning(mat.canyon, 'ground');
   // The flood on the land: the ground goes from where it was to where it is now as the front passes (heights and shading).
   mat.land.defaultAttributeValues = Object.assign({}, mat.land.defaultAttributeValues, { aWas: [0, 0, 0], aWasN: [0, 0, 0] });
   chain(mat.land, 'flood', (sh) => {
@@ -7104,6 +7726,12 @@ function initView() {
       own(cyl(0.005, 0.0062, 0.072, 12, 0.022, 0, -0.012), C.brick, 0.8, 1.04),
       own(cyl(0.0052, 0.0052, 0.003, 12, 0.022, 0.05, -0.012), C.base, 0.95, 1), own(cyl(0.0052, 0.0052, 0.003, 12, 0.022, 0.06, -0.012), C.base, 0.95, 1),
       own(box(0.012, 0.012, 0.002, -0.018, 0.006, 0.0205), C.door, 0.9, 1), own(box(0.064, 0.004, 0.044, 0, -0.002, 0), C.stone, 0.75, 0.85)
+    ]),
+    // a works' shed: a low white hall, a shallow roof, a roller door on its front (+z)
+    shed: join([
+      own(box(0.032, 0.019, 0.04, 0, 0.0095, 0), C.base, 0.84, 1.02), own(box(0.034, 0.004, 0.042, 0, -0.002, 0), C.stone, 0.75, 0.85),
+      own(prism(0.036, 0.008, 0.043, 0, 0.019, 0), C.steel, 0.82, 1.05), own(box(0.016, 0.013, 0.002, 0, 0.0065, 0.0205), C.steel, 0.7, 0.85),
+      lights(own(box(0.022, 0.003, 0.002, 0, 0.0155, 0.0205), C.window, 1, 1))
     ]),
     campfire: join([
       ...ringOf(7, 0.0068, (x, z, a) => own(new T3.DodecahedronGeometry(0.0022, 0).scale(1, 0.7, 1).translate(x, 0.0008, z), C.darkStone, 0.75, 1)),
@@ -7611,13 +8239,18 @@ function initView() {
      a flash; another car (bay) rolls in. A tap on the car opens the slot under the finger (onPick). */
   const ROOM = {
     fov: 26, dpr: 2, idle: 2.5, turn: 0.4, drag: 0.011, flick: 0.9, tip: [-0.3, 1.2], tipFree: [-1.25, 1.25], zoom: [0.55, 1.5],
-    open: 0.65, swap: 0.6, ease: 4, scale: 1.1, rollIn: 0.9, slam: 0.7
+    open: 0.65, swap: 0.6, ease: 4, scale: 1.1, rollIn: 0.9, slam: 0.7,
+    room: 1, snug: 1.08, edge: 0.045, rise: 0.03, out: 0.024, lean: 0.4
   };
   // idle: s untouched before it turns by itself, at `turn` rad/s; drag: rad a px; flick: how much of a flick's turn is
   // left after 1/60 s; tip: how far down and up it tips (rad; the reveal's, tipFree); zoom: closest and furthest, as a
   // share of what fits; open: s to open up at a slot; swap: s a part takes to go and come; ease: how fast the view goes
   // to a slot it opens; scale: the parts' size in the car; rollIn: s another car takes to roll on; slam: s the reveal's
-  // thing takes to come in
+  // thing takes to come in; room: the garage's car fills its view all but this much (it is held whole at any turn, by
+  // its round: roundOf), its arrows to either side keeping `edge` of the view's width each side; rise, out: how much
+  // higher it gets opened up (a lid up, the body lifted, the lift) and how far the wheels come out; lean: how far
+  // from its middle towards the part of a slot opened up the view looks (all the car still in it); snug: opened up,
+  // the car is held by its every corner, with this much room round it
   const FRONT_ENGINE = new Set(['rotary', 'roadster', 'coupe', 'drift', 'gt', 'track', 'v12', 'gtracer']);   // the rest have it behind the seats
   const PM = {                      // the parts' materials: colour, roughness, metalness
     steel: ['#b9bec6', 0.3, 0.85], alu: ['#dfe3e8', 0.28, 0.7], iron: ['#4a4e57', 0.55, 0.5], black: ['#17181c', 0.6, 0.1], carbon: ['#24262c', 0.32, 0.3],
@@ -8231,9 +8864,78 @@ function initView() {
     v.center = s.center.clone();
     v.hold.worldToLocal(v.center);
   }
-  const fitAt = (v) => {            // the distance: the narrower of the view's two angles holds it all
+  const v3p = new T3.Vector3();
+  // The garage's car, which turns about its middle: what the view must hold at any turn is the round its corners
+  // sweep (r: half its length and width across) and its height (h: half of it), not the ball round it, which leaves
+  // it small in a view wider than tall. Measured as it stands, not turned.
+  function roundOf(v, obj) {
+    const yaw = v.turn.rotation.y;
+    v.turn.rotation.y = 0;
+    v.scene.updateMatrixWorld(true);
+    const b = new T3.Box3().setFromObject(obj), size = b.getSize(new T3.Vector3()), mid = b.getCenter(new T3.Vector3());
+    let r = 0;                      // the round: the corner furthest from its middle (its box's corners are mostly air)
+    obj.traverseVisible((m) => {
+      if (!m.isMesh || !m.geometry.attributes.position) return;
+      const p = cornersOf(m.geometry);
+      for (let i = 0; i < p.length; i += 3) { v3p.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m.matrixWorld); r = Math.max(r, Math.hypot(v3p.x - mid.x, v3p.z - mid.z)); }
+    });
+    v.center = v.hold.worldToLocal(mid);
+    v.turn.rotation.y = yaw;
+    v.scene.updateMatrixWorld(true);
+    v.round = { r: r || Math.hypot(size.x, size.z) / 2, h: size.y / 2 };
+  }
+  // The distance that holds what shows of the car (a lid up, the body lifted, the wheels out, all as they are now),
+  // turned as it is, from the camera's tip, looking at `at` (world): every corner of it inside the view's sides (th,
+  // tv: the tangents of its half angles across and up). Each shape's corners once (cornersOf: a shape's flat faces
+  // repeat them).
+  const cornerCache = new WeakMap();
+  function cornersOf(geo) {
+    let c = cornerCache.get(geo);
+    if (c) return c;
+    const pos = geo.attributes.position, seen = new Set(), out = [];
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), key = Math.round(x * 1e5) + ',' + Math.round(y * 1e5) + ',' + Math.round(z * 1e5);
+      if (!seen.has(key)) { seen.add(key); out.push(x, y, z); }
+    }
+    c = new Float32Array(out);
+    cornerCache.set(geo, c);
+    return c;
+  }
+  function pointsAt(v, at, th, tv) {
+    const s = Math.sin(v.pitch), c = Math.cos(v.pitch);
+    let d = 0;
+    const walk = (o) => {           // what shows, but not a part on its way out or in (swap): it passes
+      if (!o.visible || o.userData.away) return;
+      if (o.isMesh && o.geometry.attributes.position) {
+        const p = cornersOf(o.geometry), e = o.matrixWorld.elements;
+        for (let i = 0; i < p.length; i += 3) {
+          const x = p[i], y = p[i + 1], z = p[i + 2];
+          const X = e[0] * x + e[4] * y + e[8] * z + e[12] - at.x, Y = e[1] * x + e[5] * y + e[9] * z + e[13] - at.y, Z = e[2] * x + e[6] * y + e[10] * z + e[14] - at.z;
+          d = Math.max(d, Y * s + Z * c + Math.max(Math.abs(X) / th, Math.abs(Y * c - Z * s) / tv));
+        }
+      }
+      for (const ch of o.children) walk(ch);
+    };
+    walk(v.car.root);
+    return d;
+  }
+  const fitAt = (v, at) => {        // the distance: the narrower of the view's two angles holds it all (at: where it looks, in the world)
     const vh = ROOM.fov * Math.PI / 360, a = v.canvas.clientWidth / Math.max(1, v.canvas.clientHeight);
-    return v.fitR / Math.sin(Math.min(vh, Math.atan(Math.tan(vh) * a)));
+    if (!v.round) return v.fitR / Math.sin(Math.min(vh, Math.atan(Math.tan(vh) * a)));
+    // the round seen from the tip (pitch) the camera is at: across, every point of it inside the view's sides (less
+    // its edges), up and down inside its top and foot. Opened up it is taller (rise) and with the tyres out wider
+    // (out), and looked at off its middle (a slot's part): held all the same
+    const k = v.openK || 0, f = v.focus, c0 = v.center, tv = Math.tan(vh), th = tv * a * (1 - 2 * ROOM.edge), R = v.round;
+    const out = v.openSlot === 'tyres' ? ROOM.out * k : 0, rise = ROOM.rise * k;
+    const r = R.r + Math.hypot(f.x - c0.x, f.z - c0.z) + out, h = R.h + Math.abs(f.y - c0.y) + rise;
+    const s = Math.sin(v.pitch), c = Math.cos(v.pitch);
+    const across = h * Math.abs(s) + r * Math.hypot(c, 1 / th);
+    const up = Math.max(h * Math.abs(s + c / tv) + r * Math.abs(c - s / tv), h * Math.abs(s - c / tv) + r * Math.abs(c + s / tv));
+    const round = Math.max(across, up);
+    if (k < 0.001 || !at || !v.car) return round * ROOM.room;
+    // opened up at a slot the car stands still (it turns only under a finger): the view goes from its round over to
+    // holding just what shows of it now, from where it looks (a little towards the part)
+    return round * ROOM.room + (pointsAt(v, at, th, tv) * ROOM.snug - round * ROOM.room) * k;
   };
   function step(v, dt, now) {
     for (const a of v.anims.slice()) {
@@ -8261,7 +8963,7 @@ function initView() {
     // the camera: up by the tip, at its distance, on what it looks at (the slot's part, or the middle)
     const want = v.slotAt || v.center || v.focus;
     v.focus.lerp(want, v.goal || v.slotAt ? 1 - Math.exp(-dt * ROOM.ease) : 1);
-    const lookAt = v.focus.clone().applyMatrix4(v.hold.matrixWorld), d = fitAt(v) * v.zoom;
+    const lookAt = v.focus.clone().applyMatrix4(v.hold.matrixWorld), d = fitAt(v, lookAt) * v.zoom;
     v.camera.position.set(lookAt.x, lookAt.y + Math.sin(v.pitch) * d, lookAt.z + Math.cos(v.pitch) * d);
     v.camera.lookAt(lookAt);
   }
@@ -8358,7 +9060,7 @@ function initView() {
   const slotFocus = (car, s) => s === 'tyres' ? new T3.Vector3(0, 0.024, car.at.tyres.z * 0.4) : s === 'nitro' ? car.at.nitro.clone().add(new T3.Vector3(0, 0.022, 0)) : car.at.engine.clone().add(new T3.Vector3(0, 0.024, 0));
   function slotView(car, s) {       // where the view goes for a slot: from the end it is at, a little from above
     const end = s === 'tyres' ? 1 : (s === 'nitro' ? car.at.nitro.z : car.at.engine.z) > 0 ? 1 : -1;
-    return s === 'tyres' ? { yaw: -1.2, pitch: 0.26, zoom: 0.96 } : { yaw: end > 0 ? -0.6 : Math.PI + 0.6, pitch: end > 0 ? 0.72 : 1, zoom: 0.86 };   // (at the tail: more from above, over its wing)
+    return s === 'tyres' ? { yaw: -1.2, pitch: 0.26, zoom: 1 } : { yaw: end > 0 ? -0.6 : Math.PI + 0.6, pitch: end > 0 ? 0.72 : 1, zoom: 1 };   // (at the tail: more from above, over its wing; the car whole in the view: fitAt)
   }
 
   const room = {
@@ -8383,7 +9085,7 @@ function initView() {
       v.hold.add(v.pads);
       v.openSlot = null; v.slotAt = null; v.slot = null;
       serviceK(v, 0);
-      fitTo(v, car.root, 1.02);
+      roundOf(v, car.root);
       const bb = new T3.Box3().setFromObject(car.root);   // its shadow where the tyres touch, as big as it is
       v.table.userData.blob.scale.set((bb.max.x - bb.min.x) * 1.3, (bb.max.z - bb.min.z) * 1.12, 1);
       if (was && !same) {          // another car: it rolls on from behind, its wheels turning
@@ -8404,7 +9106,7 @@ function initView() {
         anim(v, ROOM.open * 0.6 * from, (k) => { v.openSlot = was; serviceK(v, from * (1 - k)); }, () => { v.openSlot = s; if (s) anim(v, ROOM.open, (k) => serviceK(v, k)); });
       } else if (s) { v.openSlot = s; anim(v, ROOM.open * (1 - from), (k) => serviceK(v, from + (1 - from) * k)); }
       else if (v.openSlot) shut();
-      v.slotAt = s ? slotFocus(v.car, s) : null;
+      v.slotAt = s ? (v.center ? v.center.clone().lerp(slotFocus(v.car, s), ROOM.lean) : slotFocus(v.car, s)) : null;
       v.goal = s ? slotView(v.car, s) : { yaw: v.yaw, pitch: 0.32, zoom: 1 };
       wake();
     },
@@ -8413,17 +9115,17 @@ function initView() {
       const v = bayV, car = v && v.car;
       if (!car || !PARTS) return;
       const old = setPart(car, s, model);
-      const gone = (g, f) => { if (!g) return; const p0 = g.position.clone(), s0 = g.scale.x; const host = g.parent || (f && f.parent); if (!g.parent && host) host.add(g); anim(v, ROOM.swap * 0.6, (k) => { g.position.set(p0.x, p0.y + 0.05 * k * k, p0.z); g.scale.setScalar(s0 * (1 - k)); }, () => { if (g.parent) g.parent.remove(g); }); };
+      const gone = (g, f) => { if (!g) return; const p0 = g.position.clone(), s0 = g.scale.x; const host = g.parent || (f && f.parent); g.userData.away = true; if (!g.parent && host) host.add(g); anim(v, ROOM.swap * 0.6, (k) => { g.position.set(p0.x, p0.y + 0.05 * k * k, p0.z); g.scale.setScalar(s0 * (1 - k)); }, () => { if (g.parent) g.parent.remove(g); }); };
       if (s === 'tyres') {
         car.corners.forEach((c, i) => {
-          for (const o of old[i]) { c.corner.add(o); o.position.x = c.wheel.position.x; anim(v, ROOM.swap * 0.6, (k) => { o.position.x = c.wheel.position.x + 0.05 * k; o.scale.setScalar(1 - k); }, () => c.corner.remove(o)); }
-          for (const n of c.wheel.children) anim(v, ROOM.swap, (k) => { n.position.x = 0.05 * (1 - easeOut(k)); n.rotation.x = (1 - k) * 4; });
+          for (const o of old[i]) { c.corner.add(o); o.userData.away = true; o.position.x = c.wheel.position.x; anim(v, ROOM.swap * 0.6, (k) => { o.position.x = c.wheel.position.x + 0.05 * k; o.scale.setScalar(1 - k); }, () => c.corner.remove(o)); }
+          for (const n of c.wheel.children) { n.userData.away = true; anim(v, ROOM.swap, (k) => { n.position.x = 0.05 * (1 - easeOut(k)); n.rotation.x = (1 - k) * 4; }, () => { n.userData.away = false; }); }
         });
         flash(v, car.at.tyres.clone().add(new T3.Vector3(0, 0.01, 0)), 0.09, hex);
       } else {
         const now = s === 'engine' ? car.engine : s === 'turbo' ? car.turbo : car.nitro;
         if (old) { (s === 'turbo' ? (car.engine || car.inside) : car.inside).add(old); gone(old); }
-        if (now) { const y0 = now.position.y; anim(v, ROOM.swap, (k) => { now.position.y = y0 + 0.06 * (1 - easeBack(k)); }); }
+        if (now) { const y0 = now.position.y; now.userData.away = true; anim(v, ROOM.swap, (k) => { now.position.y = y0 + 0.06 * (1 - easeBack(k)); }, () => { now.userData.away = false; }); }
         flash(v, (s === 'nitro' ? car.at.nitro : car.at.engine).clone().add(new T3.Vector3(0, 0.03, 0)), 0.07, hex);
         serviceK(v, v.openK || 0);
       }
@@ -8471,7 +9173,7 @@ function initView() {
     state() {                       // for tests
       const v = bayV, car = v && v.car;
       return { on: !!(v && v.on), kind: car && car.kind, parts: car ? Object.assign({}, car.parts) : null, slot: v && v.slot, open: v ? +(v.openK || 0).toFixed(2) : 0, yaw: v ? +v.yaw.toFixed(2) : 0, pitch: v ? +v.pitch.toFixed(2) : 0, anims: v ? v.anims.length : 0,
-        reveal: !!(revV && revV.on), gl: !!gl };
+        reveal: !!(revV && revV.on), gl: !!gl, round: v && v.round ? { r: +v.round.r.toFixed(4), h: +v.round.h.toFixed(4) } : null };
     }
   };
   // The thing a roll gave, alone: a car (closed up, on sport wheels, in its colour and finish) or a part.
@@ -9066,7 +9768,7 @@ function initView() {
       }
       roofG.setAttribute('aField', new T3.BufferAttribute(field, 4));
       roofG.setAttribute('aArea', new T3.BufferAttribute(area, 1));
-      const roofMat = weathered(lit(std(SCENE.base, { roughness: 0.9, transparent: true }), false)), faceMat = mat.portal.clone();
+      const roofMat = burning(lit(std(SCENE.base, { roughness: 0.9, transparent: true }), false), 'ground'), faceMat = mat.portal.clone();
       faceMat.transparent = true;
       const roof = shadowed(new T3.Mesh(roofG, roofMat));
       const tube = shadowed(new T3.Mesh(own(sweep(st, a, n, (j, i) => arch(TUBE.wi, TUBE.hi, 1)().map(([x, y]) => [x, y + st.E[i]]))), mat.tunnel), false, true);   // left to right: the walls face in
@@ -9208,7 +9910,7 @@ function initView() {
     jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]],
     tower: (d) => [[geo.tower(d.fl, d.v), d.w, d.hh, d.d, tone.wall[d.c], 0], [geo.towerTop[d.v % 2], d.w, d.w, d.d, tone.wall[d.c], d.hh]]
   };
-  for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'campfire', 'stones', 'hay',
+  for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'shed', 'campfire', 'stones', 'hay',
     'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano']) {
     BUILT[kind] = (d) => [[geo[kind], sizeOf(d), sizeOf(d), sizeOf(d), tone.white, 0]];   // (a farm's buildings at their true size)
   }
@@ -9473,11 +10175,11 @@ function initView() {
   /* streets and their pavements, and the fields: laid on the land as drawn */
   let paving = null, farmland = null;
   const pavingMat = weathered(std(SCENE.base, { vertexColors: true, roughness: 0.92, side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const fieldMat = morphing(weathered(chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
+  const fieldMat = morphing(burning(chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRow;\nvarying vec2 vRow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRow = aRow;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRow;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.8 + 0.2 * smoothstep(-0.35, 0.35, sin(vRow.x * 6.2832))) * mix(0.78, 1.0, smoothstep(0.0, 0.07, vRow.y));');
-  })), true, false);
+  }), 'ground'), true, false);
   // A street's way through the village, sampled: each point's place along it, and its heading.
   const wayFrames = (w) => {
     const n = w.pts.length, arc = [0], fw = [];
@@ -9501,7 +10203,23 @@ function initView() {
     const strip = (a, b) => { for (let k = 1; k < a.length; k++) quad(a[k - 1], b[k - 1], a[k], b[k]); };
     const squares = data.ways.filter((w) => w.square).map((w) => w.square);
     const ARC = 10;                              // steps round a street's end
+    // A country lane, a footpath or a filling station's apron: a flat ribbon over the land, its edges a shade darker, and
+    // at a farm's yard or a forecourt (`yard`) a round of the same where it starts.
+    const ribbon = (w) => {
+      const fr = wayFrames(w), mid = w.kind === 'apron' ? tone.street : tone.walk, n = Math.max(1, Math.ceil(fr.len / (ST.step * 0.5))), up = ST.lift * 0.5, rows = [];
+      for (let k = 0; k <= n; k++) {
+        const { q, left } = fr.at(fr.len * k / n);
+        rows.push([1, 0.72, -0.72, -1].map((x, j) => { const p = norm(add(q, scale(left, x * w.w))); return vert(p, groundAt(p) + up, j % 3 ? mid : tone.curb); }));
+      }
+      for (let k = 1; k < rows.length; k++) for (let j = 1; j < 4; j++) quad(rows[k - 1][j - 1], rows[k - 1][j], rows[k][j - 1], rows[k][j]);
+      if (!w.yard) return;
+      const [t, s] = frameAt(w.pts[0]), ring = (x, c) => Array.from({ length: 25 }, (_, k) => { const a = k * TAU / 24, p = norm(add(w.pts[0], add(scale(t, Math.cos(a) * x), scale(s, Math.sin(a) * x)))); return vert(p, groundAt(p) + up, c); });
+      const centre = vert(w.pts[0], groundAt(w.pts[0]) + up, mid), inner = ring(w.yard * 0.9, mid);
+      for (let k = 0; k < 24; k++) idx.push(centre, inner[k], inner[k + 1]);
+      strip(ring(w.yard * 0.9, tone.curb), ring(w.yard, tone.curb));
+    };
     for (const w of data.ways) {
+      if (w.kind) { ribbon(w); continue; }
       const fr = wayFrames(w), side = w.w + w.walk;
       // where squares take over: along the street, from where its pavement's outer edge meets a square's rim
       const meet = Math.sqrt(Math.max(0, ST.plaza * ST.plaza - side * side)), cuts = [];
@@ -9533,11 +10251,12 @@ function initView() {
         if (cut((a.s + b.s) / 2)) continue;
         for (const key of ['road', 'walkL', 'walkR', 'faceL', 'faceR', 'edgeL', 'edgeR']) quad(a[key][0], a[key][1], b[key][0], b[key][1]);
       }
-      // the ends: a dead end has its pavement carried round it; where the lane meets the race road the pavements are closed off
+      // the ends: a dead end has its pavement carried round it; where the lane meets the race road, or a country lane runs
+      // on from the street's end, the pavements are closed off
       [0, rows.length - 1].forEach((k, e) => {
         const row = rows[k], kind = w.ends ? w.ends[e] : 'cap';
         if (kind === 'square' || cut(row.s + (e ? -1e-4 : 1e-4))) return;
-        if (kind === 'road') {
+        if (kind === 'road' || kind === 'join') {
           for (const sgn of [1, -1]) {
             const o = norm(add(row.q, scale(row.left, sgn * side))), i = norm(add(row.q, scale(row.left, sgn * w.w))), go = groundAt(o), gi = groundAt(i);
             quad(vert(o, go + ST.lift + ST.curb, tone.curb), vert(i, gi + ST.lift + ST.curb, tone.curb), vert(o, go, tone.curb), vert(i, gi + ST.lift, tone.curb));
@@ -10336,7 +11055,8 @@ function initView() {
      `orbit` the planet only grows, and past it the view comes down behind your parked car, there at 1 */
   const ZOOM = { rest: 0.46, orbit: 0.62, most: 3.1, step: 0.14, wheel: 0.0011, pinch: 0.7 };
   const RACE_ZOOM = { least: 0.6, most: 1.6, wheel: 0.0012, step: 0.15 };   // in the race: how near and far behind the car the camera may ride, and how fast the wheel and keys move it
-  const CLOSE = { alt: 0.14, back: 0.15, fov: 55, at: 0.6 };   // the look behind your car: its height, and how far behind (radians round the planet), the lens, and where the car sits down the free space
+  const CLOSE = { alt: 0.14, back: 0.15, fov: 55, at: 0.6 };
+  const RACE_CAM = { go: 0.55, road: 0.35, nose: 0.1, ahead: 0.04, rate: 3.5 };   // what the race's camera looks along (the car's way, the road's, its nose), how far on the road it reads, and how fast it turns (a second)   // the look behind your car: its height, and how far behind (radians round the planet), the lens, and where the car sits down the free space
   let zoom = ZOOM.rest, zoomGoal = ZOOM.rest, tiltNow = 0, yaw = 0, yawGoal = 0, near = 0, closeOn = false, offX = 0, offY = 0, side = 0;
   let raceZoom = 1, raceZoomGoal = 1;           // in the race: how far behind the car the camera rides, as a share of the usual
   const qUser = new T3.Quaternion(), qHold = new T3.Quaternion(), XA = new T3.Vector3(1, 0, 0), lm = new T3.Matrix4();
@@ -10596,7 +11316,13 @@ function initView() {
   // `turn` a second for each radian it is off, at most `turnMost`: they drive up the planet's face, toward its edge,
   // whichever way the road goes, never down under the name. `at`: how far down the planet's room on the screen that
   // middle is held.
-  const FOLLOW = { pull: 2.4, most: 1.6, rate: 5, aside: 0.8, at: 0.6, lead: 0.1, ahead: 0.45, turn: 1.3, turnMost: 0.9 };   // aside: the most the cars are kept off the planet's middle, panned to the shop (the sine of the angle)
+  const FOLLOW = { aside: 0.8, at: 0.6 };
+  // the first screen's camera on the two cars: spring, how fast the point it keeps in the middle follows them (a second;
+  // slower takes out more of a drift's sway); settle, how fast the planet brings that point to the middle; most, the
+  // fastest it turns to bring them back after a spin by hand (radians a second)
+  const SHOW = { spring: 1.4, settle: 7, most: 1.1 };
+  let showAt = null;
+  const showVel = new T3.Vector3();   // aside: the most the cars are kept off the planet's middle, panned to the shop (the sine of the angle)
   function fwd(u, arc) {                         // the place on the road this far on from u, in samples
     let i = Math.floor(u), left = arc + cur.ds[wrap(i)] * (u - i);
     for (let n = 0; n < M && left > cur.ds[wrap(i)]; n++) left -= cur.ds[wrap(i++)];
@@ -11757,11 +12483,14 @@ function initView() {
       while (left > 1e-6) { const h = Math.min(left, 1 / 120); left -= h; raceStep(h); }
       remake(dt);
     }
-    // the camera follows where the car is going, a little late, so a drift shows the car sideways
+    // the camera follows where the car is going, a little late, so a drift shows the car sideways; mostly the way it
+    // goes and the way the road runs (both steady), little the way its nose points, so it does not swing with each
+    // flick of a drift
     if (rs.paused) shake = 0;                   // a paused race holds still
     else {
-      const aim = norm(lerp(pl.d, pl.h, 0.22));
-      pl.cam = norm(lerp(pl.cam, aim, 1 - Math.exp(-dt * 5)));
+      const rt = trackAt(fwd(pl.u, RACE_CAM.ahead)).t, road = dot(rt, pl.d) < 0 ? scale(rt, -1) : rt;   // the road's way, as you go along it
+      const aim = norm(add(add(scale(pl.d, RACE_CAM.go), scale(road, RACE_CAM.road)), scale(pl.h, RACE_CAM.nose)));
+      pl.cam = norm(lerp(pl.cam, aim, 1 - Math.exp(-dt * RACE_CAM.rate)));
       pl.cam = norm(sub(pl.cam, scale(pl.p, dot(pl.cam, pl.p))));
       const fast = clamp((pl.v / (cur.vmax * 1.04) - 0.55) * 7, 0, 3.5);
       kick += ((calm ? 0 : fast + (pl.boostFor > 0 ? 5 : 0)) - kick) * (1 - Math.exp(-dt * 4));
@@ -11864,18 +12593,28 @@ function initView() {
       globe.quaternion.slerp(drawnPose(qShow), 1 - Math.exp(-dt * (build ? 4 : 2.5)));
       omega.set(0, 0, 0);
     } else if (!dragging && !steered && !closeOn) {
-      const resting = calm || build || bareShow || now < quietUntil;
-      if (resting) target.set(0, 0, 0);
-      else {
-        // Keep the two cars in the middle of the planet's face: turn the planet back under them as they run (the AI's
-        // car's own turn round the planet), and toward them by however far they are from the middle. All of it at
-        // the cars' own pace (the shop's tuning: they live `tempo` times as fast). With the view panned aside, to the
-        // shop, the middle is that of the part of the planet still in view, to the right of the planet's own.
-        fa.set(car.p[0], car.p[1], car.p[2]).applyQuaternion(globe.quaternion);
-        fb.set(car.d[0], car.d[1], car.d[2]).applyQuaternion(globe.quaternion);
-        target.crossVectors(fa, fb).multiplyScalar(-car.v * tune.now);
-        aiCar.getWorldPosition(wp); playerCar.getWorldPosition(fc);
-        wp.normalize().add(fc.normalize()).normalize();
+      const resting = calm || build || bareShow || now < quietUntil || !car.me;
+      if (resting) {                             // still: what a fling left of the spin dies away
+        showAt = null;
+        omega.lerp(target.set(0, 0, 0), 1 - Math.exp(-dt));
+        const angle = omega.length() * dt;
+        if (angle > 1e-6) globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(omega).normalize(), angle)).normalize();
+      } else {
+        // Keep the two cars in the middle of the planet's face, and still: a point between them, followed on a spring
+        // (it takes in their run along the road and leaves out each wiggle of a drift), with a lead of as far as the
+        // spring lags, so the cars sit on the place and do not trail it. The planet only rolls under that point, the
+        // shortest way: it never turns round the middle of the screen (no road held up the screen), so nothing spins.
+        // With the view panned aside, to the shop, the middle is that of the part of the planet still in view.
+        fa.set(car.p[0] + car.me.p[0], car.p[1] + car.me.p[1], car.p[2] + car.me.p[2]).normalize();   // between them, on the planet
+        if (!showAt) {                           // on again: from where they are, going as they go
+          showAt = fa.clone();
+          showVel.set(car.d[0], car.d[1], car.d[2]).multiplyScalar(car.v * tune.now);
+        }
+        const w = SHOW.spring;
+        showVel.addScaledVector(fd.copy(fa).sub(showAt), w * w * dt).multiplyScalar(Math.exp(-2 * w * dt));   // critically damped
+        showAt.addScaledVector(showVel, dt).normalize();
+        showVel.addScaledVector(showAt, -showVel.dot(showAt));   // along the planet's face
+        wp.copy(showAt).addScaledVector(showVel, 2 / w).normalize().applyQuaternion(globe.quaternion);   // ahead by the spring's lag
         // their place: FOLLOW.at of the way down the planet's room on the screen, on its centre line (the place on the
         // planet's face seen there; the middle of its face where it is too small to reach that far)
         fb.set(fit.cx / W * 2 - 1, 1 - 2 * (winTop + FOLLOW.at * (winBot - winTop)) / H, 0.5).unproject(camera).sub(camera.position).normalize();
@@ -11883,28 +12622,18 @@ function initView() {
         if (deep > 0) fb.multiplyScalar(along - Math.sqrt(deep)).add(camera.position).normalize();
         else fb.copy(camera.position).normalize();
         if (side > 0) {
-          const s = Math.min(FOLLOW.aside, side * camera.aspect * Math.tan(camera.fov * Math.PI / 360) * camera.position.length() / R);   // half the pan, as the sine of the angle round the planet
-          fb.addScaledVector(fc.set(1, 0, 0).applyQuaternion(camera.quaternion), s).normalize();
+          const sd = Math.min(FOLLOW.aside, side * camera.aspect * Math.tan(camera.fov * Math.PI / 360) * camera.position.length() / R);   // half the pan, as the sine of the angle round the planet
+          fb.addScaledVector(fc.set(1, 0, 0).applyQuaternion(camera.quaternion), sd).normalize();
         }
-        // the way the road ahead of them leaves the cars, along the planet's face
-        const on = trackAt(fwd(Math.max(car.u, car.me.u), FOLLOW.ahead)).p;
-        fd.set(on[0], on[1], on[2]).applyQuaternion(globe.quaternion);
-        fd.addScaledVector(wp, -fd.dot(wp));
-        const far = fd.length();
-        if (far > 1e-3) wp.multiplyScalar(Math.cos(FOLLOW.lead)).addScaledVector(fd.multiplyScalar(1 / far), Math.sin(FOLLOW.lead));   // the place kept in the middle: a little on from the cars
-        fa.crossVectors(wp, fb);
-        const off = Math.atan2(fa.length(), wp.dot(fb));
-        if (off > 1e-4) target.addScaledVector(fa.normalize(), Math.min(off * FOLLOW.pull, FOLLOW.most) * tune.now);
-        if (far > 1e-3) {                        // and round the middle, till that way is up the screen
-          fd.addScaledVector(fb, -fd.dot(fb)).normalize();
-          fc.set(0, 1, 0).applyQuaternion(camera.quaternion); fc.addScaledVector(fb, -fc.dot(fb)).normalize();
-          const round = Math.atan2(fb.dot(fa.crossVectors(fd, fc)), fd.dot(fc));
-          target.addScaledVector(fb, clamp(round * FOLLOW.turn, -FOLLOW.turnMost, FOLLOW.turnMost) * tune.now);
-        }
+        fc.crossVectors(wp, fb);
+        const off = Math.atan2(fc.length(), wp.dot(fb));
+        // nearly all the way each frame; brought back from far (after a spin by hand) no faster than SHOW.most a second
+        const turn = Math.min(off * (1 - Math.exp(-dt * SHOW.settle)), SHOW.most * dt);
+        if (off > 1e-6 && turn > 0) {
+          globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(fc).normalize(), turn)).normalize();
+          omega.copy(axis).multiplyScalar(turn / Math.max(dt, 1e-3));   // so a finger that grabs it feels it moving
+        } else omega.set(0, 0, 0);
       }
-      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : FOLLOW.rate * tune.now)));
-      const angle = omega.length() * dt;
-      if (angle > 1e-6) globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(omega).normalize(), angle)).normalize();
     }
 
     // The zoom and the walk round the car ease toward where the finger, wheel or keys asked for.
@@ -12060,6 +12789,7 @@ function initView() {
   scene.add(fireLight);
   const sunBase = sun.intensity, hzInv = new T3.Quaternion(), hzV = new T3.Vector3(), hzM = new T3.Matrix4(), hzQ = new T3.Quaternion(), hzQ2 = new T3.Quaternion();
   const hzS = new T3.Vector3(), hzP = new T3.Vector3(), hzC = new T3.Color(), hzY = new T3.Vector3(0, 1, 0);
+  const HAZE_SEE = 0.3;                                  // how much a fire's or a volcano's smoke hides: a third, so what burns shows through
   const SMOKE_LIGHT = col('#b8b2ab'), DUST_LIGHT = col('#d8c9ae'), DUST = col('#b59a7a'), SOOT = col('#4a4542'), SMOKE_HZ = col('#7d7873'), SPRAY_HZ = col('#e9f5ff'), DIRT = col('#6e5640'), ROCKC = col('#3d3430');
   const VOLC_FIRE = ['#ffe08a', '#ff9a2e', '#ff5a1a'].map(rgb), VOLC_ASH = rgb('#5d5753'), VOLC_SPRAY = rgb('#e8f6ff');   // the volcano's sparks and smoke, as it always was
   const FIRE_HOT = col('#fff1b8'), FIRE_MID = col('#ff8a2a'), FIRE_END = col('#5a2418'), FIRE_BALL = col('#c25a14');   // added up where they overlap, so the ball's own colour is dim
@@ -12081,6 +12811,7 @@ function initView() {
     // the pools: puffs (low many-sided balls that swell, then shrink away) and bits (broken pieces)
     const puffG = new T3.IcosahedronGeometry(1, 1);
     HZM.smoke = hzPool(puffG, std('#ffffff', { roughness: 1, flatShading: true }), 700);
+    HZM.haze = hzPool(puffG, std('#ffffff', { roughness: 1, flatShading: true, transparent: true, opacity: HAZE_SEE, depthWrite: false }), 600);   // a fire's smoke: the land shows through it
     HZM.flare = hzPool(puffG, new T3.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending }), 420);   // glows, and fades as it darkens
     HZM.bits = hzPool(new T3.DodecahedronGeometry(1, 0), std('#ffffff', { roughness: 0.85, flatShading: true }), 520);
     // meteors: six rocks of their own shapes, in Gemini's meteorite with its cracks glowing
@@ -12684,7 +13415,7 @@ function initView() {
       const share = seen ? burning / seen : 0;
       h.share = (h.share || 0) + (share * u.y - (h.share || 0)) * Math.min(1, dt * 2);
       hz.glow = Math.max(hz.glow, h.share * 0.55);
-      hz.dark = Math.min(hz.dark, 1 - h.share * 0.4);
+      hz.dark = Math.min(hz.dark, 1 - h.share * 0.25);   // the smoke dims the day a little, never so much the land is lost
       // smoke going up from the flames you can see, and sparks
       smokeT += dt * (4 + 40 * h.share);
       while (smokeT > 1) {
@@ -12695,7 +13426,7 @@ function initView() {
         if (dot(q, front) < 0.15) continue;
         const at = hzAt(q, 0.02), up = hzV.set(q[0], q[1], q[2]);
         const s = big.array[i];
-        hzPuff(K.smoke, at, up.clone().multiplyScalar(0.05).add(new T3.Vector3(jitter(0.02), jitter(0.02), jitter(0.02))), s * 0.35, s * hzRand(1.1, 1.8), SMOKE_HZ, SOOT, hzRand(3, 5), 0.02, 0.5);
+        hzPuff(K.haze, at, up.clone().multiplyScalar(0.05).add(new T3.Vector3(jitter(0.02), jitter(0.02), jitter(0.02))), s * 0.35, s * hzRand(1.1, 1.8), SMOKE_HZ, SOOT, hzRand(3, 5), 0.02, 0.5);
         if (Math.random() < 0.5) hzPuff(K.flare, at, up.clone().multiplyScalar(hzRand(0.08, 0.16)).add(new T3.Vector3(jitter(0.04), jitter(0.04), jitter(0.04))), 0.003, 0.001, FIRE_HOT, FIRE_MID, hzRand(0.8, 1.6), 0.02, 0.3);
       }
       if (Math.random() < dt * (0.5 + h.share * 3)) rumble(hzRand(70, 110), 0.5, 0.02 + 0.03 * h.share);
@@ -12845,19 +13576,34 @@ function initView() {
 
   // A volcano: a mountain pushes up out of the land beside the road, throws lava, and smokes; the lava lands in
   // glowing splashes that cool, and knocks a car it lands by. Then it sinks away again.
+  // Where it rises is chosen by rule, near where you look: on dry land (its middle and round its foot), its foot clear
+  // of the road and of everything built (buildings, streets and lanes, fields, a city's blocks), so it never comes up
+  // under a village or a farm; of the places that are, the highest ground, then the nearest. If none near is, it looks
+  // further out; failing that, the clearest place it found.
   function hzVolcano(h) {
     const H = HAZARD.volcano, K = hzKit(), racing = mode === 'race', c = racing ? hzFocus(0.14) : hzScreen(H.screen) || hzFocus();
-    const need = H.wide * (0.85 + 0.2 * h.power) * 1.15 / R;   // its foot, in radians, and a little: the road stays clear of it
-    let best = null, near = null;                          // out of the sea, and off the road: the nearest try that is, or the clearest
-    for (let i = 0; i < 24; i++) {
-      const p = hzAround(c, H.away[1]), d = hzGap(p, c);
-      if ((racing && d < H.away[0] * 0.6) || hzWet(p)) continue;
-      let clear = 9;
-      for (let j = 0; j < M; j += 4) clear = Math.min(clear, hzGap(p, cur.P[j]));
-      if (clear >= need && (!near || d < near.d)) near = { p, d };
-      if (!best || clear > best.clear) best = { p, clear };
+    const need = H.wide * (0.85 + 0.2 * h.power) * 1.15 / R;   // its foot, in radians, and a little
+    const built = [];                                      // what stands: each place and how far round it it reaches
+    for (const d of cur.decor) if (BUILT[d.type]) built.push([d.p, d.rad || 0.01]);
+    for (const w of cur.ways) for (const p of w.pts) built.push([p, w.w + w.walk]);
+    for (const f of cur.fields) built.push([f.p, Math.hypot(f.a, f.b)]);
+    for (const cy of cur.cities || []) for (const p of cy.cover) built.push([p, cy.cr]);
+    const dryFoot = (p) => { const t = hzPerp(p), b = cross(p, t); return [0, 1, 2, 3].every((k) => !hzWet(norm(add(p, scale(k % 2 ? b : t, (k < 2 ? 1 : -1) * need * 0.5))))); };
+    let best = null;
+    for (const reach of [H.away[1], H.away[1] * 1.7]) {
+      for (let i = 0; i < 40; i++) {
+        const p = hzAround(c, reach), d = hzGap(p, c);
+        if ((racing && (d < H.away[0] * 0.6 || dot(sub(p, pl.p), pl.h) < 0)) || hzWet(p)) continue;   // (in a race, ahead of you)
+        let road = 9, town = 9;
+        for (let j = 0; j < M; j += 4) road = Math.min(road, hzGap(p, cur.P[j]));
+        for (const [q, r] of built) town = Math.min(town, hzGap(p, q) - r);
+        const ok = road >= need && town >= need && dryFoot(p);
+        const score = ok ? 10 + groundAt(p) * 12 - d * 2 : Math.min(road, need) * 4 + Math.min(town, need) * 4 - d;
+        if (!best || score > best.score) best = { p, score, ok };
+      }
+      if (best && best.ok) break;
     }
-    h.p = (near || best || { p: hzAround(c, H.away[1]) }).p;
+    h.p = (best || { p: hzAround(c, H.away[1]) }).p;
     h.mesh = new T3.Mesh(K.cone, K.coneMat);
     h.glow = new T3.Mesh(K.disc, HZM.lava);                // the crater, glowing, just over the cone's flat top
     h.glow.position.y = 1.004; h.glow.scale.set(0.18, 1, 0.18);
@@ -12886,7 +13632,7 @@ function initView() {
       }
       if (rise > 0.6 && (h.smoke -= dt) <= 0) {   // a column of smoke, from as soon as it is up
         h.smoke = 0.07;
-        emit([crater.x, crater.y, crater.z], [up.x * 0.26 + jitter(0.05), up.y * 0.26 + jitter(0.05), up.z * 0.26 + jitter(0.05)], VOLC_ASH, hzRand(0.06, 0.1), hzRand(2.6, 3.6), 3.5, 0, 0.65);
+        emit([crater.x, crater.y, crater.z], [up.x * 0.26 + jitter(0.05), up.y * 0.26 + jitter(0.05), up.z * 0.26 + jitter(0.05)], VOLC_ASH, hzRand(0.06, 0.1), hzRand(2.6, 3.6), 3.5, 0, HAZE_SEE);
         emit([crater.x, crater.y, crater.z], [up.x * 0.3 + jitter(0.08), up.y * 0.3 + jitter(0.08), up.z * 0.3 + jitter(0.08)], VOLC_FIRE[(Math.random() * 3) | 0], 0.025, 0.5, 1, 1.5, 1);
       }
       for (const bm of h.bombs) {
@@ -12923,7 +13669,7 @@ function initView() {
   function hzClear() {                           // every disaster ends (what they broke and the holes they left stay)
     hz.list.forEach(hzEnd); hz.list = [];
     hz.rings.forEach((g) => { hzRoot.remove(g.m); g.m.material.dispose(); }); hz.rings = [];
-    if (HZM.ready) for (const pool of [HZM.smoke, HZM.flare, HZM.bits]) { pool.list = []; pool.mesh.count = 0; }
+    if (HZM.ready) for (const pool of [HZM.smoke, HZM.haze, HZM.flare, HZM.bits]) { pool.list = []; pool.mesh.count = 0; }
     hz.shake = hz.kick = hz.glow = 0; hz.dark = 1;
     globe.position.set(0, 0, 0);
   }
@@ -12942,7 +13688,7 @@ function initView() {
     hz.list = hz.list.filter((h) => { if (h.done) { try { hzEnd(h); } catch (e) { if ('debug' in DEV) console.error(e); } } return !h.done; });
     if (HZM.ready) {
       const lit = clamp(hemi.intensity / hemiDay, 0.3, 1);
-      puffsStep(HZM.smoke, dt, lit); puffsStep(HZM.flare, dt); bitsStep(dt);
+      puffsStep(HZM.smoke, dt, lit); puffsStep(HZM.haze, dt, lit); puffsStep(HZM.flare, dt); bitsStep(dt);
     }
     for (const k of hz.marks) {                    // the marks cool and fade
       k.t += dt;
@@ -13501,7 +14247,7 @@ function initView() {
     hazardState() {                            // for tests: what the disasters have left and have going
       const S = ground && ground.scar;
       return { marks: hz.marks.length, dents: dents.length, rings: hz.rings.length, scar: S ? S.reduce((a, b) => a + (b > 0.05 ? 1 : 0), 0) : 0,
-        puffs: HZM.ready ? HZM.smoke.list.length + HZM.flare.list.length : 0, bits: HZM.ready ? HZM.bits.list.length : 0,
+        puffs: HZM.ready ? HZM.smoke.list.length + HZM.haze.list.length + HZM.flare.list.length : 0, haze: HZM.ready ? HZM.haze.list.length : 0, hazeSee: HZM.ready ? HZM.haze.mesh.material.opacity : 0, bits: HZM.ready ? HZM.bits.list.length : 0,
         gone: sets.reduce((a, st) => a + st.items.filter((it) => it.gone).length, 0), built: built ? built.userData.spans.filter((sp) => sp[3]).length : 0,
         maps: HZM.ready ? Object.fromEntries(['crater', 'tread', 'rubberMap', 'flameMap'].map((k) => [k, !!(HZM[k] && HZM[k].image)])) : null,
         fire: fireU.uFire.value.toArray().map((x) => +x.toFixed(3)),
@@ -13512,6 +14258,16 @@ function initView() {
     },
     hazardImpact(nx, ny, size) { const p = hzScreen(ny, nx); if (p) hzImpact(p, size, null); return !!p; },   // for tests: a meteor comes down there
     hazardSkip(s) { hz.list.forEach((h) => { h.t += s; }); },   // for tests: on through a disaster
+    globeQ() { return globe.quaternion.toArray(); },
+    raceCam() { return mode === 'race' && pl && pl.cam ? { cam: pl.cam.slice(), p: pl.p.slice(), h: pl.h.slice(), phase: rs.phase } : null; },   // for tests: which way the race's camera looks   // for tests: the planet's turn, and the axis from it to the camera (the middle of the screen)
+    viewAxis() { return camera.position.clone().normalize().toArray(); },
+    carsOnScreen() {                           // for tests: the two cars of the first screen, between them on the screen, and how far that is from where the camera keeps them
+      if (!car.me || mode === 'race') return null;
+      const at = (o) => { o.getWorldPosition(wq); wq.project(camera); return [(wq.x + 1) / 2 * W, (1 - wq.y) / 2 * H]; };
+      const wq = new T3.Vector3(), a = at(aiCar), b = at(playerCar), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+      const gx = fit.cx, gy = winTop + 0.6 * (winBot - winTop);
+      return { x, y, off: Math.hypot(x - gx, y - gy), apart: Math.hypot(a[0] - b[0], a[1] - b[1]) };
+    },
     hazards() { return hz.list.map((h) => ({ kind: h.kind, t: +h.t.toFixed(1), life: +h.life.toFixed(1), power: h.power, ...(h.at && mode === 'race' ? { gap: +hzGap(h.at, pl.p).toFixed(2), ahead: +dot(sub(h.at, pl.p), pl.h).toFixed(2) } : {}) })); },
     calm() { hzClear(); },
     country(area, quarters = [0, 1, 2, 3]) {                                    // for tests: the quarters remade as this kind of country, at once
@@ -13613,6 +14369,24 @@ paintBtn.addEventListener('click', () => {
   showSettings();
   blip(600, 0.06);
 });
+
+// On the planet's card (a pill) the name shares its line with the money and the buttons; if it would not fit whole there, it is given a
+// line of its own (is-tight). Looked at again when the name or the money changes, or the screen's size.
+const infoEl = $('#info'), nameEl = $('#planetName');
+function fitPill() {
+  if (scrambleTimer) return;                            // a new name still scrambling: fitted to it when it lands
+  infoEl.classList.remove('is-tight');
+  const room = nameEl.getBoundingClientRect().width;
+  nameEl.style.width = 'max-content';                   // its whole width, to the fraction of a pixel
+  const need = nameEl.getBoundingClientRect().width;
+  nameEl.style.width = '';
+  if (need > room + 0.25) infoEl.classList.add('is-tight');
+}
+new MutationObserver(fitPill).observe(nameEl, { childList: true, characterData: true, subtree: true });
+new MutationObserver(fitPill).observe($('#purse'), { childList: true, characterData: true, subtree: true });
+new ResizeObserver(fitPill).observe($('#stage'));
+fitPill();
+document.fonts.ready.then(fitPill);                     // again once the title's font has come
 
 // New planet: you choose who makes the road, you (on the new planet's bare land) or the AI (the whole planet).
 newBtn.addEventListener('click', () => {

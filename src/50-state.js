@@ -335,7 +335,7 @@ function scrambleName(target) {
     let s = target.slice(0, fixed);
     for (let i = fixed; i < target.length; i++) s += letters[Math.floor(Math.random() * letters.length)];
     nameEl.textContent = step >= total ? target : s;
-    if (step >= total) clearInterval(scrambleTimer);
+    if (step >= total) { clearInterval(scrambleTimer); scrambleTimer = 0; }
   }, 45);
 }
 

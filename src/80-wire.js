@@ -63,6 +63,24 @@ paintBtn.addEventListener('click', () => {
   blip(600, 0.06);
 });
 
+// On the planet's card (a pill) the name shares its line with the money and the buttons; if it would not fit whole there, it is given a
+// line of its own (is-tight). Looked at again when the name or the money changes, or the screen's size.
+const infoEl = $('#info'), nameEl = $('#planetName');
+function fitPill() {
+  if (scrambleTimer) return;                            // a new name still scrambling: fitted to it when it lands
+  infoEl.classList.remove('is-tight');
+  const room = nameEl.getBoundingClientRect().width;
+  nameEl.style.width = 'max-content';                   // its whole width, to the fraction of a pixel
+  const need = nameEl.getBoundingClientRect().width;
+  nameEl.style.width = '';
+  if (need > room + 0.25) infoEl.classList.add('is-tight');
+}
+new MutationObserver(fitPill).observe(nameEl, { childList: true, characterData: true, subtree: true });
+new MutationObserver(fitPill).observe($('#purse'), { childList: true, characterData: true, subtree: true });
+new ResizeObserver(fitPill).observe($('#stage'));
+fitPill();
+document.fonts.ready.then(fitPill);                     // again once the title's font has come
+
 // New planet: you choose who makes the road, you (on the new planet's bare land) or the AI (the whole planet).
 newBtn.addEventListener('click', () => {
   if (building) return;

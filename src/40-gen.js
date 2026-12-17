@@ -1465,7 +1465,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       const n = pts.length, out = [], room = 2 * (ST.w + ST.walk), edge = HW + ST.lane.join;
       let p = pts[n - 1], h = turnTo(p, sub(p, pts[n - 2])), gp = ground(p);
       for (let k = 0; k < ST.lane.most; k++) {
-        const aim = turnTo(p, sub(st.P[gp.i], p));
+        const to = roadTo(p, gp), aim = turnTo(p, sub(to ? to.q : st.P[gp.i], p));   // (toward where it may join, squarely)
         const a = Math.atan2(dot(cross(h, aim), p), dot(h, aim)), turn = clamp(a, -ST.lane.turn, ST.lane.turn);
         h = norm(add(scale(h, Math.cos(turn)), scale(cross(p, h), Math.sin(turn))));
         const q = along(p, h, ST.step), g = ground(q);
@@ -1481,19 +1481,181 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       }
       return null;
     };
-    const villages = [], stages = [];
-    /* Japan's own landmarks, first while there is room: a snow-capped volcano standing alone, five-storey pagodas, koi
-       ponds, and shrine gates over the race road on its straighter stretches */
+    const villages = [], stages = [], farms = [];
     const jpAt = (p) => areaOf(st.sectors, p) > AREA.japan, JP = LIFE.japan;
+
+    /* The plan (LIFE.plan): nothing is built on its own. Each building is one of a group laid out by rules (a village's
+       streets and plots, a farm's yard, a landmark with its own few buildings), and each group is joined to the rest by a
+       street, a lane or a footpath: on to the race road, into a lane already laid, or at a gate, the free end of a
+       village street, which then runs on into the lane. A group that cannot be joined so is not built. */
+    const PL = LIFE.plan, EDGE = HW + ST.lane.join, gates = [], LANES = ['lane'], PATHS = ['lane', 'path'];
+    const apart = (a, b) => Math.acos(clamp(dot(a, b), -1, 1));
+    const gateOf = (w, e) => {
+      const n = w.pts.length, end = w.pts[e ? n - 1 : 0], out = turnTo(end, sub(end, w.pts[e ? n - 2 : 1]));
+      return { p: end, out, aim: along(end, out, PL.gate), w, e, g: w.g, used: false };
+    };
+    const addGates = (ways) => { for (const w of ways) if (!w.kind && w.ends && w.pts.length > 2) for (const e of [0, 1]) if (w.ends[e] === 'cap') gates.push(gateOf(w, e)); };
+    addGates(st.ways);                                   // the streets already laid (a far side remade keeps the rest)
+    // Where a lane may meet the race road (see joinable), and the nearest such place to p (its ground gp): the lane
+    // makes for a point just off the kerb there (`a`), then turns in square to the road.
+    const joinOK = Uint8Array.from({ length: M }, (_, i) => (joinable(i) ? 1 : 0));
+    const roadTo = (p, gp) => {
+      let i = -1, bc = -2;
+      for (let j = -90; j <= 90; j += 3) { const k = wrap(gp.i + j); if (!joinOK[k]) continue; const c = dot(p, st.P[k]); if (c > bc) { bc = c; i = k; } }
+      if (i < 0) return null;
+      const side = dot(sub(p, st.P[i]), st.B[i]) < 0 ? -1 : 1, a = norm(add(st.P[i], scale(st.B[i], side * (EDGE + PL.approach))));
+      const d = apart(p, a);
+      return d < PL.approach * 1.5 ? { kind: 'road', gap: gp.d - EDGE, q: st.P[i], i } : { kind: 'road', gap: d + PL.approach, q: a, i };
+    };
+    // The nearest of the network from p (its ground gp), but for the group's own: the race road, a lane (`into`: the
+    // kinds of way it may run into), or a gate with nothing standing in it.
+    const targetOf = (p, gp, own, into = LANES) => {
+      let best = roadTo(p, gp) || { kind: 'none', gap: Infinity, q: st.P[gp.i] };
+      for (const w of st.ways) {
+        if (w.g === own || !into.includes(w.kind)) continue;
+        for (const q of w.pts) { const d = apart(p, q) - w.w; if (d < best.gap) best = { kind: 'lane', gap: d, q, w }; }
+      }
+      for (const gt of gates) {
+        if (gt.used || gt.g === own) continue;
+        const d = apart(p, gt.aim);
+        if (d < best.gap && clear(gt.aim, PL.lane)) best = { kind: 'gate', gap: d, q: gt.aim, gt };
+      }
+      return best;
+    };
+    // within reach of the network, and not right on it
+    const reach = (p, g, into) => { const t = targetOf(p, g, null, into); return t.gap > PL.reach[0] && t.gap < PL.reach[1]; };
+    const TURNS = [0, -1 / 3, 1 / 3, -2 / 3, 2 / 3, -1, 1], SHARP = [-1.6, 1.6, -2.3, 2.3, -3, 3];   // (SHARP: only where none of the rest will do)
+    // A lane from p0 (setting off along h0; `from`: points it carries on from) into the network: its points and what it
+    // reaches, or null. Step by step it heads for the nearest of the network, turning no more than PL.turn (more only
+    // where nothing else will do) and climbing no steeper than PL.grade (`grade`; so up a hill it winds), over dry land,
+    // clear of all that stands and of `avoid` (the group's own, not built yet), never back over itself; it meets the
+    // race road square on, just outside the kerb, on a plain stretch, and a street only at its end, coming in along it.
+    const laneTo = (p0, h0, o = {}) => {
+      const half = o.w || PL.lane, avoid = o.avoid || [], into = o.into || LANES, rise = (o.grade || PL.grade) * ST.step * R, near = Math.cos(ST.step * 0.75);
+      const g0 = ground(p0);
+      if (g0.water || !inside(p0)) return null;
+      const pts = o.from ? o.from.slice() : [p0];
+      const free = (q, g) => !g.water && inside(q) && !(st.hill[g.i] > 0 && g.d < HW + 0.11) && clear(q, half)
+        && avoid.every((a) => dot(q, a.p) < Math.cos(a.rad + half)) && pts.every((x, k) => k === pts.length - 1 || dot(q, x) < near);
+      let p = p0, gp = g0, h = h0 ? turnTo(p0, h0) : null;
+      for (let k = 0; k < (o.most || PL.most); k++) {
+        const t = targetOf(p, gp, o.g, into);
+        if (t.kind === 'none') return null;
+        if (t.kind !== 'road' && t.gap < half + ST.step * 1.2) {           // at a lane (on to its edge) or a gate (on to the street's end)
+          if (t.kind === 'gate' && dot(turnTo(t.gt.p, sub(p, t.gt.p)), t.gt.out) < 0.3) return null;
+          const ends = t.kind === 'gate' ? [t.q, t.gt.p] : [norm(lerp(p, t.q, clamp(1 - t.w.w / Math.max(1e-6, apart(p, t.q)), 0, 1)))];
+          let last = gp, from = p;
+          for (const e of ends) {
+            const ge = ground(e), d = apart(from, e);
+            if (ge.water || Math.abs(ge.h - last.h) > rise * Math.max(1, d / ST.step)) return null;
+            if (d > ST.step * 0.3) { pts.push(e); last = ge; from = e; }
+          }
+          return { pts, t };
+        }
+        if (!h) h = turnTo(p, sub(t.q, p));
+        let best = null;
+        for (const s of TURNS.concat(SHARP)) {
+          if (best && Math.abs(s) > 1) break;
+          const a = s * (o.turn || PL.turn), hh = norm(add(scale(h, Math.cos(a)), scale(cross(p, h), Math.sin(a))));
+          const q = along(p, hh, ST.step), g = ground(q), climb = Math.abs(g.h - gp.h);
+          if (g.d <= EDGE) {                                              // the race road: the lane ends at its kerb, where it may
+            if (!joinable(g.i) || Math.abs(dot(hh, st.T[g.i])) > ST.lane.slant || climb > rise) continue;
+            const end = norm(lerp(p, q, clamp((gp.d - EDGE) / Math.max(1e-6, gp.d - g.d), 0, 1)));
+            if (!inside(end)) continue;
+            best = { q: end, g, done: true };
+            break;
+          }
+          if (climb > rise || !free(q, g)) continue;
+          const score = apart(q, t.q) + PL.bend * Math.abs(s) + PL.climb * climb / rise;
+          if (!best || score < best.score) best = { q, g, hh, score };
+        }
+        if (!best) return null;
+        pts.push(best.q);
+        if (best.done) return { pts, t: { kind: 'road', i: best.g.i } };
+        p = best.q; gp = best.g; h = turnTo(p, best.hh);
+      }
+      return null;
+    };
+    // A lane laid: held, and noted where it joins (the group it runs into, `to`; at a gate the street's end opens on to
+    // it, a street kept from before copied rather than changed). `start`: what its first end is (a farm's yard, ...).
+    const layLane = (got, g, o = {}) => {
+      const t = got.t, w = { pts: got.pts, w: o.w || PL.lane, walk: 0, g, at: got.pts[0], o: r(), people: [], ends: [o.start || 'cap', t.kind === 'road' ? 'road' : 'join'],
+        square: null, kind: o.kind || 'lane', to: t.kind === 'lane' ? t.w.g : t.kind === 'gate' ? t.gt.g : null };
+      if (o.yard) w.yard = o.yard;
+      if (t.kind === 'gate') {
+        const gt = t.gt, i = st.ways.indexOf(gt.w), sw = Object.assign({}, gt.w, { ends: gt.w.ends.slice() });
+        sw.ends[gt.e] = 'join';
+        if (i >= 0) st.ways[i] = sw;
+        for (const x of gates) if (x.w === gt.w) x.w = sw;
+        gt.used = true;
+        w.gate = { g: gt.g, e: gt.e, p: gt.p };
+      }
+      for (const p of w.pts) hold(p, w.w);
+      st.ways.push(w);
+      return w;
+    };
+    // A building planned: may it stand at p (room, dry ground off the road, not too steep)? Its footing, or null.
+    const lot = (p, rad, steep = 0.016) => {
+      if (!inside(p) || !clear(p, rad)) return null;
+      const g = ground(p);
+      if (g.water || !offRoad(g, rad)) return null;
+      const b = baseOf(p, rad);
+      return b && b.steep <= steep ? b : null;
+    };
+    const build = (list, g) => { for (const d of list) { decor.push(Object.assign({ o: r(), s: 1, g }, d)); hold(d.p, d.rad); } };
+    // How far a building reaches across its face and from front to back (planet radii): a house by its size, the rest by
+    // their models (half of each, scene units) at the size they are drawn
+    const FOOT = { barn: [0.017, 0.024], silo: [0.0094, 0.0094], greenhouse: [0.022, 0.015], shed: [0.017, 0.021], factory: [0.032, 0.022] };
+    const footOf = (type, x) => (type === 'house' || type === 'jhouse' ? [x.w, x.d].map((v) => v * (type === 'jhouse' ? 0.67 : 0.53) / R)
+      : FOOT[type].map((v) => v * (x.s || 1) * (TRUE[type] || 1) / R));
+    // A yard round O (radius PL.yard, its way in toward -f): its buildings round it, each facing in, the way in left
+    // open. Each at its angle from f (left positive), stepped out till it is clear of the others; one that must be there
+    // (`need`) and cannot, and there is no yard.
+    const yardOf = (O, f, items) => {
+      const made = [];
+      for (const it of items) {
+        const [, hd] = footOf(it.type, it.x), rad = Math.max(...footOf(it.type, it.x)) * 0.92;
+        let p = null;
+        for (let dist = PL.yard + hd, n = 0; n < 5 && !p; n++, dist += 0.006) {
+          const q = offset(O, f, Math.cos(it.at) * dist, Math.sin(it.at) * dist);
+          if (made.every((m) => apart(q, m.p) > m.rad + rad + 0.003)) p = q;
+        }
+        const b = p && lot(p, rad, 0.02);
+        if (!b) { if (it.need) return null; continue; }
+        made.push(Object.assign({ type: it.type, p, e: b.e, rad, yaw: yawOf(p, turnTo(p, sub(O, p))) }, it.x));
+      }
+      return made;
+    };
+    // the way from p to the nearest of the network
+    const toward = (p, g, into) => turnTo(p, sub(targetOf(p, g, null, into).q, p));
+
+    /* Japan's own, first while there is room: a snow-capped volcano, and shrine gates over the race road on its straighter
+       stretches. The volcano is a mountain of its own, so it stands where nothing is built: on open land well inland and
+       far from the road, the land round its foot kept clear (no village or farm comes up against it). */
     stages.push(() => {
-      for (let n = many(...JP.volcano.n); n > 0; n--) raise('volcano', JP.volcano.rad, (g, p) => jpAt(p) && g.v > 0.1 && g.h < 0.03, () => ({ s: between(JP.volcano.s) }), null, 0, JP.volcano.out);
-      for (let n = many(...JP.pagoda.n); n > 0; n--) raise('pagoda', JP.pagoda.rad, (g, p) => jpAt(p) && flat(g), () => ({ s: between(JP.pagoda.s) }), null, 0, JP.pagoda.out);
-      for (let n = many(...JP.koi.n); n > 0; n--) raise('koi', JP.koi.rad, (g, p) => jpAt(p) && plain(g), {}, null, 0, JP.koi.out);
-      const gates = gatesOf(st);
+      const V = JP.volcano, cones = decor.filter((d) => d.type === 'volcano').map((d) => d.p);
+      for (let n = many(...V.n); n > 0; n--) {
+        let best = null;
+        for (let k = 0; k < 60; k++) {
+          const p = somewhere();
+          if (!p || !jpAt(p)) continue;
+          const g = ground(p);
+          if (g.water || g.v < 0.1 || g.h > 0.03 || g.d < HW + V.rad + V.out || !clear(p, V.rad + V.ring) || cones.some((c) => apart(p, c) < V.alone)) continue;
+          const b = baseOf(p, V.rad);
+          if (!b || b.steep > 0.018) continue;
+          const score = g.v + Math.min(g.d, 0.4);
+          if (!best || score > best.score) best = { p, b, score };
+        }
+        if (!best) break;
+        decor.push({ type: 'volcano', p: best.p, e: best.b.e, rad: V.rad, yaw: r() * TAU, o: r(), s: between(V.s) });
+        cones.push(best.p);
+        hold(best.p, V.rad + V.ring);
+      }
+      const checks = gatesOf(st);
       for (let n = byRoad(...JP.gate.n), tries = 0; n > 0 && tries < 80 * R; tries++) {
         const i = Math.floor(r() * M), p = st.P[i];
         if (nearStart(i, 20) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || st.bank[i] !== 1 || Math.abs(st.K[i]) > JP.gate.bend) continue;
-        if (!inside(p) || !jpAt(p) || !clear(p, JP.gate.room) || gates.some((gi) => Math.abs(wrap(i - gi + M / 2) - M / 2) < JP.gate.clear)) continue;
+        if (!inside(p) || !jpAt(p) || !clear(p, JP.gate.room) || checks.some((gi) => Math.abs(wrap(i - gi + M / 2) - M / 2) < JP.gate.clear)) continue;
         decor.push({ type: 'roadTorii', p, e: 0, rad: JP.gate.rad, yaw: yawOf(p, st.T[i]), o: r(), s: 1 });
         hold(p, JP.gate.room);
         n--;
@@ -1501,7 +1663,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     });
     /* cities: a grid of tall buildings in blocks of two by two, with streets between the blocks and a pavement round
        each, on wide dry ground clear of the road; the tallest stand in the middle. A lane runs from the end of one of
-       its streets to the race road where it can. A size that finds no room gives way to the next smaller. */
+       its streets to the race road: where none can, no city. A size that finds no room gives way to the next smaller. */
     const CT = LIFE.city, CITY_COVER = 0.019;
     const cityAt = ([nx, ny]) => {
       if (r() < 0.5) [nx, ny] = [ny, nx];
@@ -1533,11 +1695,16 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         // a lane on to the race road, from the end of a street: worked out before the city holds its ground
         const others = blocks.map(([x, y]) => at(x, y));
         let lane = null;
-        const tryLane = (a, b) => { const got = laneFrom([a, b], others); if (got && (!lane || got.length < lane.length - 1)) lane = [b, ...got]; };
+        const tryLane = (a, b) => {
+          if (ground(b).d - HW - ST.lane.join > ST.lane.most * ST.step) return;   // too far from the road for a lane to reach it
+          const got = laneFrom([a, b], others);
+          if (got && (!lane || got.length < lane.length - 1)) lane = [b, ...got];
+        };
         for (const sd of [1, -1]) {
           for (let j = 0; j <= by; j++) { const y = (j - by / 2) * P; tryLane(at(sd * (X / 2 - step), y), at(sd * X / 2, y)); }
           for (let i = 0; i <= bx; i++) { const x = (i - bx / 2) * P; tryLane(at(x, sd * (Y / 2 - step)), at(x, sd * Y / 2)); }
         }
+        if (!lane) continue;                       // a city that cannot be driven to is not built
         for (const p of cover) hold(p, CITY_COVER);
         // the buildings, four to a block, the tallest in the middle; now and then a little park toward the edge
         blocks.forEach(([x, y]) => {
@@ -1575,8 +1742,21 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         while (k >= 0 && !cityAt(CT.sizes[k])) k--;
       }
     });
-    stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0; t > 0 && tries < 40 * R * R; tries++) {
-      const c = site(0.03, plain, null, 0, 0.08);
+    /* villages: a main street, sometimes cross streets that meet it at a paved square (a fountain in the first), houses
+       on plots in a row along both sides, facing the street, pavements and lamps. A street's pavements run on round its
+       dead ends, so they never stop short. One end of a street runs on as a street to the race road where it can, else a
+       country lane runs from a free end of a street into the network (the road, a lane, another village); a village that
+       cannot be reached is not built. A chapel closes the main street's other end; the water tower has a plot of its
+       own along the main street; the free ends left are gates, where farms and landmarks may join. People stroll along
+       the pavements. */
+    // the street's point and heading this far along it
+    const frameOn = (w, sArc) => {
+      const n = w.pts.length, x = clamp(sArc / ST.step, 0, n - 1.001), k = Math.floor(x), q = norm(lerp(w.pts[k], w.pts[k + 1], x - k));
+      return { q, fw: turnTo(q, norm(sub(w.pts[k + 1], w.pts[k]))) };
+    };
+    const reachable = LIFE.village.main[1] / 2 + ST.lane.most * ST.step;   // how far from the network a village's middle may be
+    stages.push(() => { for (let t = many(...LIFE.village.n), tries = 0, links = 0; t > 0 && tries < 40 * R * R; tries++) {
+      const c = site(0.03, (g, p) => plain(g) && (links < 8 ? targetOf(p, g) : roadTo(p, g) || { gap: Infinity }).gap < reachable, null, 0, 0.08);   // (no country lanes left: by the road)
       if (!c) continue;
       const f0 = turnTo(c.p, unit(r)), J = jpAt(c.p);           // a Japanese village: machiya, stone lanterns, a shrine
       let main = layStreet(c.p, f0, between(LIFE.village.main));
@@ -1595,41 +1775,65 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       let lane = null, from = -1;
       lines.forEach((pts, j) => {
         for (const back of [false, true]) {
-          const own = back ? pts.slice().reverse() : pts, others = lines.flatMap((o, k) => (k === j ? own.slice(0, own.length - 3) : o));
-          const got = laneFrom(own, others);
+          const own = back ? pts.slice().reverse() : pts;
+          if (ground(own[own.length - 1]).d - HW - ST.lane.join > ST.lane.most * ST.step) continue;   // too far from the road for a lane to reach it
+          const others = lines.flatMap((o, k) => (k === j ? own.slice(0, own.length - 3) : o)), got = laneFrom(own, others);
           if (got && (!lane || got.length < lane.length)) { lane = got; from = j; if (back) lines[j] = own; }
         }
       });
+      // none: a country lane from a free end of a street into the network
+      let link = null, linkAt = null;
+      if (!lane && links < 8) {
+        const all = lines.flat().map((p) => ({ p, rad: ST.w + ST.walk }));
+        for (let j = 0; j < lines.length && !link; j++) for (const e of [1, 0]) {
+          const pts = lines[j], n = pts.length, end = e ? pts[n - 1] : pts[0], out = turnTo(end, sub(end, e ? pts[n - 2] : pts[1]));
+          links++;
+          const got = laneTo(along(end, out, PL.gate), out, { g, avoid: all });
+          if (got) { link = got; linkAt = [j, e]; break; }
+        }
+      }
+      if (!lane && !link) continue;                         // a village that cannot be reached is not built
+      const homes = lines.map((pts) => (pts.length - 1) * ST.step + 0.015);   // the houses keep to the village; the way out runs on bare
       if (lane) lines[from] = lines[from].concat(lane);
       const ends = (pts, last) => [0, pts.length - 1].map((k) => (squares.some((q) => dot(pts[k], q) > Math.cos(ST.plaza)) ? 'square' : k && last ? last : 'cap'));
       const street = (pts, at, last, square) => ({ pts, w: ST.w, walk: ST.walk, g, at, o: r(), people: [], ends: ends(pts, last), square });
       const ways = lines.map((pts, j) => street(pts, j ? sides[j - 1].at : mid, j === from ? 'road' : null, j ? sides[j - 1].at : null));
+      if (link) ways[linkAt[0]].ends[linkAt[1]] = 'join';
       for (const w of ways) { for (const p of w.pts) hold(p, ST.w + ST.walk); st.ways.push(w); }
+      if (link) { const [j, e] = linkAt, pts = ways[j].pts; layLane({ pts: [pts[e ? pts.length - 1 : 0], ...link.pts], t: link.t }, g); }
       squares.forEach((q, k) => {                           // the first square has a fountain, the next a shade tree, standing on its paving
         const e = ground(q).h + ST.lift + ST.curb + ST.plazaLift;
         if (k === 0) decor.push(J ? { type: 'pagoda', p: q, e, rad: 0.008, yaw: r() * TAU, o: r(), s: JP.pagoda.square, g } : { type: 'fountain', p: q, e, rad: 0.008, yaw: r() * TAU, o: r(), s: 1, g });
         else decor.push({ type: J ? 'sakura' : 'round', p: q, e, rad: 0.006, yaw: r() * TAU, o: r(), s: ST.shade, c: rint(0, 2, r), g });
         hold(q, ST.plaza);
       });
+      // the water tower: a plot of its own along the main street, set back as the houses are, before they are built
+      if (!J && r() < 0.6) {
+        const w = ways[0], len = (w.pts.length - 1) * ST.step;
+        for (const f of [0.62, 0.38, 0.8, 0.2]) {
+          const { q, fw } = frameOn(w, f * len), left = across(q, fw), side = r() < 0.5 ? 1 : -1;
+          const p = norm(add(q, scale(left, side * (w.w + w.walk + 0.004 + 0.011)))), b = lot(p, 0.011);
+          if (!b) continue;
+          build([{ type: 'waterTower', p, e: b.e, rad: 0.011, yaw: yawOf(p, scale(left, -side)), s: 0.9 + r() * 0.2 }], g);
+          break;
+        }
+      }
       // houses in a row on both sides, facing the street, now and then a garden between; lamps on the pavements
-      for (const w of ways) {
-        const n = w.pts.length, len = (n - 1) * ST.step;
-        const frame = (sArc) => {                            // the street's point and heading this far along it
-          const x = clamp(sArc / ST.step, 0, n - 1.001), k = Math.floor(x), q = norm(lerp(w.pts[k], w.pts[k + 1], x - k));
-          return { q, fw: turnTo(q, norm(sub(w.pts[k + 1], w.pts[k]))) };
-        };
+      ways.forEach((w, j) => {
+        const n = w.pts.length, len = (n - 1) * ST.step, room = Math.min(len, homes[j]);
+        const frame = (sArc) => frameOn(w, sArc);
         const onSquare = (q) => squares.some((sq) => dot(q, sq) > Math.cos(ST.plaza + 0.002));
         for (let sArc = ST.step, side = 1; sArc < len - ST.step; sArc += LIFE.lampGap, side = -side) {
           const { q, fw } = frame(sArc), left = across(q, fw), p = norm(add(q, scale(left, side * (w.w + w.walk * 0.62)))), lg = ground(p);
           if (!lg.water && inside(p) && !onSquare(p) && lg.d > HW + ST.lane.join + 0.005) decor.push({ type: J ? 'lantern' : 'lamp', p, e: lg.h, rad: 0.002, yaw: yawOf(p, scale(left, -side)), o: r(), s: 1, g });
         }
         for (const side of [1, -1]) {
-          for (let sArc = between(LIFE.house.first); sArc < len - LIFE.house.first[0];) {
+          for (let sArc = between(LIFE.house.first); sArc < room - LIFE.house.first[0];) {
             const hw = between(LIFE.house.w), hd = between(LIFE.house.d), hh = between(LIFE.house.h);
             const at = frame(sArc + hw / 2), left = across(at.q, at.fw), off = w.w + w.walk + 0.0025 + hd / 2 + r() * 0.002;
             const p = norm(add(at.q, scale(left, side * off))), rad = Math.min(hw, hd) * 0.5;
             sArc += hw + between(LIFE.house.gap) + (r() < LIFE.house.gardens ? LIFE.house.garden : 0);   // the next house, or a garden first
-            if (sArc > len + 0.005 || !inside(p) || !clear(p, rad)) continue;
+            if (sArc > room + 0.005 || !inside(p) || !clear(p, rad)) continue;
             const hg = ground(p);
             if (hg.water || !offRoad(hg, rad) || hg.v < 0.05) continue;
             const b = baseOf(p, rad * 1.3);
@@ -1640,7 +1844,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         }
         // a few people out for a walk
         for (let n2 = rint(1, 4, r); n2 > 0; n2--) w.people.push({ side: r() < 0.5 ? 1 : -1, speed: LIFE.walker.speed * (0.7 + r() * 0.6), phase: r() * 100, c: rint(0, SCENE.cloth.length - 1, r), k: rint(0, SCENE.skin.length - 1, r) });
-      }
+      });
       // a chapel closing the main street's capped end, beyond its pavement, facing down it
       const mw = ways[0], mp = mw.pts, end = mw.ends[0] === 'cap' ? 0 : mw.ends[1] === 'cap' ? mp.length - 1 : -1;
       if (end >= 0 && mp.length > 2) {
@@ -1656,60 +1860,99 @@ function genPlanet(seed, drawing = null, look = 'drift') {
           }
         }
       }
-      if (r() < 0.6 && !J) { const wt = raise('waterTower', 0.009, flat, { g }, mid, 0.07); if (wt) wt.s = 0.9 + r() * 0.2; }
+      addGates(ways);
       villages.push({ at: mid, size: main.length, g, J });
       t--;
     }
-    if (villages.length && r() < 0.85 * Math.min(1, part * 1.6)) {   // a fair by the biggest village: the Ferris wheel
+    // a fair at the biggest village: the Ferris wheel on a plot of its own beyond the free end of one of its streets
+    if (villages.length && r() < 0.85 * Math.min(1, part * 1.6)) {
       const big = villages.reduce((a, b) => (b.size > a.size ? b : a));
-      if (!big.J) raise('ferris', 0.019, plain, { g: big.g }, big.at, 0.085);
+      if (!big.J) for (const gt of gates) {
+        if (gt.used || gt.g !== big.g) continue;
+        const p = along(gt.p, gt.out, ST.w + ST.walk + 0.019 + 0.004), b = lot(p, 0.019, 0.014);
+        if (!b) continue;
+        build([{ type: 'ferris', p, e: b.e, rad: 0.019, yaw: yawOf(p, scale(gt.out, -1)) }], big.g);   // its wheel facing down the street
+        gt.used = true;
+        break;
+      }
     }
     });
 
-    /* farms: a patchwork of fields with crops in rows, a barn and a silo, hay bales on the wheat, sometimes a tractor */
+    /* farms: a farmstead round a yard (a farmhouse, a barn, a silo or two, maybe a greenhouse; in Japan a farmhouse, its
+       storehouse and a greenhouse), a lane from the yard to the nearest of the network, and behind the yard the fields,
+       a patchwork of crops in rows lined up with the lane; hay bales on the wheat, sometimes a tractor working a field */
     const crops = biome.crops.length;
-    stages.push(() => { for (let t = few(0.5, 0.9), tries = 0; t > 0 && tries < 60 * R * R; tries++) {   // (fewer: each is real size)
-      const c = site(0.1, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 25 * R * R), null, 0, 0.08);
+    stages.push(() => { for (let t = few(0.5, 0.9), tries = 0, lanes = 0; t > 0 && tries < 40 * R * R && lanes < 16; tries++) {   // (fewer: each field is real size)
+      const c = site(PL.yard + 0.03, (g, p) => plain(g) && (zoneOf(p).farm > LIFE.farms || tries > 8 * R * R) && reach(p, g), null, 0, 0.08);
       if (!c) continue;
-      const J = jpAt(c.p);                                     // in Japan: rice paddies and a farmhouse
-      const F = LIFE.field, f0 = turnTo(c.p, unit(r)), ni = rint(2, 3, r), nj = 2, a = between(F.a), b = between(F.b), gap = F.gap;
-      const g = group(c.p, Math.hypot(ni * (a + gap), nj * (b + gap)) + 0.1, 'farm'), made = [];
-      for (let i = 0; i < ni; i++) for (let j = 0; j < nj; j++) {
-        const x = (i - (ni - 1) / 2) * (2 * a + gap), y = (j - (nj - 1) / 2) * (2 * b + gap), p = offset(c.p, f0, x, y);
-        const fa = a * (0.85 + r() * 0.15), fb = b * (0.85 + r() * 0.15), fwd = turnTo(p, f0);
-        // the field's corners and edges: dry, fairly flat, off the road, clear of everything
-        const cover = [], cr = Math.hypot(fa, fb) / 2;
-        for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) cover.push(offset(p, fwd, u * fa, v * fb));
-        let ok = inside(p);
-        for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]]) {
-          if (!ok) break;
-          const q = offset(p, fwd, u * fa, v * fb), qg = ground(q);
-          if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.015)) ok = false;
+      const J = jpAt(c.p), O = c.p, F = LIFE.field, fIn = turnTo(O, sub(O, targetOf(O, c.g).q));   // the fields lie away from the way in
+      const items = J ? [
+        { type: 'jhouse', at: 0, need: true, x: { w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true } },
+        { type: 'jhouse', at: 1.75, x: { w: JP.store.w, hh: JP.store.h, d: JP.store.d, c: rint(0, 2, r), wc: 0, lit: false } },
+        { type: 'greenhouse', at: -1.9, x: {} }
+      ] : [
+        { type: 'barn', at: 0, need: true, x: {} },
+        { type: 'house', at: 1.8, need: true, x: { w: LIFE.house.w[1] * R, hh: LIFE.house.h[1] * 0.9, d: LIFE.house.d[1] * R, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true } },
+        { type: 'silo', at: -1.05, x: { s: 0.9 + r() * 0.2 } },
+        r() < 0.5 ? { type: 'greenhouse', at: -2.05, x: {} } : { type: 'silo', at: -1.6, x: { s: 0.8 + r() * 0.15 } }
+      ];
+      // the fields, in a block behind the yard: two rows either side of the yard's line, two or three deep. Where the
+      // land behind will not take the first of them, the whole farmstead is turned a little, then more.
+      const ni = rint(2, 3, r), nj = 2, a = between(F.a), b = between(F.b), gap = F.gap;
+      let yard = null, fields = [], f0 = fIn, g = null;
+      const landFor = (p, fwd) => [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].every(([u, v]) => {   // (a first look: the land under a field)
+        const q = offset(p, fwd, u * a, v * b), qg = ground(q);
+        return inside(q) && !qg.water && qg.v >= 0.06 && qg.h <= 0.034 && offRoad(qg, 0.015);
+      });
+      for (const turn of [0, 0.45, -0.45, 0.9, -0.9]) {
+        f0 = turnTo(O, add(scale(fIn, Math.cos(turn)), scale(cross(O, fIn), Math.sin(turn))));
+        yard = null;
+        if (![-1, 1].some((j) => { const p = offset(O, f0, PL.yard + 0.035 + a, j * (b + gap / 2)); return landFor(p, turnTo(p, f0)); })) continue;
+        yard = yardOf(O, f0, items);
+        if (!yard) continue;
+        const x0 = Math.max(...yard.map((d) => dot(sub(d.p, O), f0) + d.rad)) + 0.012;
+        g = group(O, x0 + ni * (2 * a + gap) + 0.05, 'farm');
+        fields = [];
+        for (let i = 0; i < ni && (!i || fields.length); i++) for (let j = 0; j < nj; j++) {
+          const x = x0 + a + i * (2 * a + gap), y = (j - (nj - 1) / 2) * (2 * b + gap), p = offset(O, f0, x, y);
+          const fa = a * (0.85 + r() * 0.15), fb = b * (0.85 + r() * 0.15), fwd = turnTo(p, f0);
+          // the field's corners and edges: dry, fairly flat, off the road, clear of everything
+          const cover = [], cr = Math.hypot(fa, fb) / 2;
+          for (const [u, v] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) cover.push(offset(p, fwd, u * fa, v * fb));
+          let ok = inside(p);
+          for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]]) {
+            if (!ok) break;
+            const q = offset(p, fwd, u * fa, v * fb), qg = ground(q);
+            if (!inside(q) || qg.water || qg.v < 0.06 || qg.h > 0.034 || !offRoad(qg, 0.015)) ok = false;
+          }
+          if (ok) for (const q of cover) if (!clear(q, cr * 0.85)) { ok = false; break; }
+          if (!ok) continue;
+          fields.push({ p, f: fwd, a: fa, b: fb, crop: rint(0, (J ? biome.japan.paddy.length : crops) - 1, r), paddy: J, cover, cr, g, o: r(), tractor: null, i });
         }
-        if (ok) for (const q of cover) if (!clear(q, cr * 0.85)) { ok = false; break; }
-        if (!ok) continue;
-        const field = { p, f: fwd, a: fa, b: fb, crop: rint(0, (J ? biome.japan.paddy.length : crops) - 1, r), paddy: J, cover, cr, g, o: r(), tractor: null };
-        st.fields.push(field); made.push(field);
-        for (const q of cover) hold(q, cr);
+        if (fields.some((fl) => fl.i === 0)) break;         // the first fields come right up to the yard
       }
-      if (!made.length) continue;
+      if (!yard || !fields.some((fl) => fl.i === 0)) continue;
+      lanes++;
+      const got = laneTo(O, scale(f0, -1), { g, avoid: yard.concat(fields.flatMap((fl) => fl.cover.map((q) => ({ p: q, rad: fl.cr * 0.85 })))) });
+      if (!got) continue;
+      build(yard, g);
+      for (const fl of fields) { delete fl.i; st.fields.push(fl); for (const q of fl.cover) hold(q, fl.cr); }
+      layLane(got, g, { start: 'yard', yard: PL.yard + 0.006 });
+      hold(O, PL.yard);
+      farms.push({ O, f: f0, g });
       t--;
       // hay bales on a field of wheat, a tractor working another
-      for (const fl of made) {
+      for (const fl of fields) {
         if (fl.crop === 0 && !fl.paddy && r() < 0.7) for (let n = rint(2, 5, r); n > 0; n--) {
           const p = offset(fl.p, fl.f, (r() - 0.5) * fl.a * 1.6, (r() - 0.5) * fl.b * 1.6), hg = ground(p);
           decor.push({ type: 'hay', p, e: hg.h, rad: 0.013, yaw: r() * TAU, o: r(), s: 0.85 + r() * 0.3, g });
         }
       }
-      const worked = made.filter((fl) => fl.crop !== 0 && !fl.paddy);
+      const worked = fields.filter((fl) => fl.crop !== 0 && !fl.paddy);
       if (worked.length && r() < 0.75) worked[0].tractor = { speed: (2 + r()) * METRE_PR, phase: r() * 100 };   // 2 to 3 m/s
-      if (J) { raise('jhouse', 0.065, flat, () => ({ g, w: JP.farmhouse.w, hh: JP.farmhouse.h, d: JP.farmhouse.d, c: rint(0, 2, r), wc: rint(0, 2, r), lit: true }), c.p, 0.35); continue; }
-      raise('barn', 0.075, flat, { g }, c.p, 0.35);
-      raise('silo', 0.035, flat, (p) => ({ g, s: 0.9 + r() * 0.25 }), c.p, 0.35);
-      if (r() < 0.5) raise('greenhouse', 0.045, flat, { g }, c.p, 0.38);
     } });
 
-    /* landmarks, each where it belongs */
+    /* landmarks, each where it belongs, each with its own few buildings and its lane into the network */
     const nearSea = (p, reach) => {                          // the way to the sea from here, if the sea is that close
       const [t, s] = frameAt(p);
       let dir = [0, 0, 0], wet = 0;
@@ -1720,101 +1963,217 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       return wet >= 2 && wet <= 5 ? turnTo(p, norm(dir)) : null;
     };
     const coast = (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && nearSea(p, 0.035);
+    const jetty = (g, p) => {                                // a jetty runs out over the water from here
+      const sea = coast(g, p);
+      if (!sea) return false;
+      for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.011 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.04) return false; }
+      return sea;
+    };
+    // Houses along the first stretch of a lane, either side, facing it (a harbour's cottages)
+    const alongLane = (w, n, J) => {
+      for (let k = 2, side = r() < 0.5 ? 1 : -1, made = 0; k < w.pts.length - 2 && made < n; k += 2, side = -side) {
+        const q = w.pts[k], fw = turnTo(q, sub(w.pts[k + 1], w.pts[k - 1])), left = across(q, fw);
+        const hw = between(LIFE.house.w), hd = between(LIFE.house.d), hh = between(LIFE.house.h), rad = Math.min(hw, hd) * 0.5;
+        const p = norm(add(q, scale(left, side * (w.w + 0.004 + hd / 2)))), b = lot(p, rad);
+        if (!b) continue;
+        build([{ type: J ? 'jhouse' : 'house', p, e: b.e, rad, yaw: yawOf(p, scale(left, -side)), w: hw * R, hh, d: hd * R, c: rint(0, 2, r), wc: rint(0, 2, r), lit: r() < 0.8 }], w.g);
+        made++;
+      }
+    };
     stages.push(() => {
-    for (let n = many(1, 2); n > 0; n--) raise('lighthouse', 0.008, coast, (p) => ({ yaw: yawOf(p, nearSea(p, 0.035)), s: 0.95 + r() * 0.2 }), null, 0, 0.06);
-    for (let n = many(1, 2); n > 0; n--) {                   // a jetty out over the water, with a crane at its end
-      raise('dock', 0.01, (g, p) => {
-        const sea = coast(g, p);
-        if (!sea) return false;
-        for (let k = 1; k <= 4; k++) { const q = norm(add(p, scale(sea, 0.011 * k))), qg = ground(q); if (k > 1 && !qg.water) return false; if (qg.d < HW + 0.04) return false; }
-        return true;
-      }, (p) => ({ yaw: yawOf(p, nearSea(p, 0.035)) }), null, 0, 0.06);
-    }
-    {                                                         // the highest ground: a radio mast, an observatory, a castle
-      let best = [];
+      // a harbour: a lighthouse on the coast, a jetty out into the water beside it (a crane at its end), and a lane in
+      // with two or three fishermen's cottages along it
+      for (let n = many(1, 2), tries = 0; n > 0 && tries < 12; tries++) {
+        const c = site(0.008, (g, p) => g.v > 0.02 && g.v < 0.12 && g.h < 0.02 && reach(p, g) && coast(g, p), null, 0, 0.06);
+        if (!c) continue;
+        const sea = nearSea(c.p, 0.035), lb = lot(c.p, 0.008, 0.018);
+        if (!sea || !lb) continue;
+        const list = [{ type: 'lighthouse', p: c.p, e: lb.e, rad: 0.008, yaw: yawOf(c.p, sea), s: 0.95 + r() * 0.2 }];
+        for (const side of [1, -1]) for (const s of [0.032, 0.046]) {
+          if (list.length > 1) break;
+          const p = offset(c.p, sea, 0, side * s), g = ground(p), sd = !g.water && jetty(g, p), b = sd && lot(p, 0.01, 0.02);
+          if (b) list.push({ type: 'dock', p, e: b.e, rad: 0.01, yaw: yawOf(p, sd) });
+        }
+        const mid = list.length > 1 ? norm(lerp(list[0].p, list[1].p, 0.5)) : c.p, inland = turnTo(mid, scale(sea, -1));
+        const g = group(mid, 0.08, 'harbour'), got = laneTo(along(mid, inland, 0.02), inland, { g, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        alongLane(layLane(got, g), rint(2, 3, r), jpAt(mid));
+        n--;
+      }
+    });
+    stages.push(() => {
+      // the highest ground: a radio mast, an observatory, castles; each faces the lane that winds up to it
+      const best = [];
       for (let k = 0; k < 160 * R * R; k++) {
         const p = somewhere();
         if (!p) continue;
         const g = ground(p);
-        if (!g.water && offRoad(g, 0.025) && g.d > HW + 0.06) best.push({ p, h: g.h });
+        if (!g.water && offRoad(g, 0.025) && g.d > HW + 0.06) best.push({ p, g, h: g.h });
       }
       best.sort((x, y) => y.h - x.h);
       const top = (type, rad, extra, here = (p) => !jpAt(p)) => {
-        for (const c of best) {
-          if (!here(c.p) || !clear(c.p, rad + 0.025)) continue;
+        for (let k = 0, tries = 0; k < best.length && tries < 5; k++) {
+          const c = best[k];
+          if (!here(c.p) || !clear(c.p, rad + 0.025) || targetOf(c.p, c.g).gap > PL.hill * ST.step * 0.6) continue;
           const b = baseOf(c.p, rad);
           if (!b || b.steep > (type === 'castle' || type === 'jcastle' ? 0.03 : 0.02)) continue;
-          const d = Object.assign({ type, p: c.p, e: b.e, rad, yaw: r() * TAU, o: r(), s: 1 }, extra);
-          decor.push(d); hold(c.p, rad);
-          return d;
+          tries++;
+          const dir = toward(c.p, c.g), g = group(c.p, 0.1, 'landmark');
+          const got = laneTo(along(c.p, dir, rad + 0.008), dir, { g, avoid: [{ p: c.p, rad }], most: PL.hill, grade: PL.steep });
+          if (!got) continue;
+          build([Object.assign({ type, p: c.p, e: b.e, rad, yaw: yawOf(c.p, dir) }, extra)], g);
+          layLane(got, g);
+          return true;
         }
-        return null;
+        return false;
       };
       if (r() < 0.9) top('radioMast', 0.007, {});
       if (r() < 0.7 * part + 0.3) top('observatory', 0.013, {});
       if (r() < 0.8) top('castle', 0.025, {});
       if (r() < 0.8) top('jcastle', 0.025, {}, jpAt);
-    }
-    for (let n = many(1, 2); n > 0; n--) {                   // wind turbines along a ridge
-      const c = site(0.008, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p), null, 0, 0.05);
-      if (!c) continue;
-      const g = group(c.p, 0.08, 'turbines'), f0 = turnTo(c.p, unit(r));
-      for (let k = 0, made = 0; k < 5 && made < 4; k++) {
-        const p = offset(c.p, f0, (k - 2) * 0.025, (r() - 0.5) * 0.01);
-        if (!inside(p) || !clear(p, 0.008)) continue;
-        const tg = ground(p), b = baseOf(p, 0.006);
-        if (tg.water || !offRoad(tg, 0.015) || !b) continue;
-        decor.push({ type: 'turbine', p, e: b.e, rad: 0.008, yaw: yawOf(p, f0) + Math.PI / 2, o: r(), s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5, g });
-        hold(p, 0.008); made++;
+    });
+    stages.push(() => {
+      // wind turbines in a line along a ridge, a service track along their feet, and on from its end as a lane
+      for (let n = many(1, 2), tries = 0; n > 0 && tries < 10; tries++) {
+        const c = site(0.008, (g, p) => g.h > 0.01 && g.v > 0.12 && !jpAt(p) && reach(p, g), null, 0, 0.05);
+        if (!c) continue;
+        const [t1, s1] = frameAt(c.p);
+        let f0 = null, least = Infinity;                     // along the ridge: the way the ground changes least
+        for (let k = 0; k < 6; k++) {
+          const a = k * Math.PI / 6, f = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
+          const dh = Math.abs(ground(along(c.p, f, 0.05)).h - c.g.h) + Math.abs(ground(along(c.p, f, -0.05)).h - c.g.h);
+          if (dh < least) { least = dh; f0 = f; }
+        }
+        f0 = turnTo(c.p, f0);
+        const towers = [];
+        for (let k = -2; k <= 2 && towers.length < 4; k++) {
+          const p = offset(c.p, f0, k * 0.025, 0), tg = ground(p), b = baseOf(p, 0.006);
+          if (!inside(p) || !clear(p, 0.008) || tg.water || !offRoad(tg, 0.015) || !b || b.steep > 0.03) { if (towers.length >= 3) break; towers.length = 0; continue; }
+          towers.push({ type: 'turbine', p, e: b.e, rad: 0.008, yaw: yawOf(p, f0) + Math.PI / 2, s: 0.9 + r() * 0.25, spin: 0.7 + r() * 0.5 });
+        }
+        if (towers.length < 3) continue;
+        // the track: beside their feet from the first to the last, starting from the end farther from the network
+        const ta = towers[0].p, tb = towers[towers.length - 1].p, len = apart(ta, tb), fa = turnTo(ta, sub(tb, ta)), rise = PL.grade * ST.step * R;
+        let track = [];
+        for (let s = -0.012; s <= len + 0.0121; s += ST.step) track.push(offset(ta, fa, s, 0.009));
+        let last = null, ok = true;
+        for (const q of track) { const g = ground(q); if (g.water || !inside(q) || !clear(q, PL.lane) || (last && Math.abs(g.h - last.h) > rise)) { ok = false; break; } last = g; }
+        if (!ok) continue;
+        if (targetOf(track[0], ground(track[0])).gap < targetOf(track[track.length - 1], ground(track[track.length - 1])).gap) track = track.reverse();
+        const e = track[track.length - 1], g = group(c.p, 0.08, 'turbines');
+        const got = laneTo(e, turnTo(e, sub(e, track[track.length - 2])), { g, avoid: towers.map((d) => ({ p: d.p, rad: 0.004 })), from: track });
+        if (!got) continue;
+        build(towers, g);
+        layLane(got, g);
+        n--;
       }
-    }
-    for (let n = byRoad(1, 2); n > 0; n--) {                  // a filling station by the road, facing it
-      for (let t = 0; t < 40; t++) {
-        const i = Math.floor(r() * M);
-        if (nearStart(i, 10) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || Math.abs(st.K[i]) > 6) continue;
-        const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.031)))), g = ground(p);
-        if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.025 || !clear(p, 0.017)) continue;
-        const b = baseOf(p, 0.015);
-        if (!b || b.steep > 0.014) continue;
-        decor.push({ type: 'station', p, e: b.e, rad: 0.017, yaw: yawOf(p, scale(st.B[i], -side)), o: r(), s: 1 });
-        hold(p, 0.017);
-        break;
+      // filling stations by the road, facing it, a forecourt on to it: near where a lane meets the road if one can
+      const joins = st.ways.filter((w) => w.ends && w.ends[1] === 'road').map((w) => ground(w.pts[w.pts.length - 1]).i);
+      for (let n = byRoad(1, 2); n > 0; n--) {
+        for (let k = 0; k < 40; k++) {
+          const i = k < 16 && joins.length ? wrap(joins[Math.floor(r() * joins.length)] + (r() < 0.5 ? -1 : 1) * rint(14, 34, r)) : Math.floor(r() * M);
+          if (nearStart(i, 10) || st.E[i] !== 0 || st.tun[i] > 0 || st.hill[i] > 0 || Math.abs(st.K[i]) > 6 || !joinable(i)) continue;
+          const side = r() < 0.5 ? 1 : -1, p = norm(add(st.P[i], scale(st.B[i], side * (HW + 0.031)))), g = ground(p);
+          if (!inside(p) || g.water || !flat(g) || g.d < HW + 0.025 || !clear(p, 0.017)) continue;
+          const b = baseOf(p, 0.015);
+          if (!b || b.steep > 0.014) continue;
+          const gs = group(p, 0.03, 'station'), toRoad = scale(st.B[i], -side);
+          build([{ type: 'station', p, e: b.e, rad: 0.017, yaw: yawOf(p, toRoad) }], gs);
+          layLane({ pts: [norm(add(p, scale(toRoad, 0.012))), norm(add(st.P[i], scale(st.B[i], side * EDGE)))], t: { kind: 'road', i } }, gs, { w: PL.apron, kind: 'apron', start: 'apron' });
+          break;
+        }
       }
-    }
-    if (r() < 0.8) raise('factory', 0.02, (g, p) => plain(g) && !jpAt(p), {}, null, 0, 0.04);
-    for (let n = many(1, 2); n > 0; n--) {                   // a campsite: tents round a fire, at the edge of a wood
-      const c = site(0.015, (g, p) => plain(g) && zoneOf(p).woods > LIFE.woods - 0.12 && zoneOf(p).woods < LIFE.woods, null, 0, 0.04) || site(0.015, plain, null, 0, 0.04);
-      if (!c) continue;
-      const g = group(c.p, 0.03, 'camp');
-      decor.push({ type: 'campfire', p: c.p, e: c.g.h, rad: 0.004, yaw: r() * TAU, o: r(), s: 1, g });
-      hold(c.p, 0.006);
-      const tents = rint(2, 3, r), a0 = r() * TAU;
-      for (let k = 0; k < tents; k++) {
-        const a = a0 + k * TAU / tents + (r() - 0.5) * 0.6, [t1, s1] = frameAt(c.p), dir = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
-        const p = norm(add(c.p, scale(dir, 0.015 + r() * 0.004))), tg = ground(p);
-        if (!inside(p) || tg.water || !offRoad(tg, 0.006) || !clear(p, 0.0055)) continue;
-        decor.push({ type: 'tent', p, e: tg.h, rad: 0.0055, yaw: yawOf(p, scale(dir, -1)), o: r(), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r), g });
-        hold(p, 0.0055);
+      // a factory on an industrial plot near a town or the road: its two sheds beside it, a forecourt and a lane in
+      for (let n = r() < 0.8 ? 1 : 0, tries = 0; n > 0 && tries < 10; tries++) {
+        const c = site(0.035, (g, p) => plain(g) && !jpAt(p) && reach(p, g), null, 0, 0.06);
+        if (!c) continue;
+        const O = c.p, f0 = toward(O, c.g), [fw, fd] = footOf('factory', {}), [sw, sd] = footOf('shed', {}), fb = lot(O, Math.max(fw, fd) * 0.95);
+        if (!fb) continue;
+        const list = [{ type: 'factory', p: O, e: fb.e, rad: Math.max(fw, fd) * 0.95, yaw: yawOf(O, f0) }];
+        for (const side of [1, -1]) {
+          const p = offset(O, f0, fd - sd, side * (fw + 0.006 + sw)), b = lot(p, Math.max(sw, sd) * 0.95);
+          if (b && apart(p, O) > list[0].rad) list.push({ type: 'shed', p, e: b.e, rad: Math.max(sw, sd) * 0.95, yaw: yawOf(p, f0), c: rint(0, 2, r) });
+        }
+        const court = offset(O, f0, fd + PL.court + 0.003, 0), g = group(O, 0.07, 'works');
+        const got = laneTo(court, f0, { g, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        layLane(got, g, { start: 'yard', yard: PL.court });
+        hold(court, PL.court);
+        n--;
       }
-    }
-    if (r() < 0.75) raise('stones', 0.015, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p), {}, null, 0, 0.05);
-    for (let n = many(2, 4); n > 0; n--) {                   // sunshades on a beach
-      const c = site(0.004, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004, null, 0, 0.025);
-      if (!c) continue;
-      for (let k = rint(2, 4, r); k > 0; k--) {
-        const p = norm(add(c.p, scale(unit(r), 0.0125))), tg = ground(p);
-        if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.005) || !clear(p, 0.004)) continue;
-        decor.push({ type: 'parasol', p, e: tg.h, rad: 0.004, yaw: r() * TAU, o: r(), s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
-        hold(p, 0.004);
+    });
+    stages.push(() => {
+      // a campsite: tents round a fire at the edge of a wood or by the water, the footpath to it left open between them
+      const edge = (p) => { const w = zoneOf(p).woods; return w > LIFE.woods - 0.12 && w < LIFE.woods; };
+      for (let n = many(1, 2), tries = 0; n > 0 && tries < 12; tries++) {
+        const c = site(0.03, (g, p) => plain(g) && reach(p, g, PATHS) && (edge(p) || nearSea(p, 0.05)), null, 0, 0.04);
+        if (!c) continue;
+        const dir = toward(c.p, c.g, PATHS), [t1, s1] = frameAt(c.p), a0 = Math.atan2(dot(dir, s1), dot(dir, t1));
+        const list = [{ type: 'campfire', p: c.p, e: c.g.h, rad: 0.006, yaw: r() * TAU }];
+        for (let k = 0, tents = rint(2, 3, r); k < tents; k++) {
+          const a = a0 + (k + 0.5) * TAU / tents + (r() - 0.5) * 0.4, v = add(scale(t1, Math.cos(a)), scale(s1, Math.sin(a)));
+          const p = norm(add(c.p, scale(v, 0.015 + r() * 0.004))), tg = ground(p);
+          if (!inside(p) || tg.water || !offRoad(tg, 0.006) || !clear(p, 0.0055)) continue;
+          list.push({ type: 'tent', p, e: tg.h, rad: 0.0055, yaw: yawOf(p, scale(v, -1)), s: 0.9 + r() * 0.25, c: rint(0, SCENE.canvas.length - 1, r) });
+        }
+        if (list.length < 3) continue;
+        const g = group(c.p, 0.03, 'camp'), got = laneTo(along(c.p, dir, 0.008), dir, { g, w: PL.path, into: PATHS, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        layLane(got, g, { w: PL.path, kind: 'path' });
+        n--;
       }
-    }
+      // standing stones, a footpath out to them
+      for (let n = r() < 0.75 ? 1 : 0, tries = 0; n > 0 && tries < 8; tries++) {
+        const c = site(0.015, (g, p) => (plain(g) || (g.h < 0.04 && g.v > 0.1)) && !jpAt(p) && reach(p, g, PATHS), null, 0, 0.05), b = c && lot(c.p, 0.015, 0.018);
+        if (!b) continue;
+        const dir = toward(c.p, c.g, PATHS), g = group(c.p, 0.03, 'stones'), list = [{ type: 'stones', p: c.p, e: b.e, rad: 0.015, yaw: r() * TAU }];
+        const got = laneTo(along(c.p, dir, 0.018), dir, { g, w: PL.path, into: PATHS, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        layLane(got, g, { w: PL.path, kind: 'path' });
+        n--;
+      }
+      // sunshades on a beach, a footpath down to them
+      for (let n = many(2, 4), tries = 0; n > 0 && tries < 16; tries++) {
+        const c = site(0.004, (g, p) => g.v > 0.0 && g.v < 0.06 && g.h < 0.004 && reach(p, g, PATHS), null, 0, 0.025);
+        if (!c) continue;
+        const list = [];
+        for (let k = rint(2, 4, r); k > 0; k--) {
+          const p = norm(add(c.p, scale(unit(r), 0.0125))), tg = ground(p);
+          if (!inside(p) || tg.water || tg.v > 0.07 || !offRoad(tg, 0.005) || !clear(p, 0.004) || list.some((d) => apart(d.p, p) < 0.009)) continue;
+          list.push({ type: 'parasol', p, e: tg.h, rad: 0.004, yaw: r() * TAU, s: 0.9 + r() * 0.2, c: rint(0, SCENE.canvas.length - 1, r) });
+        }
+        if (list.length < 2) continue;
+        const g = group(c.p, 0.025, 'beach'), got = laneTo(c.p, toward(c.p, c.g, PATHS), { g, w: PL.path, into: PATHS, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        layLane(got, g, { w: PL.path, kind: 'path' });
+        n--;
+      }
+      // in Japan, temples: a five-storey pagoda, a koi pond beside it, stone lanterns either side of the way in, a lane
+      for (let n = many(...JP.pagoda.n), tries = 0; n > 0 && tries < 12; tries++) {
+        const c = site(0.03, (g, p) => jpAt(p) && flat(g) && reach(p, g), null, 0, JP.pagoda.out), b = c && lot(c.p, JP.pagoda.rad, 0.016);
+        if (!b) continue;
+        const dir = toward(c.p, c.g), list = [{ type: 'pagoda', p: c.p, e: b.e, rad: JP.pagoda.rad, yaw: yawOf(c.p, dir), s: between(JP.pagoda.s) }];
+        const kp = offset(c.p, dir, 0.004, (r() < 0.5 ? 1 : -1) * 0.025), kb = lot(kp, JP.koi.rad);
+        if (kb) list.push({ type: 'koi', p: kp, e: kb.e, rad: JP.koi.rad, yaw: r() * TAU });
+        for (const side of [1, -1]) { const lp = offset(c.p, dir, 0.022, side * 0.0095), lg = ground(lp); if (!lg.water && clear(lp, 0.002)) list.push({ type: 'lantern', p: lp, e: lg.h, rad: 0.002, yaw: yawOf(lp, dir) }); }
+        const g = group(c.p, 0.05, 'temple'), got = laneTo(along(c.p, dir, 0.016), dir, { g, avoid: list });
+        if (!got) continue;
+        build(list, g);
+        layLane(got, g);
+        n--;
+      }
     });
 
     /* herds: a few places each herd likes to stand, out in the open; the animals walk between them, and run from cars */
     const herds = st.herds;
     const grazing = (g) => g.v > 0.04;
-    const herdAt = (kind, where, land = grazing) => {
-      const H = LIFE.herd[kind], c = site(0.01, where, null, 0, 0.03);
+    const herdAt = (kind, where, land = grazing, around = null, spread = 0) => {
+      const H = LIFE.herd[kind], c = site(0.01, where, around, spread, 0.03);
       if (!c) return false;
       const spots = [c.p];
       for (let k = 0; k < 40 && spots.length < 10; k++) {
@@ -1831,8 +2190,9 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     const open = (g, p) => g.v > 0.08 && g.h < 0.03 && zoneOf(p).woods < LIFE.woods;
     stages.push(() => {
     const west = (g, p) => open(g, p) && !jpAt(p);              // sheep, cows and rabbits are the forest's; Japan has its tame deer
-    for (let n = many(2, 4); n > 0; n--) herdAt('sheep', west);
-    for (let n = many(2, 3); n > 0; n--) herdAt('cow', (g, p) => plain(g) && zoneOf(p).woods < LIFE.woods && !jpAt(p));
+    const pasture = () => (farms.length && r() < 0.7 ? farms[Math.floor(r() * farms.length)].O : null);   // sheep and cows graze by a farm, where there is one
+    for (let n = many(2, 4); n > 0; n--) { const by = pasture(); herdAt('sheep', west, grazing, by, 0.14); }
+    for (let n = many(2, 3); n > 0; n--) { const by = pasture(); herdAt('cow', (g, p) => plain(g) && zoneOf(p).woods < LIFE.woods && !jpAt(p), grazing, by, 0.14); }
     for (let n = many(1, 3); n > 0; n--) herdAt('deer', (g, p) => g.v > 0.08 && g.h < 0.05 && Math.abs(zoneOf(p).woods - LIFE.woods) < 0.1);
     for (let n = many(...JP.deer); n > 0; n--) herdAt('deer', (g, p) => open(g, p) && jpAt(p));
     for (let n = many(2, 4); n > 0; n--) herdAt('rabbit', west);
@@ -1919,7 +2279,17 @@ function genPlanet(seed, drawing = null, look = 'drift') {
         }
       }
     };
-    for (let k = 0; k < FILLS; k++) stages.push(() => { if (!k) verge(); fill(Math.floor(N * k / FILLS), Math.floor(N * (k + 1) / FILLS)); });
+    // Lanes, paths and yards are kept a little clearer than they are wide, so no tree's crown hangs over them.
+    const margin = () => {
+      for (const w of st.ways) if (w.kind) {
+        for (let k = 0; k < w.pts.length; k++) {
+          hold(w.pts[k], w.w + 0.004);
+          if (k) hold(norm(lerp(w.pts[k - 1], w.pts[k], 0.5)), w.w + 0.004);
+        }
+        if (w.yard) hold(w.pts[0], w.yard + 0.006);
+      }
+    };
+    for (let k = 0; k < FILLS; k++) stages.push(() => { if (!k) { margin(); verge(); } fill(Math.floor(N * k / FILLS), Math.floor(N * (k + 1) / FILLS)); });
 
     /* boats: each sails or motors round a course of its own, in open water, clear of the road and of the other courses */
     const boats = st.boats, roundAt = (b, a) => {
@@ -1973,7 +2343,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
     return stages;
   };
   const growAll = (...args) => grow(...args).forEach((stage) => stage());
-  const GROW_STAGES = 32;                                    // how many stages grow() has (Japan, cities, villages, farms, landmarks, herds, 24 fills, boats, dolphins)
+  const GROW_STAGES = 35;                                    // how many stages grow() has (Japan, cities, villages, farms, four of landmarks, herds, 24 fills, boats, dolphins)
 
   /* the planet as first made */
   // Each quarter is drawn again until it fits on its own without its big corners softened; one of them has an O.
@@ -2142,8 +2512,15 @@ function genPlanet(seed, drawing = null, look = 'drift') {
             for (const f of cur.fields) if (f.cover.some(inside) || inside(f.p)) gone.add(f.g);
             for (const h of cur.herds) if (h.spots.some(inside)) gone.add(h.g);
             for (const cy of cur.cities || []) if (cy.cover.some(inside)) gone.add(cy.g);
+            // and a group whose lane runs into one that goes goes with it: its lane would lead nowhere
+            for (let more = true; more;) { more = false; for (const w of cur.ways) if (w.to && gone.has(w.to) && !gone.has(w.g)) { gone.add(w.g); more = true; } }
             const keep = (x) => (x.g ? !gone.has(x.g) : !inside(x.p));
             made.decor = cur.decor.filter(keep); made.ways = cur.ways.filter(keep); made.fields = cur.fields.filter(keep); made.herds = cur.herds.filter(keep);
+            // a street a lane ran on from, kept when the lane goes: its end a dead end again (copied, not changed)
+            for (const w of cur.ways) if (w.gate && gone.has(w.g) && !gone.has(w.gate.g)) {
+              const i = made.ways.findIndex((x) => x.g === w.gate.g && !x.kind && x.pts[w.gate.e ? x.pts.length - 1 : 0] === w.gate.p);
+              if (i >= 0) { const sw = Object.assign({}, made.ways[i], { ends: made.ways[i].ends.slice() }); sw.ends[w.gate.e] = 'cap'; made.ways[i] = sw; }
+            }
             made.cities = (cur.cities || []).filter(keep);
             made.boats = cur.boats.filter((b) => !b.edge.some(inside) && !inside(b.p));
             made.pods = cur.pods.filter((d) => !d.edge.some(inside) && !inside(d.p));
@@ -2175,7 +2552,7 @@ function genPlanet(seed, drawing = null, look = 'drift') {
       } : {
         jhouse: () => ({ type: 'house' }),
         shrine: () => ({ type: 'chapel' }),
-        pagoda: (d) => (d.g ? { type: 'fountain', s: 1 } : { type: 'factory', s: 1 }),
+        pagoda: (d) => (!d.g || d.g.kind === 'works' ? { type: 'factory', s: 1 } : d.g.kind === 'temple' ? { type: 'chapel', s: 1 } : { type: 'fountain', s: 1 }),
         lantern: () => ({ type: 'lamp' }),
         jcastle: () => ({ type: 'castle' }),
         sakura: () => ({ type: 'round' }),
@@ -2214,10 +2591,16 @@ function genPlanet(seed, drawing = null, look = 'drift') {
           () => features(made, made.cells.map((_, c) => c), mulberry32(mixSeed(97, data.seed))),
           () => {
             // what stood up on the mountains stays on the islands they make: a thing on its own, or a group (a farm, a
-            // herd's pasture) all of it there, but no village with streets (they go under with the rest)
-            const streets = new Set(was.ways.map((w) => w.g).concat((was.cities || []).map((cy) => cy.g))), whole = new Map();
+            // landmark) all of it there, with its lane as far as it keeps to the island; but no village or city with
+            // streets (they go under with the rest)
+            const streets = new Set(was.ways.filter((w) => !w.kind).map((w) => w.g).concat((was.cities || []).map((cy) => cy.g))), whole = new Map();
             for (const d of was.decor) if (d.g) whole.set(d.g, (whole.has(d.g) ? whole.get(d.g) : true) && isleOf(made, d.p));
             made.decor = was.decor.filter((d) => (d.g ? whole.get(d.g) && !streets.has(d.g) : isleOf(made, d.p)));
+            made.ways = was.ways.filter((w) => w.kind && whole.get(w.g) && !streets.has(w.g)).map((w) => {
+              let n = 0;
+              while (n < w.pts.length && isleOf(made, w.pts[n])) n++;
+              return n >= 2 ? Object.assign({}, w, { pts: w.pts.slice(0, n), ends: [w.ends[0], n === w.pts.length ? w.ends[1] : 'cap'], to: null, gate: null }) : null;
+            }).filter(Boolean);
           },
           () => { growing = grow(made, () => true, 1, mulberry32(mixSeed(98, data.seed))); },
           ...Array.from({ length: GROW_STAGES }, (_, k) => () => { if (growing && growing[k]) growing[k](); })

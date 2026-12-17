@@ -561,7 +561,7 @@
       }
       roofG.setAttribute('aField', new T3.BufferAttribute(field, 4));
       roofG.setAttribute('aArea', new T3.BufferAttribute(area, 1));
-      const roofMat = weathered(lit(std(SCENE.base, { roughness: 0.9, transparent: true }), false)), faceMat = mat.portal.clone();
+      const roofMat = burning(lit(std(SCENE.base, { roughness: 0.9, transparent: true }), false), 'ground'), faceMat = mat.portal.clone();
       faceMat.transparent = true;
       const roof = shadowed(new T3.Mesh(roofG, roofMat));
       const tube = shadowed(new T3.Mesh(own(sweep(st, a, n, (j, i) => arch(TUBE.wi, TUBE.hi, 1)().map(([x, y]) => [x, y + st.E[i]]))), mat.tunnel), false, true);   // left to right: the walls face in
@@ -703,7 +703,7 @@
     jhouse: (d) => [[geo.house, d.w, d.hh, d.d, tone.jwall[d.wc || 0], 0], [geo.jroof, d.w, d.w * 0.7, d.d, tone.jroof[d.c], d.hh]],
     tower: (d) => [[geo.tower(d.fl, d.v), d.w, d.hh, d.d, tone.wall[d.c], 0], [geo.towerTop[d.v % 2], d.w, d.w, d.d, tone.wall[d.c], d.hh]]
   };
-  for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'campfire', 'stones', 'hay',
+  for (const kind of ['lamp', 'fountain', 'chapel', 'waterTower', 'barn', 'silo', 'greenhouse', 'lighthouse', 'dock', 'radioMast', 'observatory', 'castle', 'turbine', 'station', 'factory', 'shed', 'campfire', 'stones', 'hay',
     'pagoda', 'streetTorii', 'roadTorii', 'lantern', 'shrine', 'jcastle', 'koi', 'volcano']) {
     BUILT[kind] = (d) => [[geo[kind], sizeOf(d), sizeOf(d), sizeOf(d), tone.white, 0]];   // (a farm's buildings at their true size)
   }
@@ -968,11 +968,11 @@
   /* streets and their pavements, and the fields: laid on the land as drawn */
   let paving = null, farmland = null;
   const pavingMat = weathered(std(SCENE.base, { vertexColors: true, roughness: 0.92, side: T3.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const fieldMat = morphing(weathered(chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
+  const fieldMat = morphing(burning(chain(std(SCENE.base, { vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 'rows', (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRow;\nvarying vec2 vRow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRow = aRow;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRow;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (0.8 + 0.2 * smoothstep(-0.35, 0.35, sin(vRow.x * 6.2832))) * mix(0.78, 1.0, smoothstep(0.0, 0.07, vRow.y));');
-  })), true, false);
+  }), 'ground'), true, false);
   // A street's way through the village, sampled: each point's place along it, and its heading.
   const wayFrames = (w) => {
     const n = w.pts.length, arc = [0], fw = [];
@@ -996,7 +996,23 @@
     const strip = (a, b) => { for (let k = 1; k < a.length; k++) quad(a[k - 1], b[k - 1], a[k], b[k]); };
     const squares = data.ways.filter((w) => w.square).map((w) => w.square);
     const ARC = 10;                              // steps round a street's end
+    // A country lane, a footpath or a filling station's apron: a flat ribbon over the land, its edges a shade darker, and
+    // at a farm's yard or a forecourt (`yard`) a round of the same where it starts.
+    const ribbon = (w) => {
+      const fr = wayFrames(w), mid = w.kind === 'apron' ? tone.street : tone.walk, n = Math.max(1, Math.ceil(fr.len / (ST.step * 0.5))), up = ST.lift * 0.5, rows = [];
+      for (let k = 0; k <= n; k++) {
+        const { q, left } = fr.at(fr.len * k / n);
+        rows.push([1, 0.72, -0.72, -1].map((x, j) => { const p = norm(add(q, scale(left, x * w.w))); return vert(p, groundAt(p) + up, j % 3 ? mid : tone.curb); }));
+      }
+      for (let k = 1; k < rows.length; k++) for (let j = 1; j < 4; j++) quad(rows[k - 1][j - 1], rows[k - 1][j], rows[k][j - 1], rows[k][j]);
+      if (!w.yard) return;
+      const [t, s] = frameAt(w.pts[0]), ring = (x, c) => Array.from({ length: 25 }, (_, k) => { const a = k * TAU / 24, p = norm(add(w.pts[0], add(scale(t, Math.cos(a) * x), scale(s, Math.sin(a) * x)))); return vert(p, groundAt(p) + up, c); });
+      const centre = vert(w.pts[0], groundAt(w.pts[0]) + up, mid), inner = ring(w.yard * 0.9, mid);
+      for (let k = 0; k < 24; k++) idx.push(centre, inner[k], inner[k + 1]);
+      strip(ring(w.yard * 0.9, tone.curb), ring(w.yard, tone.curb));
+    };
     for (const w of data.ways) {
+      if (w.kind) { ribbon(w); continue; }
       const fr = wayFrames(w), side = w.w + w.walk;
       // where squares take over: along the street, from where its pavement's outer edge meets a square's rim
       const meet = Math.sqrt(Math.max(0, ST.plaza * ST.plaza - side * side)), cuts = [];
@@ -1028,11 +1044,12 @@
         if (cut((a.s + b.s) / 2)) continue;
         for (const key of ['road', 'walkL', 'walkR', 'faceL', 'faceR', 'edgeL', 'edgeR']) quad(a[key][0], a[key][1], b[key][0], b[key][1]);
       }
-      // the ends: a dead end has its pavement carried round it; where the lane meets the race road the pavements are closed off
+      // the ends: a dead end has its pavement carried round it; where the lane meets the race road, or a country lane runs
+      // on from the street's end, the pavements are closed off
       [0, rows.length - 1].forEach((k, e) => {
         const row = rows[k], kind = w.ends ? w.ends[e] : 'cap';
         if (kind === 'square' || cut(row.s + (e ? -1e-4 : 1e-4))) return;
-        if (kind === 'road') {
+        if (kind === 'road' || kind === 'join') {
           for (const sgn of [1, -1]) {
             const o = norm(add(row.q, scale(row.left, sgn * side))), i = norm(add(row.q, scale(row.left, sgn * w.w))), go = groundAt(o), gi = groundAt(i);
             quad(vert(o, go + ST.lift + ST.curb, tone.curb), vert(i, gi + ST.lift + ST.curb, tone.curb), vert(o, go, tone.curb), vert(i, gi + ST.lift, tone.curb));
@@ -1831,7 +1848,8 @@
      `orbit` the planet only grows, and past it the view comes down behind your parked car, there at 1 */
   const ZOOM = { rest: 0.46, orbit: 0.62, most: 3.1, step: 0.14, wheel: 0.0011, pinch: 0.7 };
   const RACE_ZOOM = { least: 0.6, most: 1.6, wheel: 0.0012, step: 0.15 };   // in the race: how near and far behind the car the camera may ride, and how fast the wheel and keys move it
-  const CLOSE = { alt: 0.14, back: 0.15, fov: 55, at: 0.6 };   // the look behind your car: its height, and how far behind (radians round the planet), the lens, and where the car sits down the free space
+  const CLOSE = { alt: 0.14, back: 0.15, fov: 55, at: 0.6 };
+  const RACE_CAM = { go: 0.55, road: 0.35, nose: 0.1, ahead: 0.04, rate: 3.5 };   // what the race's camera looks along (the car's way, the road's, its nose), how far on the road it reads, and how fast it turns (a second)   // the look behind your car: its height, and how far behind (radians round the planet), the lens, and where the car sits down the free space
   let zoom = ZOOM.rest, zoomGoal = ZOOM.rest, tiltNow = 0, yaw = 0, yawGoal = 0, near = 0, closeOn = false, offX = 0, offY = 0, side = 0;
   let raceZoom = 1, raceZoomGoal = 1;           // in the race: how far behind the car the camera rides, as a share of the usual
   const qUser = new T3.Quaternion(), qHold = new T3.Quaternion(), XA = new T3.Vector3(1, 0, 0), lm = new T3.Matrix4();
@@ -2091,7 +2109,13 @@
   // `turn` a second for each radian it is off, at most `turnMost`: they drive up the planet's face, toward its edge,
   // whichever way the road goes, never down under the name. `at`: how far down the planet's room on the screen that
   // middle is held.
-  const FOLLOW = { pull: 2.4, most: 1.6, rate: 5, aside: 0.8, at: 0.6, lead: 0.1, ahead: 0.45, turn: 1.3, turnMost: 0.9 };   // aside: the most the cars are kept off the planet's middle, panned to the shop (the sine of the angle)
+  const FOLLOW = { aside: 0.8, at: 0.6 };
+  // the first screen's camera on the two cars: spring, how fast the point it keeps in the middle follows them (a second;
+  // slower takes out more of a drift's sway); settle, how fast the planet brings that point to the middle; most, the
+  // fastest it turns to bring them back after a spin by hand (radians a second)
+  const SHOW = { spring: 1.4, settle: 7, most: 1.1 };
+  let showAt = null;
+  const showVel = new T3.Vector3();   // aside: the most the cars are kept off the planet's middle, panned to the shop (the sine of the angle)
   function fwd(u, arc) {                         // the place on the road this far on from u, in samples
     let i = Math.floor(u), left = arc + cur.ds[wrap(i)] * (u - i);
     for (let n = 0; n < M && left > cur.ds[wrap(i)]; n++) left -= cur.ds[wrap(i++)];
@@ -3252,11 +3276,14 @@
       while (left > 1e-6) { const h = Math.min(left, 1 / 120); left -= h; raceStep(h); }
       remake(dt);
     }
-    // the camera follows where the car is going, a little late, so a drift shows the car sideways
+    // the camera follows where the car is going, a little late, so a drift shows the car sideways; mostly the way it
+    // goes and the way the road runs (both steady), little the way its nose points, so it does not swing with each
+    // flick of a drift
     if (rs.paused) shake = 0;                   // a paused race holds still
     else {
-      const aim = norm(lerp(pl.d, pl.h, 0.22));
-      pl.cam = norm(lerp(pl.cam, aim, 1 - Math.exp(-dt * 5)));
+      const rt = trackAt(fwd(pl.u, RACE_CAM.ahead)).t, road = dot(rt, pl.d) < 0 ? scale(rt, -1) : rt;   // the road's way, as you go along it
+      const aim = norm(add(add(scale(pl.d, RACE_CAM.go), scale(road, RACE_CAM.road)), scale(pl.h, RACE_CAM.nose)));
+      pl.cam = norm(lerp(pl.cam, aim, 1 - Math.exp(-dt * RACE_CAM.rate)));
       pl.cam = norm(sub(pl.cam, scale(pl.p, dot(pl.cam, pl.p))));
       const fast = clamp((pl.v / (cur.vmax * 1.04) - 0.55) * 7, 0, 3.5);
       kick += ((calm ? 0 : fast + (pl.boostFor > 0 ? 5 : 0)) - kick) * (1 - Math.exp(-dt * 4));
@@ -3359,18 +3386,28 @@
       globe.quaternion.slerp(drawnPose(qShow), 1 - Math.exp(-dt * (build ? 4 : 2.5)));
       omega.set(0, 0, 0);
     } else if (!dragging && !steered && !closeOn) {
-      const resting = calm || build || bareShow || now < quietUntil;
-      if (resting) target.set(0, 0, 0);
-      else {
-        // Keep the two cars in the middle of the planet's face: turn the planet back under them as they run (the AI's
-        // car's own turn round the planet), and toward them by however far they are from the middle. All of it at
-        // the cars' own pace (the shop's tuning: they live `tempo` times as fast). With the view panned aside, to the
-        // shop, the middle is that of the part of the planet still in view, to the right of the planet's own.
-        fa.set(car.p[0], car.p[1], car.p[2]).applyQuaternion(globe.quaternion);
-        fb.set(car.d[0], car.d[1], car.d[2]).applyQuaternion(globe.quaternion);
-        target.crossVectors(fa, fb).multiplyScalar(-car.v * tune.now);
-        aiCar.getWorldPosition(wp); playerCar.getWorldPosition(fc);
-        wp.normalize().add(fc.normalize()).normalize();
+      const resting = calm || build || bareShow || now < quietUntil || !car.me;
+      if (resting) {                             // still: what a fling left of the spin dies away
+        showAt = null;
+        omega.lerp(target.set(0, 0, 0), 1 - Math.exp(-dt));
+        const angle = omega.length() * dt;
+        if (angle > 1e-6) globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(omega).normalize(), angle)).normalize();
+      } else {
+        // Keep the two cars in the middle of the planet's face, and still: a point between them, followed on a spring
+        // (it takes in their run along the road and leaves out each wiggle of a drift), with a lead of as far as the
+        // spring lags, so the cars sit on the place and do not trail it. The planet only rolls under that point, the
+        // shortest way: it never turns round the middle of the screen (no road held up the screen), so nothing spins.
+        // With the view panned aside, to the shop, the middle is that of the part of the planet still in view.
+        fa.set(car.p[0] + car.me.p[0], car.p[1] + car.me.p[1], car.p[2] + car.me.p[2]).normalize();   // between them, on the planet
+        if (!showAt) {                           // on again: from where they are, going as they go
+          showAt = fa.clone();
+          showVel.set(car.d[0], car.d[1], car.d[2]).multiplyScalar(car.v * tune.now);
+        }
+        const w = SHOW.spring;
+        showVel.addScaledVector(fd.copy(fa).sub(showAt), w * w * dt).multiplyScalar(Math.exp(-2 * w * dt));   // critically damped
+        showAt.addScaledVector(showVel, dt).normalize();
+        showVel.addScaledVector(showAt, -showVel.dot(showAt));   // along the planet's face
+        wp.copy(showAt).addScaledVector(showVel, 2 / w).normalize().applyQuaternion(globe.quaternion);   // ahead by the spring's lag
         // their place: FOLLOW.at of the way down the planet's room on the screen, on its centre line (the place on the
         // planet's face seen there; the middle of its face where it is too small to reach that far)
         fb.set(fit.cx / W * 2 - 1, 1 - 2 * (winTop + FOLLOW.at * (winBot - winTop)) / H, 0.5).unproject(camera).sub(camera.position).normalize();
@@ -3378,28 +3415,18 @@
         if (deep > 0) fb.multiplyScalar(along - Math.sqrt(deep)).add(camera.position).normalize();
         else fb.copy(camera.position).normalize();
         if (side > 0) {
-          const s = Math.min(FOLLOW.aside, side * camera.aspect * Math.tan(camera.fov * Math.PI / 360) * camera.position.length() / R);   // half the pan, as the sine of the angle round the planet
-          fb.addScaledVector(fc.set(1, 0, 0).applyQuaternion(camera.quaternion), s).normalize();
+          const sd = Math.min(FOLLOW.aside, side * camera.aspect * Math.tan(camera.fov * Math.PI / 360) * camera.position.length() / R);   // half the pan, as the sine of the angle round the planet
+          fb.addScaledVector(fc.set(1, 0, 0).applyQuaternion(camera.quaternion), sd).normalize();
         }
-        // the way the road ahead of them leaves the cars, along the planet's face
-        const on = trackAt(fwd(Math.max(car.u, car.me.u), FOLLOW.ahead)).p;
-        fd.set(on[0], on[1], on[2]).applyQuaternion(globe.quaternion);
-        fd.addScaledVector(wp, -fd.dot(wp));
-        const far = fd.length();
-        if (far > 1e-3) wp.multiplyScalar(Math.cos(FOLLOW.lead)).addScaledVector(fd.multiplyScalar(1 / far), Math.sin(FOLLOW.lead));   // the place kept in the middle: a little on from the cars
-        fa.crossVectors(wp, fb);
-        const off = Math.atan2(fa.length(), wp.dot(fb));
-        if (off > 1e-4) target.addScaledVector(fa.normalize(), Math.min(off * FOLLOW.pull, FOLLOW.most) * tune.now);
-        if (far > 1e-3) {                        // and round the middle, till that way is up the screen
-          fd.addScaledVector(fb, -fd.dot(fb)).normalize();
-          fc.set(0, 1, 0).applyQuaternion(camera.quaternion); fc.addScaledVector(fb, -fc.dot(fb)).normalize();
-          const round = Math.atan2(fb.dot(fa.crossVectors(fd, fc)), fd.dot(fc));
-          target.addScaledVector(fb, clamp(round * FOLLOW.turn, -FOLLOW.turnMost, FOLLOW.turnMost) * tune.now);
-        }
+        fc.crossVectors(wp, fb);
+        const off = Math.atan2(fc.length(), wp.dot(fb));
+        // nearly all the way each frame; brought back from far (after a spin by hand) no faster than SHOW.most a second
+        const turn = Math.min(off * (1 - Math.exp(-dt * SHOW.settle)), SHOW.most * dt);
+        if (off > 1e-6 && turn > 0) {
+          globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(fc).normalize(), turn)).normalize();
+          omega.copy(axis).multiplyScalar(turn / Math.max(dt, 1e-3));   // so a finger that grabs it feels it moving
+        } else omega.set(0, 0, 0);
       }
-      omega.lerp(target, 1 - Math.exp(-dt * (resting ? 1 : FOLLOW.rate * tune.now)));
-      const angle = omega.length() * dt;
-      if (angle > 1e-6) globe.quaternion.premultiply(dq.setFromAxisAngle(axis.copy(omega).normalize(), angle)).normalize();
     }
 
     // The zoom and the walk round the car ease toward where the finger, wheel or keys asked for.
@@ -3555,6 +3582,7 @@
   scene.add(fireLight);
   const sunBase = sun.intensity, hzInv = new T3.Quaternion(), hzV = new T3.Vector3(), hzM = new T3.Matrix4(), hzQ = new T3.Quaternion(), hzQ2 = new T3.Quaternion();
   const hzS = new T3.Vector3(), hzP = new T3.Vector3(), hzC = new T3.Color(), hzY = new T3.Vector3(0, 1, 0);
+  const HAZE_SEE = 0.3;                                  // how much a fire's or a volcano's smoke hides: a third, so what burns shows through
   const SMOKE_LIGHT = col('#b8b2ab'), DUST_LIGHT = col('#d8c9ae'), DUST = col('#b59a7a'), SOOT = col('#4a4542'), SMOKE_HZ = col('#7d7873'), SPRAY_HZ = col('#e9f5ff'), DIRT = col('#6e5640'), ROCKC = col('#3d3430');
   const VOLC_FIRE = ['#ffe08a', '#ff9a2e', '#ff5a1a'].map(rgb), VOLC_ASH = rgb('#5d5753'), VOLC_SPRAY = rgb('#e8f6ff');   // the volcano's sparks and smoke, as it always was
   const FIRE_HOT = col('#fff1b8'), FIRE_MID = col('#ff8a2a'), FIRE_END = col('#5a2418'), FIRE_BALL = col('#c25a14');   // added up where they overlap, so the ball's own colour is dim
@@ -3576,6 +3604,7 @@
     // the pools: puffs (low many-sided balls that swell, then shrink away) and bits (broken pieces)
     const puffG = new T3.IcosahedronGeometry(1, 1);
     HZM.smoke = hzPool(puffG, std('#ffffff', { roughness: 1, flatShading: true }), 700);
+    HZM.haze = hzPool(puffG, std('#ffffff', { roughness: 1, flatShading: true, transparent: true, opacity: HAZE_SEE, depthWrite: false }), 600);   // a fire's smoke: the land shows through it
     HZM.flare = hzPool(puffG, new T3.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: T3.AdditiveBlending }), 420);   // glows, and fades as it darkens
     HZM.bits = hzPool(new T3.DodecahedronGeometry(1, 0), std('#ffffff', { roughness: 0.85, flatShading: true }), 520);
     // meteors: six rocks of their own shapes, in Gemini's meteorite with its cracks glowing
@@ -4179,7 +4208,7 @@
       const share = seen ? burning / seen : 0;
       h.share = (h.share || 0) + (share * u.y - (h.share || 0)) * Math.min(1, dt * 2);
       hz.glow = Math.max(hz.glow, h.share * 0.55);
-      hz.dark = Math.min(hz.dark, 1 - h.share * 0.4);
+      hz.dark = Math.min(hz.dark, 1 - h.share * 0.25);   // the smoke dims the day a little, never so much the land is lost
       // smoke going up from the flames you can see, and sparks
       smokeT += dt * (4 + 40 * h.share);
       while (smokeT > 1) {
@@ -4190,7 +4219,7 @@
         if (dot(q, front) < 0.15) continue;
         const at = hzAt(q, 0.02), up = hzV.set(q[0], q[1], q[2]);
         const s = big.array[i];
-        hzPuff(K.smoke, at, up.clone().multiplyScalar(0.05).add(new T3.Vector3(jitter(0.02), jitter(0.02), jitter(0.02))), s * 0.35, s * hzRand(1.1, 1.8), SMOKE_HZ, SOOT, hzRand(3, 5), 0.02, 0.5);
+        hzPuff(K.haze, at, up.clone().multiplyScalar(0.05).add(new T3.Vector3(jitter(0.02), jitter(0.02), jitter(0.02))), s * 0.35, s * hzRand(1.1, 1.8), SMOKE_HZ, SOOT, hzRand(3, 5), 0.02, 0.5);
         if (Math.random() < 0.5) hzPuff(K.flare, at, up.clone().multiplyScalar(hzRand(0.08, 0.16)).add(new T3.Vector3(jitter(0.04), jitter(0.04), jitter(0.04))), 0.003, 0.001, FIRE_HOT, FIRE_MID, hzRand(0.8, 1.6), 0.02, 0.3);
       }
       if (Math.random() < dt * (0.5 + h.share * 3)) rumble(hzRand(70, 110), 0.5, 0.02 + 0.03 * h.share);
@@ -4340,19 +4369,34 @@
 
   // A volcano: a mountain pushes up out of the land beside the road, throws lava, and smokes; the lava lands in
   // glowing splashes that cool, and knocks a car it lands by. Then it sinks away again.
+  // Where it rises is chosen by rule, near where you look: on dry land (its middle and round its foot), its foot clear
+  // of the road and of everything built (buildings, streets and lanes, fields, a city's blocks), so it never comes up
+  // under a village or a farm; of the places that are, the highest ground, then the nearest. If none near is, it looks
+  // further out; failing that, the clearest place it found.
   function hzVolcano(h) {
     const H = HAZARD.volcano, K = hzKit(), racing = mode === 'race', c = racing ? hzFocus(0.14) : hzScreen(H.screen) || hzFocus();
-    const need = H.wide * (0.85 + 0.2 * h.power) * 1.15 / R;   // its foot, in radians, and a little: the road stays clear of it
-    let best = null, near = null;                          // out of the sea, and off the road: the nearest try that is, or the clearest
-    for (let i = 0; i < 24; i++) {
-      const p = hzAround(c, H.away[1]), d = hzGap(p, c);
-      if ((racing && d < H.away[0] * 0.6) || hzWet(p)) continue;
-      let clear = 9;
-      for (let j = 0; j < M; j += 4) clear = Math.min(clear, hzGap(p, cur.P[j]));
-      if (clear >= need && (!near || d < near.d)) near = { p, d };
-      if (!best || clear > best.clear) best = { p, clear };
+    const need = H.wide * (0.85 + 0.2 * h.power) * 1.15 / R;   // its foot, in radians, and a little
+    const built = [];                                      // what stands: each place and how far round it it reaches
+    for (const d of cur.decor) if (BUILT[d.type]) built.push([d.p, d.rad || 0.01]);
+    for (const w of cur.ways) for (const p of w.pts) built.push([p, w.w + w.walk]);
+    for (const f of cur.fields) built.push([f.p, Math.hypot(f.a, f.b)]);
+    for (const cy of cur.cities || []) for (const p of cy.cover) built.push([p, cy.cr]);
+    const dryFoot = (p) => { const t = hzPerp(p), b = cross(p, t); return [0, 1, 2, 3].every((k) => !hzWet(norm(add(p, scale(k % 2 ? b : t, (k < 2 ? 1 : -1) * need * 0.5))))); };
+    let best = null;
+    for (const reach of [H.away[1], H.away[1] * 1.7]) {
+      for (let i = 0; i < 40; i++) {
+        const p = hzAround(c, reach), d = hzGap(p, c);
+        if ((racing && (d < H.away[0] * 0.6 || dot(sub(p, pl.p), pl.h) < 0)) || hzWet(p)) continue;   // (in a race, ahead of you)
+        let road = 9, town = 9;
+        for (let j = 0; j < M; j += 4) road = Math.min(road, hzGap(p, cur.P[j]));
+        for (const [q, r] of built) town = Math.min(town, hzGap(p, q) - r);
+        const ok = road >= need && town >= need && dryFoot(p);
+        const score = ok ? 10 + groundAt(p) * 12 - d * 2 : Math.min(road, need) * 4 + Math.min(town, need) * 4 - d;
+        if (!best || score > best.score) best = { p, score, ok };
+      }
+      if (best && best.ok) break;
     }
-    h.p = (near || best || { p: hzAround(c, H.away[1]) }).p;
+    h.p = (best || { p: hzAround(c, H.away[1]) }).p;
     h.mesh = new T3.Mesh(K.cone, K.coneMat);
     h.glow = new T3.Mesh(K.disc, HZM.lava);                // the crater, glowing, just over the cone's flat top
     h.glow.position.y = 1.004; h.glow.scale.set(0.18, 1, 0.18);
@@ -4381,7 +4425,7 @@
       }
       if (rise > 0.6 && (h.smoke -= dt) <= 0) {   // a column of smoke, from as soon as it is up
         h.smoke = 0.07;
-        emit([crater.x, crater.y, crater.z], [up.x * 0.26 + jitter(0.05), up.y * 0.26 + jitter(0.05), up.z * 0.26 + jitter(0.05)], VOLC_ASH, hzRand(0.06, 0.1), hzRand(2.6, 3.6), 3.5, 0, 0.65);
+        emit([crater.x, crater.y, crater.z], [up.x * 0.26 + jitter(0.05), up.y * 0.26 + jitter(0.05), up.z * 0.26 + jitter(0.05)], VOLC_ASH, hzRand(0.06, 0.1), hzRand(2.6, 3.6), 3.5, 0, HAZE_SEE);
         emit([crater.x, crater.y, crater.z], [up.x * 0.3 + jitter(0.08), up.y * 0.3 + jitter(0.08), up.z * 0.3 + jitter(0.08)], VOLC_FIRE[(Math.random() * 3) | 0], 0.025, 0.5, 1, 1.5, 1);
       }
       for (const bm of h.bombs) {
@@ -4418,7 +4462,7 @@
   function hzClear() {                           // every disaster ends (what they broke and the holes they left stay)
     hz.list.forEach(hzEnd); hz.list = [];
     hz.rings.forEach((g) => { hzRoot.remove(g.m); g.m.material.dispose(); }); hz.rings = [];
-    if (HZM.ready) for (const pool of [HZM.smoke, HZM.flare, HZM.bits]) { pool.list = []; pool.mesh.count = 0; }
+    if (HZM.ready) for (const pool of [HZM.smoke, HZM.haze, HZM.flare, HZM.bits]) { pool.list = []; pool.mesh.count = 0; }
     hz.shake = hz.kick = hz.glow = 0; hz.dark = 1;
     globe.position.set(0, 0, 0);
   }
@@ -4437,7 +4481,7 @@
     hz.list = hz.list.filter((h) => { if (h.done) { try { hzEnd(h); } catch (e) { if ('debug' in DEV) console.error(e); } } return !h.done; });
     if (HZM.ready) {
       const lit = clamp(hemi.intensity / hemiDay, 0.3, 1);
-      puffsStep(HZM.smoke, dt, lit); puffsStep(HZM.flare, dt); bitsStep(dt);
+      puffsStep(HZM.smoke, dt, lit); puffsStep(HZM.haze, dt, lit); puffsStep(HZM.flare, dt); bitsStep(dt);
     }
     for (const k of hz.marks) {                    // the marks cool and fade
       k.t += dt;
@@ -4996,7 +5040,7 @@
     hazardState() {                            // for tests: what the disasters have left and have going
       const S = ground && ground.scar;
       return { marks: hz.marks.length, dents: dents.length, rings: hz.rings.length, scar: S ? S.reduce((a, b) => a + (b > 0.05 ? 1 : 0), 0) : 0,
-        puffs: HZM.ready ? HZM.smoke.list.length + HZM.flare.list.length : 0, bits: HZM.ready ? HZM.bits.list.length : 0,
+        puffs: HZM.ready ? HZM.smoke.list.length + HZM.haze.list.length + HZM.flare.list.length : 0, haze: HZM.ready ? HZM.haze.list.length : 0, hazeSee: HZM.ready ? HZM.haze.mesh.material.opacity : 0, bits: HZM.ready ? HZM.bits.list.length : 0,
         gone: sets.reduce((a, st) => a + st.items.filter((it) => it.gone).length, 0), built: built ? built.userData.spans.filter((sp) => sp[3]).length : 0,
         maps: HZM.ready ? Object.fromEntries(['crater', 'tread', 'rubberMap', 'flameMap'].map((k) => [k, !!(HZM[k] && HZM[k].image)])) : null,
         fire: fireU.uFire.value.toArray().map((x) => +x.toFixed(3)),
@@ -5007,6 +5051,16 @@
     },
     hazardImpact(nx, ny, size) { const p = hzScreen(ny, nx); if (p) hzImpact(p, size, null); return !!p; },   // for tests: a meteor comes down there
     hazardSkip(s) { hz.list.forEach((h) => { h.t += s; }); },   // for tests: on through a disaster
+    globeQ() { return globe.quaternion.toArray(); },
+    raceCam() { return mode === 'race' && pl && pl.cam ? { cam: pl.cam.slice(), p: pl.p.slice(), h: pl.h.slice(), phase: rs.phase } : null; },   // for tests: which way the race's camera looks   // for tests: the planet's turn, and the axis from it to the camera (the middle of the screen)
+    viewAxis() { return camera.position.clone().normalize().toArray(); },
+    carsOnScreen() {                           // for tests: the two cars of the first screen, between them on the screen, and how far that is from where the camera keeps them
+      if (!car.me || mode === 'race') return null;
+      const at = (o) => { o.getWorldPosition(wq); wq.project(camera); return [(wq.x + 1) / 2 * W, (1 - wq.y) / 2 * H]; };
+      const wq = new T3.Vector3(), a = at(aiCar), b = at(playerCar), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+      const gx = fit.cx, gy = winTop + 0.6 * (winBot - winTop);
+      return { x, y, off: Math.hypot(x - gx, y - gy), apart: Math.hypot(a[0] - b[0], a[1] - b[1]) };
+    },
     hazards() { return hz.list.map((h) => ({ kind: h.kind, t: +h.t.toFixed(1), life: +h.life.toFixed(1), power: h.power, ...(h.at && mode === 'race' ? { gap: +hzGap(h.at, pl.p).toFixed(2), ahead: +dot(sub(h.at, pl.p), pl.h).toFixed(2) } : {}) })); },
     calm() { hzClear(); },
     country(area, quarters = [0, 1, 2, 3]) {                                    // for tests: the quarters remade as this kind of country, at once

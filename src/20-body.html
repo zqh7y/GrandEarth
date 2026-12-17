@@ -54,8 +54,8 @@
       <p class="count" id="count" aria-hidden="true" hidden></p>
       <!-- the roller, under the top bar, with nothing behind it: one reel for each thing a roll gives (the shop's more
            rolls), side by side, all one size and small. As it rolls by itself the pictures of everything run by on each,
-           then each lands, one after another, on what it rolled: its picture (a new one in its tier's light), how many
-           of it you have now (or NEW), and small under it its name, what it is and its odds. They stay till the next
+           then each lands, one after another, on what it rolled: its picture (a new one in its tier's light, with NEW
+           on it), and small under it its name, what it is and its chance in per cent. They stay till the next
            roll. Tap it for the dice -->
       <button class="roller" id="diceOpen" type="button" aria-controls="space" aria-label="Dice" hidden>
         <span class="reels" id="reels" aria-hidden="true"></span>
@@ -75,16 +75,15 @@
       </template>
     </div>
 
-    <!-- The planet's card at the foot of the screen, kept small so the planet shows: its name and number, the way to a
-         new planet; under them your money (every lap your car drives pays; the line over it is your car's lap, filling
+    <!-- The planet's card at the foot of the screen, a slim pill so the planet shows: its name and number (a name too
+         long for the line gets one of its own), the way to a new planet; beside them your money (every lap your car drives pays; the line over it is your car's lap, filling
          as it goes round) and the ways beside the planet: the shop and your bag (to the right), the garage (to the left) -->
-    <section class="info glass" aria-labelledby="planetName">
+    <section class="info glass" id="info" aria-labelledby="planetName">
       <div class="eyebrow-row is-name">
         <h2 class="planet-name" id="planetName">Planet</h2>
         <p class="eyebrow planet-no"><span class="sr-only" id="planetKind">AI-made planet</span> <b><span class="no-word">No. </span><span id="planetNo">0000</span></b></p>
-        <button class="chip-btn" id="newPlanet" type="button">
+        <button class="chip-btn is-round" id="newPlanet" type="button" aria-label="New planet">
           <svg viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M7 .8l1.5 4.1 4.1 1.5-4.1 1.5L7 12l-1.5-4.1L1.4 6.4l4.1-1.5z"/></svg>
-          New planet
         </button>
       </div>
       <div class="eyebrow-row is-purse" id="purse">
@@ -195,35 +194,43 @@
           <p class="sum"><span class="sr-only">Your money: </span><span id="diceSum">$0</span></p>
           <button class="icon-btn is-plain" id="diceHide" type="button" aria-label="Close the dice"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8"/><path d="M14 6l-8 8"/></svg></button>
         </div>
-        <!-- the last roll: its picture, how rare and what it is for, its name and its odds; beside it the die, to tap for a roll -->
-        <div class="roll" id="roll">
+        <!-- in four parts, each under its name: the last roll and the die (tap it to roll now); your luck, the rolls so
+             far, the rarest you have, and the auto roll; lucky rolls to buy; and the collection, every car and part
+             by its rarity, with its chance (not rolled yet: its shadow) -->
+        <p class="eyebrow dice-sub is-first" id="rollTitle">Last roll</p>
+        <p class="sheet-note dice-how" id="diceHow">The ring round the die fills up to the next roll. Tap the die to roll now.</p>
+        <div class="roll" id="roll" role="group" aria-labelledby="rollTitle">
           <img class="pic roll-pic" id="rollPic" alt="" width="64" height="64" decoding="async" hidden>
           <div class="roll-what">
-            <p class="eyebrow"><i class="tier-dot" id="rollDot"></i><span id="rollTier">The die rolls by itself</span></p>
+            <p class="eyebrow"><i class="tier-dot" id="rollDot"></i><span id="rollTier">Nothing yet</span></p>
             <p class="roll-name" id="rollName">Cars and parts</p>
-            <p class="roll-odds" id="rollOdds">Each with its odds</p>
+            <p class="roll-odds" id="rollOdds">Each with its chance</p>
           </div>
-          <button class="icon-btn die-btn" id="rollNow" type="button" aria-label="Roll">
+          <button class="icon-btn die-btn" id="rollNow" type="button" aria-label="Roll" aria-describedby="diceHow">
             <svg class="die" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="3.2" width="13.6" height="13.6" rx="3.4"/><g fill="currentColor" stroke="none"><circle cx="7.1" cy="7.1" r="1.25"/><circle cx="12.9" cy="7.1" r="1.25"/><circle cx="7.1" cy="10" r="1.25"/><circle cx="10" cy="10" r="1.25"/><circle cx="12.9" cy="10" r="1.25"/><circle cx="7.1" cy="12.9" r="1.25"/><circle cx="12.9" cy="12.9" r="1.25"/></g></svg>
             <i class="ring" aria-hidden="true"></i>
           </button>
         </div>
-        <dl class="stats is-dice" id="diceStats">
+        <p class="eyebrow dice-sub" id="luckTitle">Your rolls</p>
+        <p class="sheet-note dice-how" id="luckHow">Every 10th roll is lucky: rarer cars and parts come up more often.</p>
+        <dl class="stats is-dice" id="diceStats" aria-labelledby="luckTitle" aria-describedby="luckHow">
           <div><dt>Luck</dt><dd id="diceLuck">×1</dd></div>
+          <div><dt>Rolls</dt><dd id="diceRolls">0</dd></div>
           <div><dt>Rarest</dt><dd id="diceBest">-</dd></div>
         </dl>
         <ul class="rows is-settings" id="diceAutoRow">
           <li>
-            <div class="who"><strong>Auto roll</strong><span id="diceAutoNote">A roll every 3 s. Every 10th is lucky.</span></div>
+            <div class="who"><strong>Auto roll</strong><span id="diceAutoNote">A roll every 3 s.</span></div>
             <button class="chip-btn is-text" id="diceAuto" type="button" aria-pressed="true" aria-describedby="diceAutoNote">On</button>
           </li>
         </ul>
-        <p class="eyebrow dice-sub" id="wornTitle">On your car</p>
-        <ul class="rows is-dice" id="wornRows" aria-labelledby="wornTitle"></ul>
-        <p class="eyebrow dice-sub" id="packsTitle">Lucky rolls</p>
-        <ul class="rows is-shop" id="packRows" aria-labelledby="packsTitle"></ul>
-        <button class="chip-btn is-text dice-all" id="allBtn" type="button" aria-expanded="false" aria-controls="allRows">All rolls</button>
-        <ul class="rows is-dice" id="allRows" aria-label="All rolls" hidden></ul>
+        <p class="eyebrow dice-sub" id="packsTitle">Buy lucky rolls</p>
+        <p class="sheet-note dice-how" id="packsHow">A few rolls with more luck: rarer cars and parts come up more often.</p>
+        <ul class="rows is-shop" id="packRows" aria-labelledby="packsTitle" aria-describedby="packsHow"></ul>
+        <p class="eyebrow dice-sub" id="dexTitle">Collection <b id="dexN"></b></p>
+        <p class="sheet-note dice-how" id="dexHow">Every car and part the dice can give, by how rare it is. Not found yet: its shadow.</p>
+        <div class="dex-bar" aria-hidden="true"><i id="dexBar"></i></div>
+        <div class="dex" id="dex" role="group" aria-labelledby="dexTitle" aria-describedby="dexHow"></div>
       </div>
     </div>
     <div class="window-pane" id="bagPane" tabindex="-1" role="region" aria-labelledby="bagTitle" aria-describedby="windowMoveNote" hidden>
@@ -271,7 +278,7 @@
             <button class="chip-btn is-text" id="setQuality" type="button" aria-describedby="setQualityNote">Auto</button>
           </li>
           <li>
-            <div class="who"><strong>Your car</strong><span id="setPaintNote">Rotary coupe.</span></div>
+            <div class="who"><strong>Your car</strong><span id="setPaintNote">Opical Rota.</span></div>
             <button class="chip-btn" id="setPaint" type="button" aria-describedby="setPaintNote">
               <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="currentColor"/></svg>
               <span id="setPaintName">Vermilion</span>
@@ -303,31 +310,38 @@
   </div></div>
 </section>
 <!-- Swiped the other way, the garage comes in on the planet's left: a white room, nothing in it but the car you drive,
-     big, to turn any way with a finger. Over it its name; under it what it does, then its four slots: tap one (or that
-     part of the car) and the car opens up there, with the parts you have for it in a row to tap. With none open, the
-     row is your cars. Back: the arrow, Escape, or swipe it away -->
+     big, to turn any way with a finger. Over it its name, what kind of car it is, and which of your cars it is; to
+     either side of it an arrow to drive your next or last car (or the arrow keys). Under it how it drives (speed, grip,
+     acceleration, out of 100), then its four slots: tap one (or that part of the car) and the car opens up there, with
+     the parts you have for it in a row to tap. Back: the arrow, Escape, or swipe it away -->
 <section class="garage" id="garage" aria-labelledby="garageTitle" inert>
   <header class="garage-top">
     <h2 class="sheet-title garage-title" id="garageTitle">Garage</h2>
     <button class="icon-btn" id="garageBack" type="button" aria-label="Back to the planet"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
   </header>
   <div class="garage-car">
-    <p class="eyebrow bay-tier"><i class="tier-dot" id="bayDot"></i><span id="bayTier"></span></p>
-    <p class="bay-name" id="bayName"></p>
+    <div class="eyebrow-row">
+      <p class="eyebrow bay-tier"><i class="tier-dot" id="bayDot" aria-hidden="true"></i><span id="bayTier"></span></p>
+      <p class="eyebrow bay-count" id="bayCount"></p>
+    </div>
+    <p class="bay-name" id="bayNameBox"><span id="bayName"></span></p>
+    <p class="bay-type" id="bayType"></p>
   </div>
   <div class="bay" id="bay">
+    <button class="icon-btn bay-step is-prev" id="carPrev" type="button" aria-label="Previous car"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg></button>
     <canvas class="bay-view" id="bayView" role="img" aria-label="Your car. Drag to turn it, tap a part to open it up." tabindex="0"></canvas>
     <img class="pic bay-pic" id="bayPic" alt="" width="200" height="200" decoding="async" hidden>
+    <button class="icon-btn bay-step is-next" id="carNext" type="button" aria-label="Next car"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
     <p class="eyebrow bay-note" id="bayNote" aria-hidden="true">Drag to turn it · Tap a part</p>
   </div>
   <div class="garage-deck">
-    <dl class="stats is-garage" id="bayStats">
-      <div><dt>Pace</dt><dd id="bayPace">×1</dd></div>
-      <div><dt>A lap pays</dt><dd id="bayPay">×1</dd></div>
-      <div><dt>Nitro</dt><dd id="bayNitro">-</dd></div>
-    </dl>
+    <div class="bars" id="bayBars" role="group" aria-label="How it drives, out of 100">
+      <div class="bar-row" data-stat="speed"><span class="bar-name" id="statSpeed">Speed</span><span class="bar" role="meter" aria-labelledby="statSpeed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="bar-fill"></i><i class="bar-peek"></i></span><span class="bar-num" aria-hidden="true"><b>0</b><small></small></span></div>
+      <div class="bar-row" data-stat="grip"><span class="bar-name" id="statGrip">Grip</span><span class="bar" role="meter" aria-labelledby="statGrip" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="bar-fill"></i><i class="bar-peek"></i></span><span class="bar-num" aria-hidden="true"><b>0</b><small></small></span></div>
+      <div class="bar-row" data-stat="accel"><span class="bar-name" id="statAccel">Acceleration</span><span class="bar" role="meter" aria-labelledby="statAccel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i class="bar-fill"></i><i class="bar-peek"></i></span><span class="bar-num" aria-hidden="true"><b>0</b><small></small></span></div>
+    </div>
     <div class="deck-head">
-      <p class="eyebrow" id="slotsTitle">On your car</p>
+      <p class="eyebrow deck-sub" id="slotsTitle">On your car</p>
       <button class="chip-btn is-text" id="fitBest" type="button" aria-describedby="fitBestNote">Fit the best</button>
     </div>
     <p class="sheet-note deck-note" id="fitBestNote"></p>
@@ -335,10 +349,6 @@
     <div class="deck-row" id="tray" hidden>
       <p class="eyebrow deck-sub" id="trayTitle"></p>
       <ul class="strip" id="trayList" aria-labelledby="trayTitle"></ul>
-    </div>
-    <div class="deck-row" id="carsBox">
-      <p class="eyebrow deck-sub" id="carsTitle">Cars</p>
-      <ul class="strip" id="carList" aria-labelledby="carsTitle"></ul>
     </div>
   </div>
 </section>
